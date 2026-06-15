@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/wavvy_logo.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval' https: data: blob: wavvy-file:; media-src 'self' https: blob: wavvy-file:;" />
+    <title>Wavvy Music</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,100..900;1,100..900&family=Outfit:wght@100..900&family=Sora:wght@100..800&family=Space+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+    <style>
+      /* Hide content until fonts are loaded to prevent FOUT (Flash of Unstyled Text) */
+      html { opacity: 0; }
+      html.fonts-ready { opacity: 1; transition: opacity 0.25s ease-in; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+    <script>
+      // Show page as soon as ALL fonts are loaded, or after 2s max
+      var show = function() {
+        document.documentElement.classList.add('fonts-ready');
+      };
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function() {
+          // Small extra delay to ensure browser has painted with the correct fonts
+          requestAnimationFrame(function() { requestAnimationFrame(show); });
+        });
+      }
+      setTimeout(show, 2000);
+    </script>
+  </body>
+</html>

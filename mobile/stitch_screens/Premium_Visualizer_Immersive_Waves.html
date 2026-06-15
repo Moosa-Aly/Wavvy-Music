@@ -1,0 +1,332 @@
+<!DOCTYPE html><html class="dark" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Wavvy - Visualizer</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "tertiary": "#ffb59d",
+                        "surface-container-high": "#2a2a2a",
+                        "success-green": "#4CAF50",
+                        "on-tertiary-fixed": "#360f03",
+                        "inverse-surface": "#e5e2e1",
+                        "tertiary-fixed": "#ffdbd0",
+                        "drive-yellow": "#FFC107",
+                        "surface-tint": "#ffb59c",
+                        "on-surface-variant": "#E3BFB3",
+                        "primary": "#ffb59c",
+                        "drive-blue": "#2196F3",
+                        "surface-bright": "#3a3939",
+                        "secondary-container": "#474747",
+                        "on-secondary-fixed": "#1b1c1c",
+                        "surface-card": "#1E1E1E",
+                        "secondary": "#c8c6c5",
+                        "primary-fixed-dim": "#ffb59c",
+                        "on-secondary-fixed-variant": "#474747",
+                        "background": "#131313",
+                        "outline-variant": "#5b4138",
+                        "outline": "#aa897f",
+                        "on-tertiary-container": "#4c2010",
+                        "primary-container": "#ff5f1f",
+                        "secondary-fixed-dim": "#c8c6c5",
+                        "on-surface": "#e5e2e1",
+                        "on-error": "#690005",
+                        "error": "#ffb4ab",
+                        "secondary-fixed": "#e4e2e1",
+                        "surface-container-lowest": "#0e0e0e",
+                        "on-error-container": "#ffdad6",
+                        "on-primary": "#5c1900",
+                        "surface-variant": "#353534",
+                        "on-background": "#e5e2e1",
+                        "on-primary-fixed-variant": "#832700",
+                        "surface-container-highest": "#353534",
+                        "surface-dim": "#131313",
+                        "inverse-on-surface": "#313030",
+                        "error-container": "#93000a",
+                        "primary-fixed": "#ffdbcf",
+                        "on-secondary": "#303030",
+                        "tertiary-fixed-dim": "#ffb59d",
+                        "surface-container": "#201f1f",
+                        "on-secondary-container": "#b6b5b4",
+                        "surface": "#131313",
+                        "inverse-primary": "#ab3600",
+                        "on-primary-container": "#561700",
+                        "tertiary-container": "#c6846e",
+                        "on-tertiary-fixed-variant": "#6c3927",
+                        "on-primary-fixed": "#390c00",
+                        "on-tertiary": "#512313",
+                        "surface-container-low": "#1c1b1b"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "margin-tablet": "24px",
+                        "base": "4px",
+                        "margin-mobile": "16px",
+                        "stack-sm": "8px",
+                        "gutter": "12px",
+                        "stack-md": "16px",
+                        "stack-lg": "32px"
+                    },
+                    "fontFamily": {
+                        "title-md": ["Inter"],
+                        "display-lg": ["Inter"],
+                        "headline-lg-mobile": ["Inter"],
+                        "body-md": ["Inter"],
+                        "headline-lg": ["Inter"],
+                        "label-sm": ["Inter"],
+                        "body-lg": ["Inter"]
+                    },
+                    "fontSize": {
+                        "title-md": ["18px", {"lineHeight": "24px", "fontWeight": "600"}],
+                        "display-lg": ["48px", {"lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                        "headline-lg-mobile": ["28px", {"lineHeight": "36px", "fontWeight": "700"}],
+                        "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                        "headline-lg": ["32px", {"lineHeight": "40px", "fontWeight": "700"}],
+                        "label-sm": ["11px", {"lineHeight": "16px", "letterSpacing": "0.5px", "fontWeight": "500"}],
+                        "body-lg": ["16px", {"lineHeight": "24px", "fontWeight": "400"}]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body {
+            background-color: #0A0A0A;
+            color: #e5e2e1;
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        .glass-panel {
+            background: rgba(30, 30, 30, 0.6);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        .wave-container {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 50vh;
+            overflow: hidden;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .wave-layer {
+            position: absolute;
+            bottom: -5%;
+            left: 0;
+            width: 200%;
+            height: 100%;
+            background-repeat: repeat-x;
+            background-size: 50% 100%;
+            transform-origin: center bottom;
+        }
+
+        .wave-1 {
+            background-image: url('data:image/svg+xml;utf8,<svg viewBox="0 0 1000 400" xmlns="http://www.w3.org/2000/svg"><path d="M0,400 L0,200 C150,300 350,100 500,200 C650,300 850,100 1000,200 L1000,400 Z" fill="rgba(255, 95, 31, 0.15)"/></svg>');
+            animation: wave 12s linear infinite;
+        }
+        
+        .wave-2 {
+            background-image: url('data:image/svg+xml;utf8,<svg viewBox="0 0 1000 400" xmlns="http://www.w3.org/2000/svg"><path d="M0,400 L0,250 C200,150 300,350 500,250 C700,150 800,350 1000,250 L1000,400 Z" fill="rgba(255, 95, 31, 0.3)"/></svg>');
+            animation: wave 18s linear infinite reverse;
+            bottom: -10%;
+        }
+
+        .wave-3 {
+            background-image: url('data:image/svg+xml;utf8,<svg viewBox="0 0 1000 400" xmlns="http://www.w3.org/2000/svg"><path d="M0,400 L0,300 C250,400 250,200 500,300 C750,400 750,200 1000,300 L1000,400 Z" fill="rgba(255, 95, 31, 0.6)"/></svg>');
+            animation: wave 24s linear infinite;
+            bottom: -15%;
+        }
+
+        @keyframes wave {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); }
+        }
+
+        .color-dot {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .color-dot:active {
+            transform: scale(0.9);
+        }
+        .color-dot.active {
+            box-shadow: 0 0 0 2px #1E1E1E, 0 0 0 4px #ff5f1f;
+        }
+        
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 12px;
+            width: 12px;
+            border-radius: 50%;
+            background: #ff5f1f;
+            cursor: pointer;
+            margin-top: -4px;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #353534;
+            border-radius: 2px;
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="antialiased min-h-screen flex flex-col">
+<!-- TopAppBar -->
+<header class="bg-background dark:bg-background flex items-center justify-between px-margin-mobile h-16 fixed top-0 w-full z-50">
+<button class="w-10 h-10 flex items-center justify-center rounded-full hover:opacity-80 transition-opacity active:scale-95 transition-transform text-primary dark:text-primary">
+<span class="material-symbols-outlined">graphic_eq</span>
+</button>
+<h1 class="font-title-md text-title-md text-primary dark:text-primary tracking-tight">Wavvy</h1>
+<button class="w-10 h-10 flex items-center justify-center rounded-full hover:opacity-80 transition-opacity active:scale-95 transition-transform text-primary dark:text-primary">
+<span class="material-symbols-outlined">settings</span>
+</button>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-grow pt-16 pb-[160px] relative flex flex-col z-10">
+<!-- Header & Controls Area -->
+<div class="px-margin-mobile pt-stack-md flex flex-col gap-stack-md z-20">
+<div>
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-background">Visualizer</h2>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1">Immersive audio experience</p>
+</div>
+<!-- Presets Row -->
+<div class="flex overflow-x-auto hide-scrollbar gap-stack-sm pb-2 -mx-margin-mobile px-margin-mobile">
+<button class="glass-panel px-4 py-2 rounded-full flex items-center gap-2 font-body-md text-body-md text-on-surface-variant whitespace-nowrap active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[18px]">grain</span>
+                    Aurora
+                </button>
+<button class="bg-primary-container text-on-primary-container px-4 py-2 rounded-full flex items-center gap-2 font-body-md text-body-md whitespace-nowrap active:scale-95 transition-transform font-medium shadow-lg shadow-primary-container/20">
+<span class="material-symbols-outlined text-[18px]">waves</span>
+                    Waves
+                </button>
+<button class="glass-panel px-4 py-2 rounded-full flex items-center gap-2 font-body-md text-body-md text-on-surface-variant whitespace-nowrap active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[18px]">blur_on</span>
+                    Nebula
+                </button>
+<button class="glass-panel px-4 py-2 rounded-full flex items-center gap-2 font-body-md text-body-md text-on-surface-variant whitespace-nowrap active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[18px]">horizontal_rule</span>
+                    Horizon
+                </button>
+<button class="glass-panel px-4 py-2 rounded-full flex items-center gap-2 font-body-md text-body-md text-on-surface-variant whitespace-nowrap active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[18px]">water</span>
+                    Silk
+                </button>
+</div>
+<!-- Customization Bar -->
+<div class="flex gap-stack-md items-center mt-2">
+<!-- Colors -->
+<div class="glass-panel rounded-full px-4 py-3 flex gap-3 items-center">
+<div class="color-dot active" style="background-color: #ff5f1f;"></div>
+<div class="color-dot" style="background-color: #FFC107;"></div>
+<div class="color-dot" style="background-color: #00BCD4;"></div>
+<div class="color-dot" style="background-color: #9C27B0;"></div>
+<div class="color-dot" style="background-color: #E91E63;"></div>
+</div>
+<!-- Slider -->
+<div class="glass-panel rounded-full px-4 py-3 flex-grow flex items-center gap-3">
+<span class="material-symbols-outlined text-on-surface-variant text-[16px]">tune</span>
+<input class="w-full" max="100" min="0" type="range" value="70">
+<span class="material-symbols-outlined text-on-surface-variant text-[16px]">graphic_eq</span>
+</div>
+</div>
+</div>
+<!-- Visualizer Waves -->
+<div class="wave-container">
+<div class="wave-layer wave-1"></div>
+<div class="wave-layer wave-2"></div>
+<div class="wave-layer wave-3"></div>
+</div>
+</main>
+<!-- Now Playing Mini Bar -->
+<div class="fixed bottom-[88px] left-margin-mobile right-margin-mobile glass-panel rounded-xl p-3 flex items-center justify-between z-40 shadow-lg">
+<div class="flex items-center gap-3 overflow-hidden">
+<div class="w-10 h-10 rounded-lg bg-surface-variant flex-shrink-0 overflow-hidden relative">
+<img alt="Album Art" class="w-full h-full object-cover" data-alt="A close up shot of a vinyl record playing on a turntable, warm dramatic lighting, moody and atmospheric, deep blacks and rich golden highlights, focusing on the grooves of the record." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD_g5gM9ZH0FdD0DyvlgjtPIoHEO0qcob_7gr_9gJs7SdZ2qtGzI-O7mcTPTcRMO4RpCfew_-Fjk3G94syav6FUXehY80ITq1B5Ru4uLP-56E15ky6s8WlwO0R2RJxRZEquAokMNj5zboSGeArrs2DGzANo0Lzui66N6wH4R4MEgaXLC6IYL2bDU3biVZ9SjxV98DOk-T-WJcBO1uXuKYcPiEuiocYlsIruWdmRdR9eJS2rFre1QpzA2qgQqEFe69j8IROjplhJ9teC">
+</div>
+<div class="flex flex-col truncate">
+<span class="font-title-md text-title-md text-on-background text-sm truncate">Ya Ana Ya Ana</span>
+<span class="font-body-md text-body-md text-on-surface-variant text-xs truncate">Fairuz</span>
+</div>
+</div>
+<div class="flex items-center gap-2 flex-shrink-0 text-on-background">
+<button class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/10 active:scale-95 transition-all">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+<button class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/10 active:scale-95 transition-all">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">skip_next</span>
+</button>
+</div>
+</div>
+<!-- BottomNavBar -->
+<nav class="bg-surface-container-lowest dark:bg-surface-container-lowest fixed bottom-0 w-full z-50 rounded-t-xl border-t border-white/5 bg-surface-container-lowest/80 backdrop-blur-md shadow-lg flex justify-around items-center h-20 px-2 pb-safe md:hidden">
+<button class="flex flex-col items-center justify-center text-on-secondary-container hover:text-primary transition-colors active:scale-90 transition-transform w-16">
+<span class="material-symbols-outlined mb-1">home</span>
+<span class="font-label-sm text-label-sm">Home</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-secondary-container hover:text-primary transition-colors active:scale-90 transition-transform w-16">
+<span class="material-symbols-outlined mb-1">search</span>
+<span class="font-label-sm text-label-sm">Search</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-secondary-container hover:text-primary transition-colors active:scale-90 transition-transform w-16">
+<span class="material-symbols-outlined mb-1">library_music</span>
+<span class="font-label-sm text-label-sm">Library</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-secondary-container hover:text-primary transition-colors active:scale-90 transition-transform w-16">
+<span class="material-symbols-outlined mb-1">lyrics</span>
+<span class="font-label-sm text-label-sm">Lyrics</span>
+</button>
+<button class="flex flex-col items-center justify-center bg-primary-container text-on-primary-container rounded-full px-4 py-1 hover:text-primary transition-colors active:scale-90 transition-transform w-16">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 1;">menu</span>
+<span class="font-label-sm text-label-sm">Menu</span>
+</button>
+</nav>
+<script>
+        // Simple JS to handle color dot selection for visual feedback
+        document.querySelectorAll('.color-dot').forEach(dot => {
+            dot.addEventListener('click', function() {
+                document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('active'));
+                this.classList.add('active');
+            });
+        });
+    </script>
+</body></html>

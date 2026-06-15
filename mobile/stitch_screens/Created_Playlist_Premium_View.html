@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Wavvy - Created Playlist</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+    </style>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "surface-variant": "#353534",
+                        "on-tertiary-fixed": "#360f03",
+                        "tertiary-fixed-dim": "#ffb59d",
+                        "outline-variant": "#5b4138",
+                        "surface-card": "#1E1E1E",
+                        "inverse-on-surface": "#313030",
+                        "secondary-fixed-dim": "#c8c6c5",
+                        "primary-fixed-dim": "#ffb59c",
+                        "on-primary-container": "#561700",
+                        "drive-blue": "#2196F3",
+                        "tertiary-container": "#c6846e",
+                        "primary-fixed": "#ffdbcf",
+                        "primary-container": "#ff5f1f",
+                        "on-secondary-fixed-variant": "#474747",
+                        "tertiary-fixed": "#ffdbd0",
+                        "drive-yellow": "#FFC107",
+                        "surface-container": "#201f1f",
+                        "surface-container-high": "#2a2a2a",
+                        "on-tertiary-container": "#4c2010",
+                        "on-primary-fixed-variant": "#832700",
+                        "on-primary-fixed": "#390c00",
+                        "on-background": "#e5e2e1",
+                        "error": "#ffb4ab",
+                        "on-error": "#690005",
+                        "secondary-fixed": "#e4e2e1",
+                        "inverse-primary": "#ab3600",
+                        "surface-dim": "#131313",
+                        "surface-container-lowest": "#0e0e0e",
+                        "secondary": "#c8c6c5",
+                        "on-secondary-container": "#b6b5b4",
+                        "success-green": "#4CAF50",
+                        "inverse-surface": "#e5e2e1",
+                        "on-secondary": "#303030",
+                        "outline": "#aa897f",
+                        "primary": "#ffb59c",
+                        "on-surface": "#e5e2e1",
+                        "on-secondary-fixed": "#1b1c1c",
+                        "surface-bright": "#3a3939",
+                        "on-error-container": "#ffdad6",
+                        "surface": "#131313",
+                        "secondary-container": "#474747",
+                        "on-tertiary": "#512313",
+                        "tertiary": "#ffb59d",
+                        "surface-container-highest": "#353534",
+                        "error-container": "#93000a",
+                        "on-tertiary-fixed-variant": "#6c3927",
+                        "on-surface-variant": "#E3BFB3",
+                        "surface-container-low": "#1c1b1b",
+                        "on-primary": "#5c1900",
+                        "surface-tint": "#ffb59c",
+                        "background": "#131313"
+                    },
+                    borderRadius: {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    spacing: {
+                        "stack-lg": "32px",
+                        "margin-tablet": "24px",
+                        "stack-sm": "8px",
+                        "stack-md": "16px",
+                        "gutter": "12px",
+                        "margin-mobile": "16px",
+                        "base": "4px"
+                    },
+                    fontFamily: {
+                        "body-md": ["Inter"],
+                        "headline-lg-mobile": ["Inter"],
+                        "title-md": ["Inter"],
+                        "body-lg": ["Inter"],
+                        "headline-lg": ["Inter"],
+                        "display-lg": ["Inter"],
+                        "label-sm": ["Inter"]
+                    },
+                    fontSize: {
+                        "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+                        "headline-lg-mobile": ["28px", { "lineHeight": "36px", "fontWeight": "700" }],
+                        "title-md": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+                        "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+                        "headline-lg": ["32px", { "lineHeight": "40px", "fontWeight": "700" }],
+                        "display-lg": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "label-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.5px", "fontWeight": "500" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background text-on-background font-body-md antialiased min-h-screen flex flex-col selection:bg-primary-container selection:text-white">
+<!-- TopAppBar -->
+<header class="fixed top-0 w-full z-50 bg-surface-dim/80 backdrop-blur-md">
+<div class="flex justify-between items-center px-margin-mobile py-stack-md w-full">
+<button class="w-10 h-10 rounded-full overflow-hidden hover:opacity-80 transition-opacity scale-95 active:scale-90 transition-transform">
+<img alt="User Profile" class="w-full h-full object-cover" data-alt="A close-up portrait of a person with dramatic lighting, fitting a modern high-end audio app aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD5jlwHlAm0SbzMpdPwtS8Q5HF_rn0vg9zJEW-yCKduNowz_51AAOAj2aJv8CE7o8QA9ELrnj_nqrCERXiOQA1SydWExwF_UbJMAQb7JB5Qn-HNa7U4ynm5E0xRmoYeDGnQid2-QoYIL9KzkGw4A6-AsgIu7FsDdLnZIPgyA-UxYk3BPc7NMVv92ATbbIAV7ORyuvhzGa5CN-TCdndwaYmI9QCarngkWIAf8UwNzK-QhU-2sE7q-k7hKZSXjQohgWgRMjOKYtv8r5dA"/>
+</button>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile font-bold text-primary dark:text-primary tracking-tight">Wavvy</h1>
+<button class="w-10 h-10 flex items-center justify-center text-primary dark:text-primary hover:opacity-80 transition-opacity scale-95 active:scale-90 transition-transform">
+<span class="material-symbols-outlined">search</span>
+</button>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 w-full max-w-2xl mx-auto px-margin-mobile pt-28 pb-40">
+<!-- Header / Hero Section -->
+<section class="flex flex-col items-center text-center mb-stack-lg relative">
+<!-- Back Button Context -->
+<button class="absolute left-0 top-0 w-10 h-10 flex items-center justify-center bg-surface-card rounded-full border border-outline-variant/30 text-on-background hover:opacity-80 transition-opacity">
+<span class="material-symbols-outlined">arrow_back</span>
+</button>
+<!-- Vinyl Cover Art -->
+<div class="w-48 h-48 md:w-64 md:h-64 rounded-xl overflow-hidden shadow-2xl relative mb-stack-md flex items-center justify-center bg-surface-card border border-outline-variant/20">
+<div class="absolute inset-0 bg-gradient-to-br from-surface-card to-background rounded-xl"></div>
+<!-- Simulating the vinyl record look from the reference -->
+<div class="w-44 h-44 md:w-60 md:h-60 rounded-full bg-surface-dim border-2 border-surface-variant flex items-center justify-center relative shadow-[inset_0_0_20px_rgba(0,0,0,0.8)]">
+<div class="w-16 h-16 rounded-full bg-primary-container flex items-center justify-center relative overflow-hidden">
+<img alt="Playlist Art" class="w-full h-full object-cover mix-blend-luminosity opacity-80" data-alt="A stark, high-contrast black and white manga-style illustration cropped circularly in the center of an orange vinyl record label." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDLkggu47Wn9RI71q3E5f5iZgYZcazHdYottQD6F7Cn1JyLut1GJ1YiNhzVgGRZrfgZOJxpxkOCNUrqmBa8nn2Q9rRjb2E9N6iF09j7A-0JwygI2jmAoezFar25uC6QEsYcYFo7N4ERX-Gu0VN0UDkmzf_kgZuvUg5mfT8SnXgD8ueWzawSt1UmsWCTbDpu5tvn7hqHO_48DhGTr5tUCMn4CrIV5JCN_anfN8h0ggcONRhq9H1NwhmtdJ7NvGU9j3qEksIY4n9W4TQ8"/>
+<div class="absolute w-4 h-4 rounded-full bg-surface-dim border border-surface-variant shadow-inner"></div>
+</div>
+<!-- Vinyl Grooves -->
+<div class="absolute inset-0 rounded-full border border-surface-variant/30 m-2"></div>
+<div class="absolute inset-0 rounded-full border border-surface-variant/20 m-6"></div>
+<div class="absolute inset-0 rounded-full border border-surface-variant/10 m-10"></div>
+</div>
+</div>
+<!-- Metadata -->
+<span class="font-label-sm text-label-sm text-primary tracking-widest uppercase mb-1">Playlist</span>
+<h2 class="font-display-lg text-display-lg text-on-background mb-2">Reze</h2>
+<p class="font-body-md text-body-md text-on-surface-variant mb-stack-md">5 tracks • 18 min est.</p>
+<!-- Actions -->
+<div class="flex items-center gap-stack-md w-full justify-center">
+<button class="bg-primary-container text-white font-title-md text-title-md py-3 px-8 rounded-full flex items-center gap-2 hover:scale-[1.02] transition-transform shadow-lg shadow-primary-container/20">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+                    Play All
+                </button>
+<button class="w-12 h-12 flex items-center justify-center bg-surface-card rounded-full border border-outline-variant/30 text-on-surface-variant hover:text-primary-container transition-colors">
+<span class="material-symbols-outlined">delete</span>
+</button>
+</div>
+</section>
+<!-- Tracklist Bento Container -->
+<section class="bg-surface-card rounded-2xl border border-outline-variant/20 overflow-hidden shadow-lg p-2">
+<!-- Track 1 -->
+<div class="flex items-center gap-stack-md p-stack-sm rounded-lg hover:bg-surface-variant/30 transition-colors cursor-pointer group">
+<span class="w-6 text-center font-label-sm text-label-sm text-on-surface-variant group-hover:text-primary">1</span>
+<div class="w-10 h-10 rounded bg-surface-variant flex items-center justify-center overflow-hidden border border-outline-variant/10">
+<span class="material-symbols-outlined text-on-surface-variant/50">music_note</span>
+</div>
+<div class="flex-1 min-w-0">
+<h3 class="font-title-md text-body-lg text-on-background truncate">Btmanna Ansak</h3>
+<p class="font-body-md text-label-sm text-on-surface-variant truncate">Sherine</p>
+</div>
+</div>
+<div class="h-px bg-outline-variant/20 mx-4"></div>
+<!-- Track 2 -->
+<div class="flex items-center gap-stack-md p-stack-sm rounded-lg hover:bg-surface-variant/30 transition-colors cursor-pointer group">
+<span class="w-6 text-center font-label-sm text-label-sm text-on-surface-variant group-hover:text-primary">2</span>
+<div class="w-10 h-10 rounded bg-surface-variant flex items-center justify-center overflow-hidden border border-outline-variant/10">
+<span class="material-symbols-outlined text-on-surface-variant/50">music_note</span>
+</div>
+<div class="flex-1 min-w-0">
+<h3 class="font-title-md text-body-lg text-on-background truncate">Majboor</h3>
+<p class="font-body-md text-label-sm text-on-surface-variant truncate">Sheheryar Rehan &amp; Zoha Waseem</p>
+</div>
+</div>
+<div class="h-px bg-outline-variant/20 mx-4"></div>
+<!-- Track 3 (Active/Playing State) -->
+<div class="flex items-center gap-stack-md p-stack-sm rounded-lg bg-surface-variant/50 border border-primary/20 cursor-pointer group relative overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1 bg-primary-container"></div>
+<span class="w-6 text-center font-label-sm text-label-sm text-primary-container">
+<span class="material-symbols-outlined" style="font-size: 16px;">equalizer</span>
+</span>
+<div class="w-10 h-10 rounded bg-surface-dim flex items-center justify-center overflow-hidden border border-primary/30">
+<img alt="Album Art" class="w-full h-full object-cover" data-alt="A moody, dark album cover featuring abstract orange and black swirls, fitting a modern high-end aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDjUQsiV70VYwTUw_j9pcTXtCt75-nUZp-SxsmH-N3NH6TIGoTpqi_ENuV8AIcAE8_huW6stQiK_H8WfHWUrw-UOvWhBi8iTImeafZYdOhnxHmj-_xskQwEdlTbFddkhLdoETRqATOnt-UPVumv2rXL-sHTYnLVJjc3kw7bVtCIBAhxZ704FMKOLp2QmzJqYhm1e2Zp0lO6TlLqaR0PTK5ERPGl2eFCJ--y2QGRuEC9Pcc5w877reDz2Ix7bsUJaZ3S5i2oAq4wyO3W"/>
+</div>
+<div class="flex-1 min-w-0">
+<h3 class="font-title-md text-body-lg text-primary-container truncate">Ya Ana Ya Ana</h3>
+<p class="font-body-md text-label-sm text-primary/80 truncate">Fairuz</p>
+</div>
+</div>
+<div class="h-px bg-outline-variant/20 mx-4"></div>
+<!-- Track 4 -->
+<div class="flex items-center gap-stack-md p-stack-sm rounded-lg hover:bg-surface-variant/30 transition-colors cursor-pointer group">
+<span class="w-6 text-center font-label-sm text-label-sm text-on-surface-variant group-hover:text-primary">4</span>
+<div class="w-10 h-10 rounded bg-surface-variant flex items-center justify-center overflow-hidden border border-outline-variant/10">
+<span class="material-symbols-outlined text-on-surface-variant/50">music_note</span>
+</div>
+<div class="flex-1 min-w-0">
+<h3 class="font-title-md text-body-lg text-on-background truncate">Golden Brown</h3>
+<p class="font-body-md text-label-sm text-on-surface-variant truncate">The Stranglers</p>
+</div>
+</div>
+<div class="h-px bg-outline-variant/20 mx-4"></div>
+<!-- Track 5 -->
+<div class="flex items-center gap-stack-md p-stack-sm rounded-lg hover:bg-surface-variant/30 transition-colors cursor-pointer group">
+<span class="w-6 text-center font-label-sm text-label-sm text-on-surface-variant group-hover:text-primary">5</span>
+<div class="w-10 h-10 rounded bg-surface-variant flex items-center justify-center overflow-hidden border border-outline-variant/10">
+<span class="material-symbols-outlined text-on-surface-variant/50">music_note</span>
+</div>
+<div class="flex-1 min-w-0">
+<h3 class="font-title-md text-body-lg text-on-background truncate">Leaves in Autumn</h3>
+<p class="font-body-md text-label-sm text-on-surface-variant truncate">Jazz Collective</p>
+</div>
+</div>
+</section>
+</main>
+<!-- Mini Player (Floating above Bottom Nav) -->
+<div class="fixed bottom-20 left-0 w-full px-margin-mobile z-40 md:bottom-0 md:px-0 md:border-t md:border-outline-variant/30">
+<div class="bg-surface-container-high md:bg-surface-dim rounded-xl md:rounded-none shadow-lg border border-outline-variant/20 md:border-none p-2 flex items-center justify-between backdrop-blur-md">
+<div class="flex items-center gap-3 flex-1 min-w-0">
+<div class="w-10 h-10 rounded-md overflow-hidden relative border border-outline-variant/30 bg-black flex-shrink-0">
+<!-- Mini vinyl spin representation -->
+<div class="absolute right-0 top-0 bottom-0 w-1/2 bg-surface-variant rounded-l-full -mr-2 opacity-50"></div>
+<img alt="Playing Art" class="w-full h-full object-cover relative z-10 rounded-md" data-alt="A moody, dark album cover featuring abstract orange and black swirls, fitting a modern high-end aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDIpbM2ywRt5002uLfgEqWYZFP637AdPqr2vye3cu-Pb8jm9wRZUJsjZlFlq1RinNr8OH2IVOoQaeHfgnwrrTVFOJjfa4S0e93ybHfKFQtIspxj93xPR5NDUqUsTsZQNMDixGhU0DGKAC1R89KIZxT0J0ZKVbT2HoQ06foSVT3wVlI0xJH1gU1tWu1e6EfUkHn7FwrkqmUfQqjR6V9I6859EK6T1ahS0SgQM-W9RSROhwMRnL9lArx8GvfxzMqoUu4kGbgL6-xBGL-_"/>
+</div>
+<div class="flex-1 min-w-0">
+<h4 class="font-title-md text-body-md text-on-background truncate">Ya Ana Ya Ana</h4>
+<p class="font-body-md text-label-sm text-on-surface-variant truncate">Fairuz</p>
+</div>
+</div>
+<div class="flex items-center gap-2 flex-shrink-0">
+<button class="w-8 h-8 flex items-center justify-center text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined" style="font-size: 20px;">favorite</span>
+</button>
+<button class="w-10 h-10 flex items-center justify-center bg-primary-container text-white rounded-full hover:scale-105 transition-transform shadow-md">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1; font-size: 24px;">play_arrow</span>
+</button>
+</div>
+<!-- Progress Bar Line (Bottom Edge) -->
+<div class="absolute bottom-0 left-0 w-full h-0.5 bg-surface-variant md:hidden">
+<div class="h-full bg-primary-container w-1/3 rounded-r-full"></div>
+</div>
+</div>
+</div>
+<!-- BottomNavBar (Mobile Only) -->
+<nav class="fixed bottom-0 w-full z-50 rounded-t-xl border-t border-outline-variant/30 bg-surface-container-lowest/95 backdrop-blur-lg shadow-lg md:hidden">
+<div class="flex justify-around items-center h-20 px-2 pb-safe">
+<!-- Home -->
+<a class="flex flex-col items-center justify-center text-on-secondary-fixed-variant dark:text-on-secondary-fixed-variant hover:text-primary/80 transition-colors" href="#">
+<span class="material-symbols-outlined mb-1">home</span>
+<span class="font-label-sm text-label-sm">Home</span>
+</a>
+<!-- Library (Active) -->
+<a class="flex flex-col items-center justify-center text-primary dark:text-primary font-bold scale-110 transition-all duration-300 ease-out" href="#">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 1;">library_music</span>
+<span class="font-label-sm text-label-sm">Library</span>
+</a>
+<!-- Visuals -->
+<a class="flex flex-col items-center justify-center text-on-secondary-fixed-variant dark:text-on-secondary-fixed-variant hover:text-primary/80 transition-colors" href="#">
+<span class="material-symbols-outlined mb-1">equalizer</span>
+<span class="font-label-sm text-label-sm">Visuals</span>
+</a>
+<!-- EQ -->
+<a class="flex flex-col items-center justify-center text-on-secondary-fixed-variant dark:text-on-secondary-fixed-variant hover:text-primary/80 transition-colors" href="#">
+<span class="material-symbols-outlined mb-1">tune</span>
+<span class="font-label-sm text-label-sm">EQ</span>
+</a>
+<!-- Social -->
+<a class="flex flex-col items-center justify-center text-on-secondary-fixed-variant dark:text-on-secondary-fixed-variant hover:text-primary/80 transition-colors" href="#">
+<span class="material-symbols-outlined mb-1">group</span>
+<span class="font-label-sm text-label-sm">Social</span>
+</a>
+</div>
+</nav>
+</body></html>

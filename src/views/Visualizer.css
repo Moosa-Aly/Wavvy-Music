@@ -1,0 +1,462 @@
+/* ═══════════════════════════════════════════════════
+   Visualizer – Luxury Premium Design System
+   ═══════════════════════════════════════════════════ */
+
+.visualizer-view {
+  position: relative;
+  background: var(--color-background);
+  height: 100%;
+  overflow: hidden;
+}
+
+.visualizer-view::before {
+  content: '';
+  position: absolute;
+  top: -100px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 80%;
+  height: 300px;
+  background: radial-gradient(ellipse at center, rgba(255, 95, 31, 0.05) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.visualizer-content {
+  padding: clamp(24px, 3vw, 40px);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 1;
+  gap: 16px;
+}
+
+/* ── Header ──────────────────────────────────────── */
+
+.visualizer-header {
+  flex-shrink: 0;
+}
+
+.visualizer-header h1 {
+  margin: 0;
+  font-family: var(--font-headline);
+  font-size: clamp(3rem, 7vw, 4.5rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  background: linear-gradient(135deg, var(--color-on-background) 0%, var(--color-on-surface-variant) 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.visualizer-subtitle {
+  margin: 2px 0 0;
+  font-family: var(--font-body);
+  font-size: clamp(15px, 1.8vw, 20px);
+  color: var(--color-on-surface-variant);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  opacity: 0.6;
+}
+
+/* ═══════════════════════════════════════════════════
+   PREMIUM CONTROLS BAR
+   ═══════════════════════════════════════════════════ */
+
+.viz-controls-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.viz-control-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(25, 24, 23, 0.85);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  border-radius: 16px;
+  padding: 5px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25),
+              inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+/* ── Mode Buttons (Premium Pill Style) ── */
+
+.viz-mode-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: rgba(205, 197, 192, 0.55);
+  font-family: var(--font-label);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+
+.viz-btn-icon {
+  font-size: 14px !important;
+  opacity: 0.7;
+  transition: all 0.35s ease;
+}
+
+.viz-btn-label {
+  transition: all 0.35s ease;
+}
+
+.viz-mode-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0%, transparent 60%);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.viz-mode-btn:hover {
+  color: rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.viz-mode-btn:hover::before {
+  opacity: 1;
+}
+
+.viz-mode-btn:hover .viz-btn-icon {
+  opacity: 1;
+}
+
+.viz-mode-btn:active {
+  transform: scale(0.96);
+}
+
+.viz-mode-btn.active {
+  background: linear-gradient(135deg, 
+    rgba(255, 95, 31, 0.85) 0%, 
+    rgba(255, 120, 50, 0.75) 100%);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 2px 12px rgba(255, 95, 31, 0.35),
+              0 0 24px rgba(255, 95, 31, 0.15),
+              inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.viz-mode-btn.active .viz-btn-icon {
+  opacity: 1;
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.4));
+}
+
+/* ── Palette Buttons (Color Orbs) ── */
+
+.viz-palettes {
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.viz-palette-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  padding: 0;
+  position: relative;
+}
+
+.viz-palette-btn::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  transition: border-color 0.3s ease;
+}
+
+.viz-palette-btn:hover {
+  transform: scale(1.18);
+}
+
+.viz-palette-btn:active {
+  transform: scale(1.05);
+}
+
+.viz-palette-btn.active::after {
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.viz-palette-btn.active {
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.12);
+}
+
+.viz-palette-swatch {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35),
+              inset 0 1px 2px rgba(255, 255, 255, 0.15);
+  transition: box-shadow 0.3s ease;
+}
+
+.viz-palette-btn:hover .viz-palette-swatch {
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3),
+              0 0 8px currentColor;
+}
+
+.viz-palette-dynamic {
+  font-size: 11px;
+  line-height: 1;
+  filter: drop-shadow(0 0 4px currentColor);
+  transition: filter 0.3s ease;
+}
+
+.viz-palette-btn:hover .viz-palette-dynamic {
+  filter: drop-shadow(0 0 8px currentColor);
+}
+
+/* ── Intensity Slider ── */
+
+.viz-intensity {
+  gap: 6px;
+  padding: 6px 10px;
+}
+
+.viz-intensity-icon {
+  font-size: 16px !important;
+  opacity: 0.35;
+  color: var(--color-on-surface-variant);
+}
+
+.viz-intensity-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 60px;
+  height: 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
+  cursor: pointer;
+  transition: background 0.3s;
+}
+
+.viz-intensity-slider:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.viz-intensity-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-container));
+  box-shadow: 0 0 8px rgba(255, 95, 31, 0.35),
+              0 2px 4px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.viz-intensity-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.25);
+}
+
+.viz-intensity-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  border: none;
+  cursor: pointer;
+}
+
+/* ═══════════════════════════════════════════════════
+   CANVAS WRAPPER
+   ═══════════════════════════════════════════════════ */
+
+.canvas-wrapper {
+  flex: 1;
+  min-height: 200px;
+  border-radius: clamp(14px, 2vw, 22px);
+  background: rgba(13, 12, 11, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+  position: relative;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.45),
+              inset 0 1px 0 rgba(255, 255, 255, 0.02);
+  transition: box-shadow 0.5s ease, border-color 0.5s ease;
+}
+
+.canvas-wrapper:hover {
+  border-color: rgba(255, 95, 31, 0.08);
+  box-shadow: 0 12px 56px rgba(0, 0, 0, 0.55),
+              0 0 0 1px rgba(255, 95, 31, 0.04),
+              inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.visualizer-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ── Fullscreen Toggle ── */
+
+.visualizer-fullscreen-btn {
+  position: absolute;
+  bottom: 55px;
+  right: 55px;
+  z-index: 100;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.4);
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  opacity: 0.25;
+}
+
+.visualizer-fullscreen-btn .material-symbols-outlined {
+  font-size: 17px;
+}
+
+.visualizer-fullscreen-btn:hover {
+  opacity: 1;
+  background: rgba(255, 95, 31, 0.12);
+  border-color: rgba(255, 95, 31, 0.25);
+  color: var(--color-primary);
+  transform: scale(1.08);
+  box-shadow: 0 4px 16px rgba(255, 95, 31, 0.15);
+}
+
+/* ═══════════════════════════════════════════════════
+   FULLSCREEN MODE ("LOVE SPACE" HOVER POPUP)
+   ═══════════════════════════════════════════════════ */
+
+.visualizer-view.visualizer-fullscreen {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 99999;
+  background: #0d0c0b;
+  zoom: 1;
+  animation: vizEnter 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes vizEnter {
+  from { opacity: 0.85; transform: scale(0.97); }
+  to   { opacity: 1;    transform: scale(1); }
+}
+
+.visualizer-fullscreen .visualizer-content {
+  padding: 0;
+  gap: 0;
+}
+
+.visualizer-fullscreen .visualizer-header {
+  display: none;
+}
+
+.visualizer-fullscreen .canvas-wrapper {
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  min-height: 100vh;
+  background: transparent;
+}
+
+.visualizer-fullscreen .canvas-wrapper:hover {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* Invisible trigger area at bottom */
+.viz-controls-trigger {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 200px; /* The "love space" */
+  z-index: 100001;
+}
+
+/* Floating controls in fullscreen */
+.viz-controls-floating {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  z-index: 100002;
+  background: rgba(13, 12, 11, 0.7);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 20px;
+  padding: 6px 14px;
+  opacity: 0;
+  transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+
+/* Fullscreen floating button */
+.visualizer-fullscreen .fullscreen-btn-floating {
+  position: absolute;
+  bottom: 28px;
+  right: 28px;
+  z-index: 100003;
+  opacity: 0;
+  transform: translateY(20px);
+  pointer-events: none;
+  transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Hover logic for "love space" */
+.viz-controls-trigger:hover ~ .viz-controls-floating,
+.viz-controls-floating:hover {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+.viz-controls-trigger:hover ~ .fullscreen-btn-floating,
+.fullscreen-btn-floating:hover {
+  opacity: 0.4;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.fullscreen-btn-floating:hover {
+  opacity: 1 !important;
+  transform: translateY(0) scale(1.08); /* Re-apply hover scale */
+}
+
+.visualizer-fullscreen::before {
+  display: none;
+}

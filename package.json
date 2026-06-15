@@ -1,0 +1,86 @@
+{
+  "name": "music-app",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "eslint .",
+    "preview": "vite preview",
+    "electron:dev": "vite",
+    "electron:build": "vite build && electron-builder"
+  },
+  "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "^5.2.8",
+    "@fontsource-variable/outfit": "^5.2.8",
+    "@fontsource-variable/playfair-display": "^5.2.8",
+    "@fontsource-variable/sora": "^5.2.8",
+    "@fontsource/space-mono": "^5.2.9",
+    "buffer": "^6.0.3",
+    "firebase": "^12.13.0",
+    "framer-motion": "^12.40.0",
+    "idb-keyval": "^6.2.4",
+    "lucide-react": "^1.16.0",
+    "material-symbols": "^0.44.12",
+    "music-metadata": "^7.14.0",
+    "music-metadata-browser": "^2.5.11",
+    "node-id3": "^0.2.9",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.1",
+    "electron": "^42.3.0",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.28.0",
+    "eslint": "^10.3.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.2",
+    "globals": "^17.6.0",
+    "vite": "^8.0.12",
+    "vite-plugin-electron": "^0.29.0",
+    "vite-plugin-electron-renderer": "^0.14.6"
+  },
+  "build": {
+    "appId": "com.wavvy.music",
+    "productName": "Wavvy",
+    "directories": {
+      "output": "build-release"
+    },
+    "files": [
+      "dist",
+      "dist-electron"
+    ],
+    "mac": {
+      "category": "public.app-category.music"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "shortcutName": "Wavvy Music",
+      "license": "build/license.txt",
+      "include": "build/installer.nsh",
+      "installerHeaderIcon": "build/icon.ico",
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "menuCategory": "Wavvy Music",
+      "uninstallDisplayName": "Wavvy Music ${version}",
+      "artifactName": "Wavvy-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": true
+    }
+  }
+}

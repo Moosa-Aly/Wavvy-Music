@@ -1,0 +1,226 @@
+:root {
+  /* Brand Identity: "Stitch Design" */
+  --color-primary: #ffb59c;
+  --color-primary-container: #ff5f1f;
+  --color-on-primary-container: #561700;
+  --color-primary-fixed: #ffdbcf;
+  
+  --color-background: #131313;
+  --color-on-background: #e5e2e1;
+  
+  --color-surface: #131313;
+  --color-surface-dim: #131313;
+  --color-surface-bright: #393939;
+  --color-surface-container-lowest: #0e0e0e;
+  --color-surface-container-low: #1c1b1b;
+  --color-surface-container: #201f1f;
+  --color-surface-container-high: #2a2a2a;
+  --color-surface-container-highest: #353534;
+  
+  --color-on-surface: #e5e2e1;
+  --color-on-surface-variant: #e3bfb3;
+  
+  --color-tertiary: #cdc5c0;
+  --color-tertiary-fixed-dim: #cdc5c0;
+  
+  --color-outline: #aa897f;
+  --color-outline-variant: #5b4138;
+  
+  --color-border: var(--color-outline-variant);
+
+  --font-display: 'Sora', sans-serif;
+  --font-headline: 'Sora', sans-serif;
+  --font-body: 'Hanken Grotesk', sans-serif;
+  --font-label: 'Space Mono', monospace;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+  
+  --padding-container-desktop: 64px;
+
+  /* Global Styles */
+  font-family: var(--font-body);
+  color: var(--color-on-background);
+  background-color: var(--color-background);
+  line-height: 1.5;
+  font-weight: 400;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root[data-theme='light'] {
+  --color-primary: #8f2f00;
+  --color-primary-container: #ff7a3d;
+  --color-on-primary-container: #2d0b00;
+  --color-primary-fixed: #ffe1d5;
+
+  --color-background: #fff8f4;
+  --color-on-background: #251916;
+
+  --color-surface: #fff8f4;
+  --color-surface-dim: #f5e6de;
+  --color-surface-bright: #ffffff;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #fff1ea;
+  --color-surface-container: #f8e8df;
+  --color-surface-container-high: #f0d8cd;
+  --color-surface-container-highest: #e6cabe;
+
+  --color-on-surface: #251916;
+  --color-on-surface-variant: #65483e;
+
+  --color-tertiary: #6f5f59;
+  --color-tertiary-fixed-dim: #6f5f59;
+
+  --color-outline: #8f6f63;
+  --color-outline-variant: #d6b8ad;
+}
+
+:root[data-reduce-motion='true'] *,
+:root[data-reduce-motion='true'] *::before,
+:root[data-reduce-motion='true'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: 0.001ms !important;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-size: clamp(9px, 0.6vw, 11px);
+  -webkit-text-size-adjust: 100%;
+  -ms-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body.is-electron {
+  display: block;
+  min-height: 100%;
+  height: 100%;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+body.is-electron #root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body {
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  min-width: 100vw;
+  height: 100vh;
+  background-color: var(--color-background);
+  color: var(--color-on-background);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+img, picture, video, canvas, svg {
+  display: block;
+  max-width: 100%;
+  -webkit-user-drag: none;
+}
+
+input, button, textarea, select {
+  font: inherit;
+}
+
+input, textarea {
+  user-select: auto;
+  -webkit-user-select: auto;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-headline);
+  font-weight: 500;
+  color: var(--color-on-background);
+  letter-spacing: -0.02em;
+}
+
+a {
+  font-weight: 500;
+  color: var(--color-primary);
+  text-decoration: inherit;
+  transition: opacity 0.2s;
+}
+a:hover {
+  opacity: 0.8;
+}
+
+button {
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  padding: 0.6em 1.2em;
+  font-size: 1em;
+  font-weight: 500;
+  font-family: inherit;
+  background-color: var(--color-surface-bright);
+  color: var(--color-on-background);
+  cursor: pointer;
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+button:hover {
+  background-color: var(--color-primary-container);
+}
+
+button:active {
+  transform: scale(0.95);
+}
+
+/* Utilities */
+.heat-glow {
+  box-shadow: 0 10px 40px -10px rgba(255, 95, 31, 0.15);
+}
+
+.bento-card-gradient {
+  background: linear-gradient(135deg, rgba(205, 197, 192, 0.05) 0%, rgba(19, 19, 19, 0.8) 100%);
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-background);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-surface-container-highest);
+  border-radius: var(--radius-full);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-outline-variant);
+}
+
+/* Firefox scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-surface-container-highest) var(--color-background);
+}

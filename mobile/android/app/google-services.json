@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "421681742261",
+    "project_id": "wavvy-music-app-2026",
+    "storage_bucket": "wavvy-music-app-2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:421681742261:android:11144a2008aaa9de30d9fc",
+        "android_client_info": {
+          "package_name": "com.wavvy.music"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "421681742261-lg3hd9e36v5rn30onufl49jap7b20umg.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.wavvy.music",
+            "certificate_hash": "f21586ecee075d05a63991a8d1feb866cf82c5bc"
+          }
+        },
+        {
+          "client_id": "421681742261-k2d74jhghstrpqjf2h9a896gjukid8ve.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCwUrWuSQC3ESCNvc00AYpq5R66J8UNfj0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "421681742261-k2d74jhghstrpqjf2h9a896gjukid8ve.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

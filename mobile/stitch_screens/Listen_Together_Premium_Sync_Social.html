@@ -1,0 +1,308 @@
+<!DOCTYPE html><html class="dark" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Wavvy - Listen Together</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "on-background": "#e5e2e1",
+                      "inverse-on-surface": "#313030",
+                      "on-tertiary-fixed-variant": "#6c3927",
+                      "background": "#131313",
+                      "surface-card": "#1E1E1E",
+                      "error-container": "#93000a",
+                      "secondary-fixed-dim": "#c8c6c5",
+                      "on-secondary": "#303030",
+                      "surface-container-high": "#2a2a2a",
+                      "on-tertiary": "#512313",
+                      "surface-container": "#201f1f",
+                      "outline-variant": "#5B4138",
+                      "on-primary-container": "#561700",
+                      "primary": "#ffb59c",
+                      "surface-variant": "#353534",
+                      "on-surface": "#e5e2e1",
+                      "tertiary-fixed": "#ffdbd0",
+                      "primary-fixed-dim": "#ffb59c",
+                      "surface-dim": "#131313",
+                      "success-green": "#4CAF50",
+                      "primary-container": "#ff5f1f",
+                      "error": "#ffb4ab",
+                      "on-tertiary-fixed": "#360f03",
+                      "surface-container-highest": "#353534",
+                      "on-error": "#690005",
+                      "outline": "#aa897f",
+                      "primary-fixed": "#ffdbcf",
+                      "secondary": "#c8c6c5",
+                      "on-tertiary-container": "#4c2010",
+                      "inverse-primary": "#ab3600",
+                      "on-primary-fixed-variant": "#832700",
+                      "on-primary": "#5c1900",
+                      "on-error-container": "#ffdad6",
+                      "on-primary-fixed": "#390c00",
+                      "surface": "#131313",
+                      "on-surface-variant": "#E3BFB3",
+                      "surface-tint": "#ffb59c",
+                      "surface-bright": "#3a3939",
+                      "on-secondary-fixed-variant": "#474747",
+                      "tertiary-fixed-dim": "#ffb59d",
+                      "surface-container-low": "#1c1b1b",
+                      "tertiary-container": "#c6846e",
+                      "secondary-container": "#474747",
+                      "drive-yellow": "#FFC107",
+                      "surface-container-lowest": "#0e0e0e",
+                      "inverse-surface": "#e5e2e1",
+                      "drive-blue": "#2196F3",
+                      "secondary-fixed": "#e4e2e1",
+                      "on-secondary-fixed": "#1b1c1c",
+                      "on-secondary-container": "#b6b5b4",
+                      "tertiary": "#ffb59d"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0.25rem",
+                      "lg": "0.5rem",
+                      "xl": "0.75rem",
+                      "full": "9999px"
+              },
+              "spacing": {
+                      "base": "4px",
+                      "margin-tablet": "24px",
+                      "stack-lg": "32px",
+                      "gutter": "12px",
+                      "stack-sm": "8px",
+                      "stack-md": "16px",
+                      "margin-mobile": "16px"
+              },
+              "fontFamily": {
+                      "headline-lg-mobile": [
+                              "Inter"
+                      ],
+                      "headline-lg": [
+                              "Inter"
+                      ],
+                      "label-sm": [
+                              "Inter"
+                      ],
+                      "body-md": [
+                              "Inter"
+                      ],
+                      "display-lg": [
+                              "Inter"
+                      ],
+                      "body-lg": [
+                              "Inter"
+                      ],
+                      "title-md": [
+                              "Inter"
+                      ]
+              },
+              "fontSize": {
+                      "headline-lg-mobile": [
+                              "28px",
+                              {
+                                      "lineHeight": "36px",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "headline-lg": [
+                              "32px",
+                              {
+                                      "lineHeight": "40px",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "label-sm": [
+                              "11px",
+                              {
+                                      "lineHeight": "16px",
+                                      "letterSpacing": "0.5px",
+                                      "fontWeight": "500"
+                              }
+                      ],
+                      "body-md": [
+                              "14px",
+                              {
+                                      "lineHeight": "20px",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "display-lg": [
+                              "48px",
+                              {
+                                      "lineHeight": "56px",
+                                      "letterSpacing": "-0.02em",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "body-lg": [
+                              "16px",
+                              {
+                                      "lineHeight": "24px",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "title-md": [
+                              "18px",
+                              {
+                                      "lineHeight": "24px",
+                                      "fontWeight": "600"
+                              }
+                      ]
+              }
+      },
+          },
+        }
+    </script>
+<style>
+        body {
+            background-color: #0a0a0a;
+            background-image: radial-gradient(ellipse at top, rgba(255, 95, 31, 0.08), transparent 80%);
+            background-attachment: fixed;
+            color: theme('colors.on-background');
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        
+        /* Hide scrollbar for clean aesthetic */
+        ::-webkit-scrollbar {
+            display: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col pb-[180px]">
+<!-- TopAppBar -->
+<header class="flex justify-between items-center px-margin-mobile h-16 w-full fixed top-0 z-50 bg-[#0a0a0a]/80 backdrop-blur-xl border-b border-white/[0.04]">
+<div class="w-8 h-8 rounded-full overflow-hidden bg-surface-variant flex-shrink-0 cursor-pointer scale-95 active:scale-90 transition-transform hover:opacity-80 transition-opacity">
+<img alt="User Profile" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAhz-ZP8OoU8ZUqBKJzupI6q2ENrUjuYO1rPCt-Brcf3Vda7j-2-Jhh9dvQVUu3NSuE6YpfG5dC_L5IJsCALRY9aEMtrePfFhpSyBqG21dcrehocvTUxn2GnLFqA77f2H__qFDjPZ6UICdf3-I36ub4EDQJshJebhLVQqz-CDGGH4g62zkTLea-lcYQjZzDoy7E8BYxLApTo3cRYML0sZQ0Pl9bo9kc3UVRdL2dBfxacI2p_arlrtoixGTw8QmfPhBPotEsnYOqPguH">
+</div>
+<h1 class="font-display-lg text-headline-lg-mobile text-primary tracking-tighter cursor-pointer hover:opacity-80 transition-opacity">WAVVY</h1>
+<button class="text-primary hover:opacity-80 transition-opacity scale-95 active:scale-90 transition-transform p-2 flex items-center justify-center">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">settings</span>
+</button>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 px-margin-mobile pt-24 md:pt-32 max-w-4xl mx-auto w-full flex flex-col gap-stack-lg">
+<!-- Header Section -->
+<section class="flex flex-col gap-stack-sm">
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-background">Listen Together</h2>
+<p class="font-body-md text-body-md text-on-surface-variant opacity-80">Create a room or join a friend's session to listen in sync.</p>
+</section>
+<!-- Bento Grid Layout -->
+<section class="grid grid-cols-1 md:grid-cols-2 gap-stack-md">
+<!-- Host a Room Card -->
+<div class="bg-[#161616] rounded-2xl p-stack-md flex flex-col gap-stack-md border border-white/[0.04] relative overflow-hidden group shadow-2xl">
+<div class="w-12 h-12 rounded-full bg-surface-variant flex items-center justify-center text-primary mb-2 shadow-inner">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">sensors</span>
+</div>
+<div class="flex flex-col gap-2">
+<h3 class="font-title-md text-title-md text-on-background">Host a Room</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant opacity-80">Start a session and share the 4-digit code with a friend.</p>
+</div>
+<div class="mt-auto pt-4">
+<button class="w-full rounded-full bg-primary-container text-white font-title-md text-title-md py-3 px-4 flex items-center justify-center gap-2 hover:scale-[1.02] transition-transform active:scale-95 shadow-lg shadow-primary-container/20">
+<span class="material-symbols-outlined">add</span>
+                        Create Room
+                    </button>
+</div>
+<!-- Subtle Gradient Overlay -->
+<div class="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none"></div>
+</div>
+<!-- Join a Room Card -->
+<div class="bg-[#161616] rounded-2xl p-stack-md flex flex-col gap-stack-md border border-white/[0.04] relative overflow-hidden group shadow-2xl">
+<div class="w-12 h-12 rounded-full bg-surface-variant flex items-center justify-center text-primary mb-2 shadow-inner">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">headphones</span>
+</div>
+<div class="flex flex-col gap-2">
+<h3 class="font-title-md text-title-md text-on-background">Join a Room</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant opacity-80">Enter a friend's 4-digit room code to sync up.</p>
+</div>
+<div class="mt-auto pt-4 flex gap-3">
+<!-- Pin Input Area -->
+<div class="flex-1 bg-[#0a0a0a] rounded-xl border border-white/10 flex items-center justify-around px-2 py-3 focus-within:border-primary focus-within:shadow-[0_0_0_1px_rgba(255,95,31,0.5)] transition-all">
+<input class="w-8 h-8 bg-transparent text-center text-on-background font-title-md focus:outline-none border-none p-0" maxlength="1" placeholder="0" type="text">
+<input class="w-8 h-8 bg-transparent text-center text-on-background font-title-md focus:outline-none border-none p-0" maxlength="1" placeholder="0" type="text">
+<input class="w-8 h-8 bg-transparent text-center text-on-background font-title-md focus:outline-none border-none p-0" maxlength="1" placeholder="0" type="text">
+<input class="w-8 h-8 bg-transparent text-center text-on-background font-title-md focus:outline-none border-none p-0" maxlength="1" placeholder="0" type="text">
+</div>
+<button class="rounded-xl bg-primary-container text-white px-6 flex items-center justify-center gap-2 hover:scale-[1.02] transition-transform active:scale-95 shadow-lg shadow-primary-container/20">
+<span class="material-symbols-outlined">login</span>
+<span class="font-title-md text-title-md hidden md:inline">Join</span>
+</button>
+</div>
+<!-- Subtle Gradient Overlay -->
+<div class="absolute bottom-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-3xl -mr-16 -mb-16 pointer-events-none"></div>
+</div>
+</section>
+</main>
+<!-- Mini Player (Contextual Floating Action area) -->
+<div class="fixed bottom-[88px] left-0 w-full px-margin-mobile z-40 md:hidden">
+<div class="bg-[#161616]/95 rounded-2xl p-2 pr-4 flex items-center gap-3 shadow-[0_8px_30px_rgba(0,0,0,0.5)] border border-white/[0.04] backdrop-blur-xl">
+<div class="w-12 h-12 rounded-md overflow-hidden bg-surface-variant flex-shrink-0">
+<img alt="Album Art" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBqRcGcCHCOGY-dBLIgdJ3u3z-WrDCYAb_zILY5nPiWik8r1WSJiNFZwlJ5Y3QhEvOWvPORnnfgyUO78MGLrIgtk46kMmeMdTdOx9c_VdOsZrZO8wUQUXPGvkKvL6gBFhXxbrZ6SAK1xZArHjhVu5HK8yq-SbOcg8Y-NIUwX0TNW8AA_eMZ8YDqHKg0qGYrKBN2abx8osERET_xSWFxD8RGjbeGznasUi_-wkRuvYuGcWappbxwKMLcTvIaviahF-U9Wl3XRRxW8--A">
+</div>
+<div class="flex flex-col flex-1 min-w-0">
+<span class="font-title-md text-body-md text-on-background truncate">Ya Ana Ya Ana</span>
+<span class="font-body-md text-label-sm text-on-surface-variant truncate">Fairuz</span>
+</div>
+<div class="flex items-center gap-3 text-on-background">
+<button class="p-1 text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined">favorite</span>
+</button>
+<button class="p-1 hover:scale-110 active:scale-95 transition-transform">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+</div>
+<!-- Progress Bar -->
+<div class="h-1 bg-[#1a1a1a] w-full mt-2 rounded-full overflow-hidden border border-white/[0.02]">
+<div class="h-full bg-primary rounded-full w-1/3"></div>
+</div>
+</div>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-margin-mobile pb-6 pt-3 bg-[#0a0a0a]/90 backdrop-blur-xl border-t border-white/[0.04] rounded-t-2xl shadow-[0_-8px_30px_rgba(0,0,0,0.5)] md:hidden">
+<button class="flex flex-col items-center justify-center text-on-secondary-container opacity-60 hover:text-primary transition-colors scale-110 transition-transform duration-200">
+<span class="material-symbols-outlined mb-1">explore</span>
+<span class="font-label-sm text-label-sm">Home</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-secondary-container opacity-60 hover:text-primary transition-colors scale-110 transition-transform duration-200">
+<span class="material-symbols-outlined mb-1">library_music</span>
+<span class="font-label-sm text-label-sm">Library</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-secondary-container opacity-60 hover:text-primary transition-colors scale-110 transition-transform duration-200">
+<span class="material-symbols-outlined mb-1">blur_on</span>
+<span class="font-label-sm text-label-sm">Visuals</span>
+</button>
+<button class="flex flex-col items-center justify-center text-on-secondary-container opacity-60 hover:text-primary transition-colors scale-110 transition-transform duration-200">
+<span class="material-symbols-outlined mb-1">equalizer</span>
+<span class="font-label-sm text-label-sm">EQ</span>
+</button>
+<button class="flex flex-col items-center justify-center text-primary font-bold hover:text-primary transition-colors scale-110 transition-transform duration-200">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 1;">group</span>
+<span class="font-label-sm text-label-sm">Social</span>
+</button>
+</nav>
+<script>
+        // Auto-advance inputs for Join Room PIN
+        const inputs = document.querySelectorAll('input[type="text"]');
+        inputs.forEach((input, index) => {
+            input.addEventListener('input', (e) => {
+                if (e.target.value.length === 1 && index < inputs.length - 1) {
+                    inputs[index + 1].focus();
+                }
+            });
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Backspace' && e.target.value === '' && index > 0) {
+                    inputs[index - 1].focus();
+                }
+            });
+        });
+    </script>
+</body></html>

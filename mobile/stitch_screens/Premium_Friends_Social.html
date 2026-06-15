@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Wavvy - Friends</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "primary-fixed-dim": "#ffb59c",
+                        "error-container": "#93000a",
+                        "outline-variant": "#5B4138",
+                        "surface-container-low": "#1c1b1b",
+                        "background": "#131313",
+                        "surface-dim": "#131313",
+                        "on-tertiary-container": "#4c2010",
+                        "success-green": "#4CAF50",
+                        "inverse-surface": "#e5e2e1",
+                        "outline": "#aa897f",
+                        "on-secondary-fixed-variant": "#474747",
+                        "inverse-on-surface": "#313030",
+                        "on-secondary-container": "#b6b5b4",
+                        "primary": "#ffb59c",
+                        "surface": "#131313",
+                        "tertiary": "#ffb59d",
+                        "tertiary-fixed": "#ffdbd0",
+                        "surface-container": "#201f1f",
+                        "surface-bright": "#3a3939",
+                        "on-tertiary-fixed-variant": "#6c3927",
+                        "tertiary-container": "#c6846e",
+                        "secondary-fixed-dim": "#c8c6c5",
+                        "on-surface": "#e5e2e1",
+                        "surface-tint": "#ffb59c",
+                        "surface-container-highest": "#353534",
+                        "surface-container-high": "#2a2a2a",
+                        "secondary": "#c8c6c5",
+                        "on-error-container": "#ffdad6",
+                        "on-primary-fixed": "#390c00",
+                        "on-primary-fixed-variant": "#832700",
+                        "on-background": "#e5e2e1",
+                        "primary-container": "#ff5f1f",
+                        "drive-blue": "#2196F3",
+                        "on-primary": "#5c1900",
+                        "on-secondary-fixed": "#1b1c1c",
+                        "on-primary-container": "#561700",
+                        "drive-yellow": "#FFC107",
+                        "surface-container-lowest": "#0e0e0e",
+                        "on-surface-variant": "#e3bfb3",
+                        "surface-variant": "#353534",
+                        "on-secondary": "#303030",
+                        "surface-card": "#1E1E1E",
+                        "secondary-container": "#474747",
+                        "error": "#ffb4ab",
+                        "inverse-primary": "#ab3600",
+                        "primary-fixed": "#ffdbcf",
+                        "on-tertiary": "#512313",
+                        "on-error": "#690005",
+                        "tertiary-fixed-dim": "#ffb59d",
+                        "secondary-fixed": "#e4e2e1",
+                        "on-tertiary-fixed": "#360f03"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "base": "4px",
+                        "margin-mobile": "16px",
+                        "stack-md": "16px",
+                        "stack-lg": "32px",
+                        "stack-sm": "8px",
+                        "margin-tablet": "24px",
+                        "gutter": "12px"
+                    },
+                    "fontFamily": {
+                        "body-lg": ["Inter"],
+                        "title-md": ["Inter"],
+                        "headline-lg-mobile": ["Inter"],
+                        "label-sm": ["Inter"],
+                        "display-lg": ["Inter"],
+                        "body-md": ["Inter"],
+                        "headline-lg": ["Inter"]
+                    },
+                    "fontSize": {
+                        "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+                        "title-md": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+                        "headline-lg-mobile": ["28px", { "lineHeight": "36px", "fontWeight": "700" }],
+                        "label-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.5px", "fontWeight": "500" }],
+                        "display-lg": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+                        "headline-lg": ["32px", { "lineHeight": "40px", "fontWeight": "700" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body { font-family: 'Inter', sans-serif; }
+        .glass-card {
+            background: linear-gradient(145deg, rgba(30,30,30,0.8) 0%, rgba(20,20,20,0.9) 100%);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        
+        /* Hide scrollbar for tabs */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background text-on-background min-h-screen pb-[100px] flex flex-col md:flex-row relative overflow-x-hidden selection:bg-primary-container selection:text-white">
+<!-- Top App Bar (Mobile Only) -->
+<header class="md:hidden flex justify-between items-center px-margin-mobile h-16 w-full z-50 bg-background/80 backdrop-blur-md sticky top-0">
+<button class="text-on-surface-variant hover:opacity-80 transition-opacity active:scale-95">
+<span class="material-symbols-outlined text-[24px]">search</span>
+</button>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile font-bold text-primary tracking-tight">Wavvy</h1>
+<button class="w-8 h-8 rounded-full overflow-hidden border border-outline-variant/30 hover:opacity-80 transition-opacity active:scale-95">
+<img alt="User profile" class="w-full h-full object-cover" data-alt="A close-up portrait of a young person with short hair, softly lit, used as a user profile avatar." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCJ__HXugUJHwhS3iyXNIcwv-L59PpCAht-3wlE-62foG-B4kldY8iBLh0X6jp1yQRIYIZMuaxtget_2XyL9JHs2BiSfnVeLH5zlbkmuqzNBqFqDbI6RUJ0WysHpti1r5hgSOlTFWhLT1FPOvTyTfjx4RED5-hayZeC4Kts6lizb1Qah4Zv7I1Rm5aq1X8NbXzhtTNNaO885VNoUNq0Be1pHH-hoQ8xCp4Kouk_qlDkmHrVWLwsNpke-dD2N9n3KirD1VfvLsU_oHrY"/>
+</button>
+</header>
+<!-- Side Navigation (Web) -->
+<nav class="hidden md:flex flex-col w-64 bg-surface-card border-r border-outline-variant/30 h-screen sticky top-0 p-6 flex-shrink-0 z-40">
+<div class="mb-12">
+<h1 class="font-headline-lg text-headline-lg font-bold text-primary tracking-tight flex items-center gap-2">
+<span class="material-symbols-outlined text-[32px] text-primary">graphic_eq</span>
+                Wavvy
+            </h1>
+</div>
+<div class="flex flex-col gap-2 flex-grow">
+<a class="flex items-center gap-4 p-3 rounded-lg text-on-surface-variant hover:bg-white/5 transition-colors group" href="#">
+<span class="material-symbols-outlined group-hover:text-primary transition-colors">play_circle</span>
+<span class="font-title-md text-title-md">Listen</span>
+</a>
+<a class="flex items-center gap-4 p-3 rounded-lg text-on-surface-variant hover:bg-white/5 transition-colors group" href="#">
+<span class="material-symbols-outlined group-hover:text-primary transition-colors">library_music</span>
+<span class="font-title-md text-title-md">Library</span>
+</a>
+<a class="flex items-center gap-4 p-3 rounded-lg bg-surface-container border border-outline-variant/30 text-primary group" href="#">
+<span class="material-symbols-outlined text-primary" style="font-variation-settings: 'FILL' 1;">group</span>
+<span class="font-title-md text-title-md font-bold text-primary">Friends</span>
+</a>
+<a class="flex items-center gap-4 p-3 rounded-lg text-on-surface-variant hover:bg-white/5 transition-colors group" href="#">
+<span class="material-symbols-outlined group-hover:text-primary transition-colors">settings</span>
+<span class="font-title-md text-title-md">Settings</span>
+</a>
+</div>
+<div class="mt-auto pt-6 border-t border-outline-variant/30">
+<a class="flex items-center gap-4 p-3 rounded-lg text-on-surface-variant hover:bg-white/5 transition-colors group" href="#">
+<span class="material-symbols-outlined group-hover:text-error transition-colors">logout</span>
+<span class="font-title-md text-title-md">Disconnect</span>
+</a>
+</div>
+</nav>
+<!-- Main Content Canvas -->
+<main class="flex-grow w-full max-w-[800px] mx-auto p-margin-mobile md:p-margin-tablet lg:py-12 flex flex-col gap-stack-lg relative z-10">
+<!-- Header Section -->
+<section class="flex flex-col gap-2">
+<div class="flex items-center gap-2 text-primary font-label-sm text-label-sm tracking-widest uppercase mb-1">
+<span class="w-8 h-[1px] bg-primary"></span>
+                Social
+            </div>
+<h2 class="font-display-lg text-display-lg text-white">Friends</h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant">Connect with friends and listen together.</p>
+<div class="w-full h-[1px] bg-gradient-to-r from-outline-variant/50 to-transparent mt-4"></div>
+</section>
+<!-- Add Friend Bento Card -->
+<section class="bg-surface-card rounded-xl p-6 border border-white/5 relative overflow-hidden group">
+<div class="absolute top-0 right-0 w-64 h-64 bg-primary-container/5 rounded-full blur-3xl -mr-32 -mt-32 transition-opacity group-hover:opacity-75"></div>
+<h3 class="font-title-md text-title-md text-white mb-4 relative z-10">Add Friend</h3>
+<div class="flex items-center gap-3 relative z-10">
+<div class="relative flex-grow">
+<span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant">alternate_email</span>
+<input class="w-full bg-surface-container text-white placeholder-on-surface-variant/50 border border-outline-variant/30 rounded-lg py-3 pl-12 pr-4 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all font-body-md text-body-md" placeholder="username" type="text"/>
+</div>
+<button class="bg-primary-container text-white p-3 rounded-lg hover:scale-[1.02] active:scale-95 transition-transform shadow-lg shadow-primary-container/20 flex-shrink-0">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">search</span>
+</button>
+</div>
+</section>
+<!-- Tabs -->
+<section class="flex gap-2 overflow-x-auto no-scrollbar pb-2 border-b border-outline-variant/30">
+<button class="px-5 py-2.5 rounded-full bg-surface-container border border-primary/30 text-primary font-title-md text-body-md whitespace-nowrap flex items-center gap-2 relative">
+<span class="material-symbols-outlined text-[18px]">group</span>
+                Friends (1)
+                <span class="absolute bottom-[-9px] left-1/2 -translate-x-1/2 w-1/2 h-[2px] bg-primary rounded-t-full shadow-[0_-2px_8px_rgba(255,95,31,0.8)]"></span>
+</button>
+<button class="px-5 py-2.5 rounded-full text-on-surface-variant hover:bg-white/5 font-title-md text-body-md whitespace-nowrap flex items-center gap-2 transition-colors">
+<span class="material-symbols-outlined text-[18px]">person_add</span>
+                Requests (0)
+            </button>
+<button class="px-5 py-2.5 rounded-full text-on-surface-variant hover:bg-white/5 font-title-md text-body-md whitespace-nowrap flex items-center gap-2 transition-colors">
+<span class="material-symbols-outlined text-[18px]">send</span>
+                Sent (0)
+            </button>
+</section>
+<!-- Friends List -->
+<section class="flex flex-col gap-4">
+<!-- Friend Item 1 -->
+<div class="glass-card rounded-xl p-4 flex items-center gap-4 group hover:bg-surface-container-high transition-colors cursor-pointer relative overflow-hidden">
+<div class="w-14 h-14 rounded-full overflow-hidden border-2 border-surface-container flex-shrink-0 relative">
+<img alt="@chotugamer avatar" class="w-full h-full object-cover" data-alt="A vibrant, stylized avatar illustration of a gamer wearing a headset, set against a dark blue background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBzx9H_Z8B3hUV5epakFazUdgptfeX1t1L5ofrk1oU2dWvc4yKIT_1Uq7in8NvptZEHl98tJsb3EoTpfYEGno1SBklS6amzKjX6r-oXSWrBWyWyRHJAumC7bnEm6_rOhTFply138mj39D2wF47qFgIr3KrWlBtVsoKkKrvThtmzrnWZFi_0iaOiddlU8XGodCcintL7B1jCFl74pMgc0mwphRmmx17BdjYW0aqAlYLlTLnYV5UTIvfvrLj3OzYVWi_NdlHI5uOdiu-7"/>
+<div class="absolute bottom-0 right-0 w-3 h-3 bg-success-green rounded-full border-2 border-surface-card"></div>
+</div>
+<div class="flex-grow min-w-0">
+<h4 class="font-title-md text-title-md text-white truncate group-hover:text-primary transition-colors">@chotugamer</h4>
+<p class="font-label-sm text-label-sm text-on-surface-variant truncate uppercase tracking-wider">CHOTU GAMER</p>
+</div>
+<div class="flex items-center gap-2">
+<button class="w-10 h-10 rounded-full bg-surface-container border border-outline-variant/30 flex items-center justify-center text-on-surface-variant hover:text-primary hover:border-primary/50 transition-all active:scale-95" title="Listen Together">
+<span class="material-symbols-outlined text-[20px]">headphones</span>
+</button>
+<button class="w-10 h-10 rounded-full bg-surface-container border border-outline-variant/30 flex items-center justify-center text-on-surface-variant hover:text-white hover:bg-white/10 transition-all active:scale-95 hidden sm:flex" title="View Profile">
+<span class="material-symbols-outlined text-[20px]">person</span>
+</button>
+</div>
+</div>
+<!-- Friend Profile Overlay (Simulated for Demo) -->
+<div class="mt-4 bg-surface-card rounded-xl border border-white/5 overflow-hidden flex flex-col relative">
+<!-- Overlay Close Button -->
+<button class="absolute top-4 right-4 w-8 h-8 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center text-white/70 hover:text-white transition-colors z-20">
+<span class="material-symbols-outlined text-[20px]">close</span>
+</button>
+<!-- Profile Header -->
+<div class="p-6 pb-4 flex items-start gap-5 relative border-b border-outline-variant/20">
+<div class="w-20 h-20 rounded-full overflow-hidden border-2 border-primary/30 flex-shrink-0 shadow-[0_0_15px_rgba(255,95,31,0.2)]">
+<img alt="@chotugamer avatar large" class="w-full h-full object-cover" data-alt="A vibrant, stylized avatar illustration of a gamer wearing a headset, set against a dark blue background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDqAJu-SJ1gTnP-OieAUXzNJl7csojy5ApQhLotXvI_OsA0E2VneFMx5u-uBiTip-f9CUBnG586J9_UECs_PrHPt7-PasIZQJT0DvtaxuPLdj-gLRpalhTOGLDtTZrDTZIIKmx77AUK18KcfSt6Y3aVilq1JVRcy4DBEsyr8aftH_NZcwERD9KwcjnbM4FREBvs4pIXr1QhYmMKsMwlm-KJElzjo22p5x7N7hHnemQT_xT0qsWCMf-TVm3invJIFbJ2AORggpuLfqDT"/>
+</div>
+<div class="flex flex-col gap-1 pt-1">
+<h3 class="font-headline-lg-mobile text-headline-lg-mobile text-white leading-tight">@chotugamer</h3>
+<p class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-2">CHOTU GAMER</p>
+<div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container border border-outline-variant/30 self-start">
+<span class="material-symbols-outlined text-[14px] text-primary">auto_awesome</span>
+<span class="font-label-sm text-[10px] text-on-surface-variant tracking-wider uppercase">Friends Since Jun 2026</span>
+</div>
+</div>
+</div>
+<div class="p-6 flex flex-col gap-6 bg-gradient-to-b from-surface-card to-background">
+<!-- Bio -->
+<div>
+<h5 class="font-label-sm text-label-sm text-primary tracking-widest uppercase mb-2">Bio</h5>
+<p class="font-body-md text-body-md text-on-surface">My name is Chotu gamer</p>
+</div>
+<!-- Listening History Bento -->
+<div class="bg-surface-container-low rounded-xl p-5 border border-white/5">
+<h4 class="font-title-md text-title-md text-white mb-5 flex items-center gap-2">
+<span class="material-symbols-outlined text-primary" style="font-variation-settings: 'FILL' 1;">star</span>
+                            Listening History
+                        </h4>
+<!-- Top Artists -->
+<div class="mb-6">
+<h5 class="font-label-sm text-label-sm text-primary tracking-widest uppercase mb-3 flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px]">mic</span>
+                                Top Artists
+                            </h5>
+<div class="flex flex-wrap gap-2">
+<span class="px-4 py-2 rounded-full bg-surface-container border border-outline-variant/30 font-body-md text-body-md text-on-surface hover:border-primary/50 transition-colors cursor-default">Sheheryar Rehan &amp; Zoha Waseem</span>
+<span class="px-4 py-2 rounded-full bg-surface-container border border-outline-variant/30 font-body-md text-body-md text-on-surface hover:border-primary/50 transition-colors cursor-default">Fairuz</span>
+</div>
+</div>
+<!-- Most Listened Songs -->
+<div>
+<h5 class="font-label-sm text-label-sm text-primary tracking-widest uppercase mb-3 flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px]">music_note</span>
+                                Most Listened Songs
+                            </h5>
+<div class="flex flex-col gap-2">
+<!-- Song 1 -->
+<div class="bg-surface-card rounded-lg p-3 border border-outline-variant/20 flex items-center gap-4 hover:bg-surface-container-high transition-colors group cursor-pointer">
+<span class="font-title-md text-title-md text-on-surface-variant opacity-50 w-6 text-center group-hover:text-primary transition-colors">1</span>
+<div class="flex-grow min-w-0">
+<p class="font-title-md text-body-md text-white truncate">Majboor</p>
+<p class="font-body-md text-[12px] text-on-surface-variant truncate">Sheheryar Rehan &amp; Zoha Waseem</p>
+</div>
+<span class="px-2.5 py-1 rounded-md bg-surface-container-highest font-label-sm text-[10px] text-on-surface-variant whitespace-nowrap group-hover:text-white transition-colors border border-outline-variant/30">1 plays</span>
+</div>
+<!-- Song 2 -->
+<div class="bg-surface-card rounded-lg p-3 border border-outline-variant/20 flex items-center gap-4 hover:bg-surface-container-high transition-colors group cursor-pointer">
+<span class="font-title-md text-title-md text-on-surface-variant opacity-50 w-6 text-center group-hover:text-primary transition-colors">2</span>
+<div class="flex-grow min-w-0">
+<p class="font-title-md text-body-md text-white truncate">Ya Ana Ya Ana</p>
+<p class="font-body-md text-[12px] text-on-surface-variant truncate">Fairuz</p>
+</div>
+<span class="px-2.5 py-1 rounded-md bg-surface-container-highest font-label-sm text-[10px] text-on-surface-variant whitespace-nowrap group-hover:text-white transition-colors border border-outline-variant/30">1 plays</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Decorative subtle background elements -->
+<div class="fixed top-[20%] left-[10%] w-[500px] h-[500px] bg-primary/5 rounded-full blur-[120px] pointer-events-none -z-10"></div>
+<div class="fixed bottom-[10%] right-[5%] w-[400px] h-[400px] bg-tertiary-container/5 rounded-full blur-[100px] pointer-events-none -z-10"></div>
+</main>
+<!-- Bottom Navigation Bar (Mobile Only) -->
+<nav class="md:hidden fixed bottom-0 left-0 w-full z-50 flex justify-around items-center pt-2 pb-8 px-4 bg-surface-container text-primary font-label-sm text-label-sm rounded-t-xl shadow-[0_-10px_40px_rgba(0,0,0,0.5)] border-t border-white/5 backdrop-blur-xl">
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary-fixed-dim transition-colors active:scale-90 duration-200 p-2" href="#">
+<span class="material-symbols-outlined mb-1">play_circle</span>
+<span>Listen</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary-fixed-dim transition-colors active:scale-90 duration-200 p-2" href="#">
+<span class="material-symbols-outlined mb-1">library_music</span>
+<span>Library</span>
+</a>
+<a class="flex flex-col items-center justify-center text-primary font-bold hover:text-primary-fixed-dim transition-colors active:scale-90 duration-200 p-2 relative" href="#">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 1;">group</span>
+<span>Friends</span>
+<div class="absolute -top-1 w-1 h-1 bg-primary rounded-full shadow-[0_0_8px_#ff5f1f]"></div>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary-fixed-dim transition-colors active:scale-90 duration-200 p-2" href="#">
+<span class="material-symbols-outlined mb-1">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+<!-- Global Music Player Bar (Persistent) -->
+<div class="fixed bottom-0 md:bottom-0 left-0 md:left-64 right-0 h-20 bg-surface-card border-t border-outline-variant/30 z-[60] flex items-center justify-between px-4 backdrop-blur-lg hidden sm:flex">
+<!-- Track Info -->
+<div class="flex items-center gap-3 w-1/4 min-w-[200px]">
+<img alt="Album Art" class="w-12 h-12 rounded-md object-cover shadow-md" data-alt="A macro shot of a vinyl record playing on a turntable, with warm, moody lighting reflecting off the grooves." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAV5cyHB7KKJh2kYO-U9Dsv7Jb0_83dxOKj9lj1MiNcxqiYVuSLsY5UNHuZCfhl2UTqzQFojUZ1OON5bmKmf-4vgqMlQ1ym3q3NsVNJDDHhaT9nQBnNsy2OAqdEPKXnftwoHdByz0xh9F7ClsXDasvtGm_qS8xd8NherYf7YTtTMGyD1AfwS0-9gcsCf6vqOxvybKsnEUAff4Qf0AGBZ1cE0FVEEynx3kVaZCOIjVG-W2C8sr-bdyl6I61Cigs7750wsnevL_RCvT5e"/>
+<div class="flex flex-col min-w-0">
+<span class="font-title-md text-body-md text-white truncate">Ya Ana Ya Ana</span>
+<span class="font-body-md text-[12px] text-on-surface-variant truncate">Fairuz</span>
+</div>
+<button class="text-on-surface-variant hover:text-primary transition-colors ml-2">
+<span class="material-symbols-outlined text-[20px]">favorite</span>
+</button>
+</div>
+<!-- Controls -->
+<div class="flex flex-col items-center flex-grow max-w-[500px]">
+<div class="flex items-center gap-6 mb-1">
+<button class="text-on-surface-variant hover:text-white transition-colors"><span class="material-symbols-outlined text-[20px]">shuffle</span></button>
+<button class="text-on-surface-variant hover:text-white transition-colors"><span class="material-symbols-outlined text-[24px]">skip_previous</span></button>
+<button class="w-10 h-10 rounded-full bg-white text-background flex items-center justify-center hover:scale-105 active:scale-95 transition-transform shadow-[0_0_15px_rgba(255,255,255,0.2)]">
+<span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+<button class="text-on-surface-variant hover:text-white transition-colors"><span class="material-symbols-outlined text-[24px]">skip_next</span></button>
+<button class="text-on-surface-variant hover:text-white transition-colors"><span class="material-symbols-outlined text-[20px]">repeat</span></button>
+</div>
+<div class="w-full flex items-center gap-2 text-[10px] text-on-surface-variant font-label-sm">
+<span>2:22</span>
+<div class="h-1 flex-grow bg-surface-container rounded-full overflow-hidden relative cursor-pointer group">
+<div class="absolute top-0 left-0 h-full bg-primary w-1/2 group-hover:bg-primary-fixed-dim transition-colors rounded-full"></div>
+</div>
+<span>4:15</span>
+</div>
+</div>
+<!-- Secondary Controls -->
+<div class="flex items-center justify-end gap-4 w-1/4 min-w-[200px] text-on-surface-variant">
+<button class="hover:text-white transition-colors"><span class="material-symbols-outlined text-[20px]">lyrics</span></button>
+<button class="hover:text-white transition-colors"><span class="material-symbols-outlined text-[20px]">queue_music</span></button>
+<div class="flex items-center gap-2 w-24">
+<button class="hover:text-white transition-colors"><span class="material-symbols-outlined text-[20px]">volume_up</span></button>
+<div class="h-1 flex-grow bg-surface-container rounded-full overflow-hidden relative cursor-pointer">
+<div class="absolute top-0 left-0 h-full bg-white w-2/3 rounded-full"></div>
+</div>
+</div>
+</div>
+</div>
+</body></html>

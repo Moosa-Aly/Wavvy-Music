@@ -1,0 +1,521 @@
+.friend-profile-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0.4) 0%, rgba(0, 0, 0, 0.9) 100%),
+    rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(20px);
+  display: grid;
+  place-items: center;
+  z-index: 1000;
+  padding: 24px;
+  animation: fadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.friend-profile-modal {
+  background:
+    linear-gradient(145deg, rgba(18, 18, 18, 0.99) 0%, rgba(28, 26, 24, 0.98) 50%, rgba(36, 34, 32, 0.97) 100%),
+    var(--color-surface-container-lowest);
+  border: 1px solid rgba(255, 181, 156, 0.18);
+  border-radius: 32px;
+  max-width: 520px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 95, 31, 0.6) rgba(255, 181, 156, 0.02);
+  box-shadow:
+    0 48px 120px rgba(0, 0, 0, 0.7),
+    0 0 0 1px rgba(255, 181, 156, 0.1),
+    0 0 100px rgba(255, 95, 31, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+  animation: modalEnter 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  position: relative;
+}
+
+/* Hide scrollbar completely but allow scrolling */
+.friend-profile-modal {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE and Edge */
+}
+
+.friend-profile-modal::-webkit-scrollbar {
+  display: none; /* Chrome, Safari and Opera */
+}
+
+/* Elegant scroll indicator at the bottom */
+.scroll-indicator-wrapper {
+  position: sticky;
+  bottom: 48px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 100;
+  margin-top: -60px; /* Pull it up to overlay */
+  height: 0; /* So it doesn't add scrollable space */
+}
+
+.scroll-indicator {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(28, 26, 24, 0.6);
+  border: 1px solid rgba(255, 181, 156, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: scrollBounce 2s infinite cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  color: rgba(255, 181, 156, 0.6);
+  transition: opacity 0.3s ease;
+}
+
+@keyframes scrollBounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.friend-profile-modal::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, 
+    transparent 0%, 
+    rgba(255, 181, 156, 0.4) 20%, 
+    rgba(255, 95, 31, 0.6) 50%, 
+    rgba(255, 181, 156, 0.4) 80%, 
+    transparent 100%);
+  box-shadow: 0 0 20px rgba(255, 95, 31, 0.3);
+}
+
+.friend-profile-modal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 32px;
+  background: 
+    radial-gradient(ellipse at top right, rgba(255, 95, 31, 0.03) 0%, transparent 50%),
+    radial-gradient(ellipse at bottom left, rgba(255, 122, 61, 0.02) 0%, transparent 50%);
+  pointer-events: none;
+}
+
+.modal-close {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgba(255, 181, 156, 0.15);
+  background: linear-gradient(145deg, rgba(255, 181, 156, 0.08) 0%, rgba(255, 181, 156, 0.03) 100%);
+  color: var(--color-on-surface);
+  border-radius: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 10;
+  backdrop-filter: blur(10px);
+  box-shadow: 
+    0 4px 16px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.modal-close:hover {
+  background: linear-gradient(145deg, rgba(255, 181, 156, 0.15) 0%, rgba(255, 181, 156, 0.08) 100%);
+  border-color: rgba(255, 181, 156, 0.3);
+  transform: rotate(90deg) scale(1.1);
+  box-shadow: 
+    0 8px 24px rgba(255, 95, 31, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.modal-close .material-symbols-outlined {
+  font-size: 24px;
+  font-variation-settings: 'FILL' 0;
+  transition: font-variation-settings 0.3s ease;
+}
+
+.modal-close:hover .material-symbols-outlined {
+  font-variation-settings: 'FILL' 1;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 32px 32px 24px;
+  border-bottom: 1px solid rgba(255, 181, 156, 0.1);
+  position: relative;
+  z-index: 1;
+}
+
+.modal-header::before {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 32px;
+  right: 32px;
+  height: 1px;
+  background: linear-gradient(90deg, 
+    transparent 0%, 
+    rgba(255, 181, 156, 0.2) 30%, 
+    rgba(255, 181, 156, 0.2) 70%, 
+    transparent 100%);
+}
+
+.modal-avatar-wrapper {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.modal-avatar-wrapper::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(255, 181, 156, 0.3) 0%, rgba(255, 95, 31, 0.2) 50%, rgba(255, 122, 61, 0.3) 100%);
+  animation: avatarGlow 3s ease-in-out infinite;
+  z-index: -1;
+}
+
+@keyframes avatarGlow {
+  0%, 100% {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.05);
+  }
+}
+
+.modal-header img {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid rgba(255, 181, 156, 0.25);
+  box-shadow: 
+    0 12px 32px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 181, 156, 0.1),
+    inset 0 2px 4px rgba(255, 255, 255, 0.1);
+  position: relative;
+  z-index: 1;
+}
+
+.modal-header-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.modal-header h2 {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--color-on-surface);
+  margin: 0 0 6px;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, var(--color-on-surface) 0%, var(--color-on-surface-variant) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.modal-display-name {
+  color: var(--color-on-surface-variant);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  display: block;
+  margin-bottom: 12px;
+}
+
+.friend-since-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: linear-gradient(135deg, rgba(255, 181, 156, 0.1) 0%, rgba(255, 181, 156, 0.02) 100%);
+  border: 1px solid rgba(255, 181, 156, 0.2);
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  box-shadow: 0 4px 12px rgba(255, 95, 31, 0.08);
+}
+
+.friend-since-badge .material-symbols-outlined {
+  font-size: 14px;
+  font-variation-settings: 'FILL' 1;
+}
+
+.modal-body {
+  padding: 32px;
+  position: relative;
+  z-index: 1;
+}
+
+.modal-section {
+  margin-bottom: 28px;
+  position: relative;
+}
+
+.modal-section:last-child {
+  margin-bottom: 0;
+}
+
+.modal-section h3 {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  margin: 0 0 12px;
+  background: linear-gradient(135deg, var(--color-primary-container) 0%, var(--color-primary) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.modal-section p {
+  color: var(--color-on-surface);
+  font-size: 15px;
+  margin: 0;
+  line-height: 1.6;
+  font-weight: 400;
+}
+
+.now-playing {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  background: 
+    linear-gradient(135deg, rgba(255, 181, 156, 0.12) 0%, rgba(255, 95, 31, 0.08) 100%);
+  border: 1px solid rgba(255, 181, 156, 0.25);
+  border-radius: 16px;
+  color: var(--color-on-surface);
+  font-weight: 500;
+  font-size: 15px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 
+    0 4px 16px rgba(255, 95, 31, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.now-playing::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.05) 50%, transparent 100%);
+  animation: shimmer 3s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.now-playing .material-symbols-outlined {
+  font-size: 24px;
+  color: var(--color-primary);
+  font-variation-settings: 'FILL' 1;
+  animation: musicNotePulse 1.5s ease-in-out infinite;
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes musicNotePulse {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+  }
+  25% {
+    transform: scale(1.1) rotate(-5deg);
+  }
+  75% {
+    transform: scale(1.1) rotate(5deg);
+  }
+}
+
+.now-playing span:last-child {
+  position: relative;
+  z-index: 1;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.modal-footer {
+  display: flex;
+  gap: 14px;
+  padding: 32px;
+  border-top: 1px solid rgba(255, 181, 156, 0.1);
+  position: relative;
+  z-index: 1;
+}
+
+.modal-footer::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 32px;
+  right: 32px;
+  height: 1px;
+  background: linear-gradient(90deg, 
+    transparent 0%, 
+    rgba(255, 181, 156, 0.2) 30%, 
+    rgba(255, 181, 156, 0.2) 70%, 
+    transparent 100%);
+}
+
+.modal-primary-button,
+.modal-danger-button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  font-family: var(--font-label);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+  letter-spacing: 0.02em;
+}
+
+.modal-primary-button {
+  background: linear-gradient(135deg, var(--color-primary-container) 0%, var(--color-primary) 100%);
+  color: var(--color-on-primary-container);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 
+    0 6px 20px rgba(255, 95, 31, 0.3),
+    0 0 0 1px rgba(255, 181, 156, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.modal-primary-button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.2) 0%, transparent 50%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.modal-primary-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 
+    0 12px 32px rgba(255, 95, 31, 0.4),
+    0 0 0 1px rgba(255, 181, 156, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.modal-primary-button:hover::before {
+  opacity: 1;
+}
+
+.modal-primary-button:active {
+  transform: translateY(0);
+}
+
+.modal-primary-button .material-symbols-outlined {
+  font-variation-settings: 'FILL' 1;
+  font-size: 20px;
+}
+
+.modal-danger-button {
+  background: linear-gradient(145deg, rgba(255, 180, 171, 0.08) 0%, rgba(255, 180, 171, 0.03) 100%);
+  border: 1px solid rgba(255, 180, 171, 0.2);
+  color: var(--color-error, #ffb4ab);
+  box-shadow: 
+    0 4px 16px rgba(255, 180, 171, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.modal-danger-button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 180, 171, 0.15) 0%, transparent 50%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.modal-danger-button:hover {
+  background: linear-gradient(145deg, rgba(255, 180, 171, 0.12) 0%, rgba(255, 180, 171, 0.06) 100%);
+  border-color: rgba(255, 180, 171, 0.35);
+  transform: translateY(-2px);
+  box-shadow: 
+    0 8px 24px rgba(255, 180, 171, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.modal-danger-button:hover::before {
+  opacity: 1;
+}
+
+.modal-danger-button:active {
+  transform: translateY(0);
+}
+
+.modal-danger-button .material-symbols-outlined {
+  font-variation-settings: 'FILL' 0;
+  font-size: 20px;
+  transition: font-variation-settings 0.3s ease;
+}
+
+.modal-danger-button:hover .material-symbols-outlined {
+  font-variation-settings: 'FILL' 1;
+}
+
+@media (max-width: 720px) {
+  .friend-profile-modal-overlay {
+    padding: 16px;
+  }
+
+  .modal-footer {
+    flex-direction: column;
+  }
+}

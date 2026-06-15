@@ -1,0 +1,225 @@
+<!DOCTYPE html><html class="dark" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Wavvy - Liked Songs</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "secondary": "#c8c6c5",
+                        "on-error": "#690005",
+                        "drive-yellow": "#FFC107",
+                        "on-tertiary": "#512313",
+                        "inverse-on-surface": "#313030",
+                        "error-container": "#93000a",
+                        "secondary-fixed": "#e4e2e1",
+                        "on-tertiary-fixed-variant": "#6c3927",
+                        "tertiary-container": "#c6846e",
+                        "surface": "#131313",
+                        "drive-blue": "#2196F3",
+                        "surface-card": "#1E1E1E",
+                        "primary": "#ffb59c",
+                        "outline-variant": "#5b4138",
+                        "surface-variant": "#353534",
+                        "tertiary": "#ffb59d",
+                        "surface-dim": "#131313",
+                        "surface-container-highest": "#353534",
+                        "on-primary": "#5c1900",
+                        "surface-container-lowest": "#0e0e0e",
+                        "outline": "#aa897f",
+                        "on-secondary-fixed-variant": "#474747",
+                        "surface-container": "#201f1f",
+                        "on-surface-variant": "#E3BFB3",
+                        "tertiary-fixed": "#ffdbd0",
+                        "primary-fixed": "#ffdbcf",
+                        "secondary-container": "#474747",
+                        "on-tertiary-container": "#4c2010",
+                        "surface-tint": "#ffb59c",
+                        "on-secondary": "#303030",
+                        "surface-container-low": "#1c1b1b",
+                        "tertiary-fixed-dim": "#ffb59d",
+                        "on-primary-fixed-variant": "#832700",
+                        "error": "#ffb4ab",
+                        "surface-bright": "#3a3939",
+                        "background": "#131313",
+                        "on-tertiary-fixed": "#360f03",
+                        "on-surface": "#e5e2e1",
+                        "on-secondary-fixed": "#1b1c1c",
+                        "on-background": "#e5e2e1",
+                        "on-error-container": "#ffdad6",
+                        "surface-container-high": "#2a2a2a",
+                        "primary-container": "#ff5f1f",
+                        "on-primary-fixed": "#390c00",
+                        "on-primary-container": "#561700",
+                        "on-secondary-container": "#b6b5b4",
+                        "success-green": "#4CAF50",
+                        "inverse-surface": "#e5e2e1",
+                        "secondary-fixed-dim": "#c8c6c5",
+                        "primary-fixed-dim": "#ffb59c",
+                        "inverse-primary": "#ab3600"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "margin-tablet": "24px",
+                        "stack-md": "16px",
+                        "gutter": "12px",
+                        "stack-sm": "8px",
+                        "base": "4px",
+                        "margin-mobile": "16px",
+                        "stack-lg": "32px"
+                    },
+                    "fontFamily": {
+                        "label-sm": ["Inter"],
+                        "headline-lg-mobile": ["Inter"],
+                        "title-md": ["Inter"],
+                        "display-lg": ["Inter"],
+                        "headline-lg": ["Inter"],
+                        "body-md": ["Inter"],
+                        "body-lg": ["Inter"]
+                    },
+                    "fontSize": {
+                        "label-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.5px", "fontWeight": "500" }],
+                        "headline-lg-mobile": ["28px", { "lineHeight": "36px", "fontWeight": "700" }],
+                        "title-md": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+                        "display-lg": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "headline-lg": ["32px", { "lineHeight": "40px", "fontWeight": "700" }],
+                        "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+                        "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body {
+            background-color: #131313;
+            color: #e5e2e1;
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        .bg-glass {
+            background: linear-gradient(145deg, rgba(30, 30, 30, 0.6) 0%, rgba(19, 19, 19, 0.8) 100%);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+        .orange-glow {
+            box-shadow: 0 0 40px rgba(255, 95, 31, 0.15);
+        }
+    </style>
+</head>
+<body class="bg-background min-h-screen flex flex-col relative pb-[160px]">
+<!-- Top Navigation -->
+<header class="w-full px-margin-mobile py-stack-md flex justify-between items-center z-10 relative">
+<button class="w-10 h-10 rounded-full bg-surface-card flex items-center justify-center border border-white/5 active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-on-surface">arrow_back</span>
+</button>
+<span class="font-title-md text-title-md text-primary font-bold tracking-tight">Wavvy</span>
+<button class="w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-variant/50 transition-colors active:scale-95 duration-200">
+<span class="material-symbols-outlined">settings</span>
+</button>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 flex flex-col items-center px-margin-mobile pt-stack-lg z-0 relative w-full max-w-md mx-auto">
+<!-- Header / Playlist Cover -->
+<div class="flex flex-col items-center w-full mb-stack-lg">
+<div class="relative w-64 h-64 mb-stack-md orange-glow rounded-3xl overflow-hidden">
+<div class="absolute inset-0 bg-surface-card rounded-3xl border border-white/5"></div>
+<img alt="Liked Songs Vinyl" class="absolute inset-0 w-full h-full object-cover mix-blend-screen opacity-90 rounded-3xl" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAt6oYF2Qc9d_eMcn_eOJEQv2e69l2wx3LyXEVZlC0iY4ys-k-fQrDnyFiFJnxLvH0fgDYe2oSYQ2d5msyZhcTiOECy4zpikFMlc99cHKnVTYP7jU6IcT-M8R6OWEqAMOn6FkFIkjvtqWQoHzGaNVitE9xDXtue0TNYbmx0_2pez4kDGJf2JPEcgxSdz6LcfHcp5bpFQZbB397XDeXFuTKcyBBtqUt0MYgkglGwcrshuNNG281ubAPJwgOHb53SUfPm6xA2ztI1B_bJ">
+<!-- Fallback gradient if image doesn't perfectly match the ref, to ensure premium feel -->
+<div class="absolute inset-0 bg-gradient-to-tr from-surface/80 to-transparent pointer-events-none rounded-3xl"></div>
+</div>
+<div class="text-center w-full">
+<span class="text-[10px] font-bold tracking-[0.2em] uppercase text-primary mb-1 block">Playlist</span>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface mb-1">Liked Songs</h1>
+<p class="font-body-md text-body-md text-on-surface-variant mb-stack-md">0 tracks</p>
+<button class="w-full max-w-[200px] mx-auto bg-surface-card border border-white/10 hover:border-primary/50 text-on-surface font-title-md text-title-md py-3 px-6 rounded-full flex items-center justify-center gap-2 transition-all active:scale-[0.98]">
+<span class="material-symbols-outlined text-primary" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+                    Play All
+                </button>
+</div>
+</div>
+<!-- Empty State Content -->
+<div class="flex-1 flex flex-col items-center justify-center text-center px-6 mt-12 w-full">
+<div class="w-16 h-16 rounded-full bg-surface-card flex items-center justify-center mb-stack-md border border-white/5 shadow-lg">
+<span class="material-symbols-outlined text-[32px] text-tertiary">favorite</span>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface mb-2">No liked songs yet</h2>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-[280px]">
+                Play a track and tap the heart in the media bar to add it here.
+            </p>
+</div>
+</main>
+<!-- Mini Player (Floating above Bottom Nav) -->
+<div class="fixed bottom-[80px] left-margin-mobile right-margin-mobile bg-surface-card border border-white/10 rounded-xl p-3 flex items-center justify-between shadow-2xl z-40 backdrop-blur-md">
+<div class="flex items-center gap-3 overflow-hidden">
+<div class="w-10 h-10 rounded-md bg-surface-variant flex-shrink-0 overflow-hidden relative">
+<!-- Using a gradient placeholder to mimic a cover since we don't have a specific fairuz cover image in constraints -->
+<div class="absolute inset-0 bg-gradient-to-br from-tertiary-container to-surface-container-highest"></div>
+<div class="absolute inset-0 flex items-center justify-center">
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]">album</span>
+</div>
+</div>
+<div class="flex flex-col overflow-hidden whitespace-nowrap pr-2">
+<span class="font-body-md text-body-md font-semibold text-on-surface truncate">Ya Ana Ya Ana</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate">Fairuz</span>
+</div>
+</div>
+<div class="flex items-center gap-4 text-on-surface">
+<button class="text-on-surface-variant hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined">favorite</span>
+</button>
+<button class="w-10 h-10 rounded-full bg-on-surface text-surface flex items-center justify-center hover:scale-105 active:scale-95 transition-all">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+<!-- Minimal Progress Bar Line -->
+<div class="absolute bottom-0 left-0 right-0 h-1 bg-surface-variant rounded-b-xl overflow-hidden">
+<div class="h-full bg-primary w-1/3 rounded-r-full"></div>
+</div>
+</div>
+<!-- Bottom Navigation Shell -->
+<!-- Mapped from Shared Components JSON: BottomNavBar -->
+<nav class="fixed bottom-0 w-full z-50 rounded-t-xl bg-surface/90 dark:bg-surface/90 backdrop-blur-md border-t border-white/5 flex justify-around items-center px-4 pb-8 pt-2 hidden md:hidden flex">
+<!-- Library (Active by semantic intent - Liked Songs is part of Library) -->
+<button class="flex flex-col items-center justify-center bg-primary-container text-on-primary-container rounded-full px-4 py-1 hover:bg-surface-variant/30 transition-all scale-100 active:scale-90 duration-200">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 1;">library_music</span>
+<span class="font-label-sm text-label-sm">Library</span>
+</button>
+<!-- Studio -->
+<button class="flex flex-col items-center justify-center text-secondary dark:text-secondary hover:bg-surface-variant/30 transition-all scale-100 active:scale-90 duration-200 px-4 py-1 rounded-xl">
+<span class="material-symbols-outlined mb-1">equalizer</span>
+<span class="font-label-sm text-label-sm">Studio</span>
+</button>
+<!-- Discover -->
+<button class="flex flex-col items-center justify-center text-secondary dark:text-secondary hover:bg-surface-variant/30 transition-all scale-100 active:scale-90 duration-200 px-4 py-1 rounded-xl">
+<span class="material-symbols-outlined mb-1">explore</span>
+<span class="font-label-sm text-label-sm">Discover</span>
+</button>
+<!-- Vault -->
+<button class="flex flex-col items-center justify-center text-secondary dark:text-secondary hover:bg-surface-variant/30 transition-all scale-100 active:scale-90 duration-200 px-4 py-1 rounded-xl">
+<span class="material-symbols-outlined mb-1">storage</span>
+<span class="font-label-sm text-label-sm">Vault</span>
+</button>
+</nav>
+<!-- Desktop Sidebar (Hidden on mobile, present for completeness based on design system rules if responsive) -->
+<aside class="hidden md:flex flex-col fixed left-0 top-0 h-screen w-[240px] bg-surface-card border-r border-white/5 py-stack-lg px-4 z-50">
+<div class="flex items-center gap-2 mb-stack-lg px-2 text-primary font-title-md text-title-md font-bold">
+<span class="material-symbols-outlined">graphic_eq</span>
+            Wavvy
+        </div>
+<!-- Truncated desktop nav for brevity, focusing on mobile spec -->
+<div class="flex-1"></div>
+</aside>
+</body></html>

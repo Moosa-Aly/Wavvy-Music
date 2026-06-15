@@ -1,0 +1,276 @@
+.eq-preset-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.eq-preset-modal {
+  width: 100%;
+  max-width: 500px;
+  border: 1px solid rgba(255, 181, 156, 0.15);
+  border-radius: 20px;
+  background:
+    linear-gradient(160deg, rgba(18, 18, 18, 0.98) 0%, rgba(32, 30, 28, 0.98) 100%),
+    var(--color-surface-container-lowest);
+  box-shadow:
+    0 25px 60px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(255, 181, 156, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: modalFadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes modalFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.eq-preset-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 28px 32px 20px;
+  border-bottom: 1px solid rgba(255, 181, 156, 0.08);
+  background: rgba(255, 181, 156, 0.02);
+}
+
+.eq-preset-modal-header h2 {
+  margin: 0;
+  color: var(--color-primary);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-family: var(--font-headline);
+}
+
+.eq-preset-modal-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(255, 181, 156, 0.15);
+  border-radius: 12px;
+  background: rgba(255, 181, 156, 0.05);
+  color: var(--color-on-surface-variant);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.eq-preset-modal-close:hover {
+  background: rgba(255, 181, 156, 0.12);
+  border-color: rgba(255, 181, 156, 0.3);
+  color: var(--color-on-surface);
+  transform: scale(1.05);
+}
+
+.eq-preset-modal-close .material-symbols-outlined {
+  font-size: 22px;
+}
+
+.eq-preset-modal-body {
+  padding: 32px;
+}
+
+.eq-preset-modal-description {
+  font-family: var(--font-body);
+  font-size: 15px;
+  color: var(--color-on-surface-variant);
+  margin: 0 0 24px 0;
+  line-height: 1.8;
+}
+
+.eq-preset-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.eq-preset-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.eq-preset-form-group label {
+  font-family: var(--font-label);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.eq-preset-form-group input {
+  background: rgba(255, 181, 156, 0.03);
+  border: 1px solid rgba(255, 181, 156, 0.15);
+  border-radius: 12px;
+  padding: 16px 20px;
+  font-family: var(--font-body);
+  font-size: 16px;
+  color: var(--color-on-surface);
+  outline: none;
+  transition: all 0.2s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.02);
+}
+
+.eq-preset-form-group input:focus {
+  border-color: rgba(255, 181, 156, 0.4);
+  background: rgba(255, 181, 156, 0.05);
+  box-shadow: 0 0 0 3px rgba(255, 95, 31, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.eq-preset-form-group input::placeholder {
+  color: var(--color-on-surface-variant);
+}
+
+.eq-preset-error {
+  font-family: var(--font-label);
+  font-size: 13px;
+  color: #ff5f1f;
+  margin-top: 4px;
+  font-weight: 500;
+}
+
+.eq-preset-modal-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.eq-preset-btn-cancel {
+  background: rgba(255, 181, 156, 0.05);
+  border: 1px solid rgba(255, 181, 156, 0.15);
+  color: var(--color-on-surface);
+  padding: 14px 28px;
+  border-radius: 12px;
+  font-family: var(--font-label);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.02);
+}
+
+.eq-preset-btn-cancel:hover {
+  background: rgba(255, 181, 156, 0.1);
+  border-color: rgba(255, 181, 156, 0.3);
+  transform: translateY(-1px);
+}
+
+.eq-preset-btn-save {
+  background: linear-gradient(135deg, var(--color-primary-container) 0%, var(--color-primary) 100%);
+  border: none;
+  color: var(--color-on-primary-container);
+  padding: 14px 28px;
+  border-radius: 12px;
+  font-family: var(--font-label);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 4px 16px rgba(255, 95, 31, 0.3);
+}
+
+.eq-preset-btn-save:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(255, 95, 31, 0.4);
+}
+
+.eq-preset-btn-save:active {
+  transform: translateY(0);
+}
+
+.eq-preset-btn-save .material-symbols-outlined {
+  font-size: 18px;
+}
+
+:root[data-theme='light'] .eq-preset-modal {
+  border-color: rgba(255, 122, 61, 0.2);
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.99) 0%, rgba(252, 245, 240, 0.97) 100%),
+    var(--color-surface-container-lowest);
+  box-shadow:
+    0 25px 60px rgba(111, 95, 89, 0.2),
+    0 0 0 1px rgba(255, 122, 61, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+:root[data-theme='light'] .eq-preset-modal-header {
+  border-bottom-color: rgba(255, 122, 61, 0.12);
+  background: rgba(255, 122, 61, 0.03);
+}
+
+:root[data-theme='light'] .eq-preset-modal-header h2 {
+  color: #b24612;
+}
+
+:root[data-theme='light'] .eq-preset-modal-close {
+  background: rgba(255, 122, 61, 0.08);
+  border-color: rgba(255, 122, 61, 0.15);
+}
+
+:root[data-theme='light'] .eq-preset-modal-close:hover {
+  background: rgba(255, 122, 61, 0.15);
+  border-color: rgba(255, 122, 61, 0.3);
+}
+
+:root[data-theme='light'] .eq-preset-form-group input {
+  background: rgba(255, 122, 61, 0.04);
+  border-color: rgba(255, 122, 61, 0.15);
+}
+
+:root[data-theme='light'] .eq-preset-form-group input:focus {
+  border-color: rgba(255, 122, 61, 0.4);
+  background: rgba(255, 122, 61, 0.06);
+}
+
+:root[data-theme='light'] .eq-preset-btn-cancel {
+  background: rgba(255, 122, 61, 0.06);
+  border-color: rgba(255, 122, 61, 0.15);
+}
+
+:root[data-theme='light'] .eq-preset-btn-cancel:hover {
+  background: rgba(255, 122, 61, 0.12);
+  border-color: rgba(255, 122, 61, 0.3);
+}
+
+@media (max-width: 640px) {
+  .eq-preset-modal-overlay {
+    padding: 16px;
+  }
+
+  .eq-preset-modal-header {
+    padding: 20px 24px 16px;
+  }
+
+  .eq-preset-modal-body {
+    padding: 24px;
+  }
+
+  .eq-preset-modal-header h2 {
+    font-size: 20px;
+  }
+}

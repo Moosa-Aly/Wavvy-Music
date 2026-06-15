@@ -1,0 +1,1587 @@
+import { createContext, useState, useRef, useEffect, useContext } from 'react';
+import { AuthContext } from './AuthContext';
+import { useAppSettings } from './AppSettingsContext';
+import { db, auth } from '../utils/firebase';
+import { doc, getDoc, setDoc, onSnapshot, deleteDoc, updateDoc, increment, writeBatch } from 'firebase/firestore';
+
+import { get, set as idbSet, del as idbDel, keys as idbKeys, clear as idbClear } from 'idb-keyval';
+import { getTrackAudioUrl, isElectron, electronTrackToAppTrack } from '../utils/electronBridge';
+
+export const AudioContext = createContext();
+
+export const useAudio = () => useContext(AudioContext);
+
+export const EQ_PRESETS = {
+  flat: { name: 'Flat', vals: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  bass_boost: { name: 'Bass Boost', vals: [8, 6, 4, 0, -2, -2, 0, 2, 4, 4] },
+  acoustic: { name: 'Acoustic', vals: [4, 4, 2, 0, 2, 2, 4, 4, 6, 4] },
+  electronic: { name: 'Electronic', vals: [8, 6, 2, -2, -4, -2, 2, 4, 6, 8] },
+  vocal: { name: 'Vocal', vals: [-4, -2, 0, 2, 6, 8, 6, 2, 0, -2] },
+  lofi: { name: 'Lofi Room', vals: [4, 6, 4, 2, -2, -4, -6, -8, -10, -12] },
+  concert: { name: 'Concert Hall', vals: [6, 4, 2, 0, -2, 2, 4, 6, 8, 8] },
+  deep_space: { name: 'Deep Space', vals: [10, 8, 4, -4, -8, -4, 4, 8, 10, 12] },
+  custom: { name: 'Custom Profile', vals: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+};
+
+const LIKED_TRACKS_KEY = 'wavvy_liked_tracks';
+const METADATA_OVERRIDES_KEY = 'wavvy_metadata_overrides';
+const LIBRARY_CACHE_KEY = 'wavvy_library_cache';
+const FOLDERS_KEY_PREFIX = 'wavvy_folder_';
+const UNKNOWN_ARTIST = 'Unknown Artist';
+const UNKNOWN_GENRE = 'Unknown';
+const ARTIST_TAG_IDS = [
+  'artist',
+  'album artist',
+  'albumartist',
+  'tpe1',
+  'tpe2',
+  '\u00a9art',
+  'aart',
+  'iart',
+  'author',
+  'wm/artist',
+  'wm/albumartist',
+  'composer',
+  'tcom',
+];
+const TITLE_TAG_IDS = ['title', 'tit2', '\u00a9nam', 'inam'];
+const ALBUM_TAG_IDS = ['album', 'talb', '\u00a9alb'];
+const GENRE_TAG_IDS = [
+  'genre',
+  'tcon',
+  '\u00a9gen',
+  'gnre',
+  'ignr',
+  'wm/genre',
+];
+
+// ID3v1 genre table (common MP3 case: genre stored as a number like "(8)")
+// Source list is stable across players; we only need it client-side for display + smart playlists.
+const ID3V1_GENRES = [
+  'Blues', 'Classic Rock', 'Country', 'Dance', 'Disco', 'Funk', 'Grunge', 'Hip-Hop', 'Jazz', 'Metal',
+  'New Age', 'Oldies', 'Other', 'Pop', 'R&B', 'Rap', 'Reggae', 'Rock', 'Techno', 'Industrial',
+  'Alternative', 'Ska', 'Death Metal', 'Pranks', 'Soundtrack', 'Euro-Techno', 'Ambient', 'Trip-Hop', 'Vocal', 'Jazz+Funk',
+  'Fusion', 'Trance', 'Classical', 'Instrumental', 'Acid', 'House', 'Game', 'Sound Clip', 'Gospel', 'Noise',
+  'AlternRock', 'Bass', 'Soul', 'Punk', 'Space', 'Meditative', 'Instrumental Pop', 'Instrumental Rock', 'Ethnic', 'Gothic',
+  'Darkwave', 'Techno-Industrial', 'Electronic', 'Pop-Folk', 'Eurodance', 'Dream', 'Southern Rock', 'Comedy', 'Cult', 'Gangsta',
+  'Top 40', 'Christian Rap', 'Pop/Funk', 'Jungle', 'Native American', 'Cabaret', 'New Wave', 'Psychadelic', 'Rave', 'Showtunes',
+  'Trailer', 'Lo-Fi', 'Tribal', 'Acid Punk', 'Acid Jazz', 'Polka', 'Retro', 'Musical', 'Rock & Roll', 'Hard Rock',
+  'Folk', 'Folk-Rock', 'National Folk', 'Swing', 'Fast Fusion', 'Bebob', 'Latin', 'Revival', 'Celtic', 'Bluegrass',
+  'Avantgarde', 'Gothic Rock', 'Progressive Rock', 'Psychedelic Rock', 'Symphonic Rock', 'Slow Rock', 'Big Band', 'Chorus', 'Easy Listening', 'Acoustic',
+  'Humour', 'Speech', 'Chanson', 'Opera', 'Chamber Music', 'Sonata', 'Symphony', 'Booty Bass', 'Primus', 'Porn Groove',
+  'Satire', 'Slow Jam', 'Club', 'Tango', 'Samba', 'Folklore', 'Ballad', 'Power Ballad', 'Rhythmic Soul', 'Freestyle',
+  'Duet', 'Punk Rock', 'Drum Solo', 'A capella', 'Euro-House', 'Dance Hall',
+];
+
+const decodeId3Genre = (value) => {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const match = raw.match(/^\(?\s*(\d{1,3})\s*\)?$/);
+  if (!match) return '';
+  const idx = Number(match[1]);
+  if (!Number.isFinite(idx) || idx < 0 || idx >= ID3V1_GENRES.length) return '';
+  return ID3V1_GENRES[idx];
+};
+
+const expandId3GenreCodes = (value) => {
+  const raw = String(value || '').replace(/\0/g, ' ').trim();
+  if (!raw) return '';
+
+  // Handles formats like "(8)", "(8)Jazz", "(8)(17)", "8"
+  let expanded = raw.replace(/\((\d{1,3})\)/g, (_, n) => {
+    const idx = Number(n);
+    return Number.isFinite(idx) && idx >= 0 && idx < ID3V1_GENRES.length ? ID3V1_GENRES[idx] : '';
+  });
+
+  expanded = expanded
+    .split(/\s+/)
+    .map((token) => decodeId3Genre(token) || token)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return expanded;
+};
+
+const normalizeGenreLabel = (value) => {
+  const raw = String(value || '').trim();
+  if (!raw) return UNKNOWN_GENRE;
+
+  const decoded = decodeId3Genre(raw);
+  const expanded = expandId3GenreCodes(raw);
+  const resolvedRaw = decoded || expanded || raw;
+
+  // Many taggers store multiple genres as "Jazz; Blues" or "Jazz / Swing".
+  const primary = resolvedRaw.split(/[;,/|]/)[0]?.trim() || resolvedRaw;
+  if (!primary) return UNKNOWN_GENRE;
+
+  return primary
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (m) => m.toUpperCase());
+};
+
+const metadataValueToText = (value) => {
+  if (Array.isArray(value)) {
+    return value.map(metadataValueToText).filter(Boolean).join(', ').trim();
+  }
+
+  if (value == null) return '';
+  if (typeof value === 'object') {
+    return firstTextValue(value.text, value.name, value.value, value.data);
+  }
+
+  return String(value).trim();
+};
+
+const firstTextValue = (...values) => {
+  for (const value of values) {
+    const text = metadataValueToText(value);
+    if (text) return text;
+  }
+  return '';
+};
+
+const findNativeTextValue = (native = {}, tagIds = []) => {
+  const wanted = new Set(tagIds.map((id) => id.toLowerCase()));
+
+  for (const tags of Object.values(native || {})) {
+    if (!Array.isArray(tags)) continue;
+
+    for (const tag of tags) {
+      const id = String(tag?.id || '').toLowerCase();
+      if (!wanted.has(id)) continue;
+
+      const text = metadataValueToText(tag.value);
+      if (text) return text;
+    }
+  }
+
+  return '';
+};
+
+const loadLikedTracks = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LIKED_TRACKS_KEY) || '[]');
+    return new Set(Array.isArray(saved) ? saved : []);
+  } catch {
+    return new Set();
+  }
+};
+
+const loadMetadataOverrides = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(METADATA_OVERRIDES_KEY) || '{}');
+    return saved && typeof saved === 'object' ? saved : {};
+  } catch {
+    return {};
+  }
+};
+
+export const AudioProvider = ({ children }) => {
+  const { user } = useContext(AuthContext);
+  const { settings } = useAppSettings();
+  const [currentTrack, setCurrentTrack] = useState(null);
+  const [currentContextName, setCurrentContextName] = useState("Local File");
+  const [currentContextId, setCurrentContextId] = useState(null);
+  const [recentTracks, setRecentTracks] = useState([]);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const [progress, setProgress] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [activePreset, setActivePreset] = useState('flat');
+  const [eqVals, setEqVals] = useState(EQ_PRESETS.flat);
+  
+  // Categorized local library
+  const [categorizedLibrary, setCategorizedLibrary] = useState({
+    all: [],
+    genres: {},
+    artists: {}
+  });
+  const [isParsingLibrary, setIsParsingLibrary] = useState(false);
+  const [metadataScanStatus, setMetadataScanStatus] = useState('');
+
+  // Multi-folder library state
+  const [folders, setFolders] = useState([]);
+  // folders: [{ id, name, dirHandle, files: File[], needsPermission: bool }]
+
+  // Backward-compatible derived state
+  const localAudioFiles = folders.flatMap(f => f.files || []);
+  const localDirHandle = folders.length > 0 ? folders[0].dirHandle : null;
+
+  // Setters for backward compat (used by FolderBrowser)
+  const setLocalAudioFiles = (files) => {
+    // Legacy: set files on the first folder or create an anonymous one
+    setFolders(prev => {
+      if (prev.length === 0) return prev;
+      const updated = [...prev];
+      updated[0] = { ...updated[0], files };
+      return updated;
+    });
+  };
+  const setLocalDirHandle = (handle) => {
+    // Legacy: update the first folder's handle
+    setFolders(prev => {
+      if (prev.length === 0) return [{ id: Date.now().toString(), name: handle?.name || 'Music', dirHandle: handle, files: [], needsPermission: false }];
+      const updated = [...prev];
+      updated[0] = { ...updated[0], dirHandle: handle, name: handle?.name || updated[0].name };
+      return updated;
+    });
+  };
+
+  const [playQueue, setPlayQueue] = useState([]);
+  const [queueIndex, setQueueIndex] = useState(-1);
+  const [isQueueOpen, setIsQueueOpen] = useState(false);
+  const [playlistRunId, setPlaylistRunId] = useState(0);
+  const [crossfadeEnabled, setCrossfadeEnabled] = useState(true);
+  const [crossfadeDuration, setCrossfadeDuration] = useState(5);
+  const [isShuffle, setIsShuffle] = useState(false);
+  const [repeatMode, setRepeatMode] = useState('off'); // 'off', 'all', 'one'
+
+  // Listen Together
+  const [roomCode, setRoomCode] = useState(null);
+  const [isHosting, setIsHosting] = useState(false);
+  const [roomSettings, setRoomSettings] = useState({
+    permission: 'code',
+    allowQueueControl: true,
+    showNowPlaying: true,
+  });
+  const roomUnsub = useRef(null);
+
+  // Play counts (in-memory for smart playlists)
+  const [playCounts, setPlayCounts] = useState({});
+
+  const [likedTracks, setLikedTracks] = useState(loadLikedTracks);
+  const [metadataOverrides, setMetadataOverrides] = useState(loadMetadataOverrides);
+
+  const primaryAudioRef = useRef(new Audio());
+  const secondaryAudioRef = useRef(new Audio());
+  const audioRef = useRef(primaryAudioRef.current);
+  const activeAudioSlotRef = useRef('primary');
+  const audioCtxRef = useRef(null);
+  const filtersRef = useRef([]);
+  const primarySourceRef = useRef(null);
+  const secondarySourceRef = useRef(null);
+  const primaryGainRef = useRef(null);
+  const secondaryGainRef = useRef(null);
+  const masterGainRef = useRef(null);
+  const qualityLowShelfRef = useRef(null);
+  const qualityHighShelfRef = useRef(null);
+  const qualityLowPassRef = useRef(null);
+  const normalizationCompressorRef = useRef(null);
+  const normalizationGainRef = useRef(null);
+  const monoNodeRef = useRef(null);
+  const analyserRef = useRef(null);
+  const crossfadeFrameRef = useRef(null);
+  const isTransitioningRef = useRef(false);
+  const notifiedTrackRef = useRef('');
+  const pendingPlayCountsRef = useRef({});
+
+  const getAudioBySlot = (slot) => (slot === 'primary' ? primaryAudioRef.current : secondaryAudioRef.current);
+  const getActiveAudio = () => audioRef.current;
+  const getIdleSlot = () => (activeAudioSlotRef.current === 'primary' ? 'secondary' : 'primary');
+  const getIdleAudio = () => getAudioBySlot(getIdleSlot());
+  const getSlotGain = (slot) => (slot === 'primary' ? primaryGainRef.current : secondaryGainRef.current);
+
+  const setSlotGain = (slot, gainValue, rampSeconds = 0.02) => {
+    const gainNode = getSlotGain(slot);
+    const audio = getAudioBySlot(slot);
+
+    if (gainNode && audioCtxRef.current) {
+      const now = audioCtxRef.current.currentTime;
+      gainNode.gain.cancelScheduledValues(now);
+      if (rampSeconds <= 0.005) {
+        gainNode.gain.setValueAtTime(gainValue, now);
+      } else {
+        gainNode.gain.setTargetAtTime(gainValue, now, rampSeconds);
+      }
+      audio.volume = 1;
+      return;
+    }
+
+    audio.volume = Math.max(0, Math.min(1, gainValue * volume));
+  };
+
+  const setActiveAudioSlot = (slot) => {
+    activeAudioSlotRef.current = slot;
+    audioRef.current = getAudioBySlot(slot);
+  };
+
+  const cancelQueuedTransition = () => {
+    if (crossfadeFrameRef.current) {
+      window.cancelAnimationFrame(crossfadeFrameRef.current);
+      crossfadeFrameRef.current = null;
+    }
+    isTransitioningRef.current = false;
+  };
+
+  const buildTrackState = (track) => {
+    const file = track.file || track;
+
+    return {
+      title: track.title || file.name.replace(/\.[^/.]+$/, ""),
+      name: file.name,
+      artist: track.artist || UNKNOWN_ARTIST,
+      album: track.album || '',
+      year: track.year || '',
+      genre: track.genre || UNKNOWN_GENRE,
+      musicBrainzId: track.musicBrainzId || '',
+      metadataConfidence: track.metadataConfidence || 0,
+      metadataSource: track.metadataSource || '',
+      coverArt: track.coverArt || null,
+      file
+    };
+  };
+
+  const syncRoomTrack = async (track, playing = true, progressTime = 0) => {
+    if (!isHosting || !roomCode) return;
+
+    const file = track?.file || track;
+    try {
+      await updateDoc(doc(db, 'rooms', roomCode), {
+        trackName: settings.showNowPlaying && file ? file.name : '',
+        isPlaying: playing,
+        progress: progressTime,
+        allowQueueControl: settings.allowRoomQueueControl,
+        showNowPlaying: settings.showNowPlaying,
+        updatedAt: new Date()
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const canControlPlayback = () => !roomCode || isHosting || roomSettings.allowQueueControl;
+
+  const setDefaultSlotMix = () => {
+    const activeSlot = activeAudioSlotRef.current;
+    const idleSlot = getIdleSlot();
+    setSlotGain(activeSlot, 1);
+    setSlotGain(idleSlot, 0);
+  };
+
+  const applyAudioProcessingSettings = () => {
+    const ctx = audioCtxRef.current;
+    if (!ctx) return;
+
+    const qualityProfiles = {
+      original: { lowShelf: 0, highShelf: 0, lowPass: 22000 },
+      studio: { lowShelf: 0.8, highShelf: 1.7, lowPass: 22000 },
+      warm: { lowShelf: 1.6, highShelf: -0.7, lowPass: 19000 },
+      soft: { lowShelf: 0, highShelf: -1.2, lowPass: 15000 },
+    };
+    const profile = qualityProfiles[settings.audioQuality] || qualityProfiles.original;
+    const now = ctx.currentTime;
+
+    if (qualityLowShelfRef.current) {
+      qualityLowShelfRef.current.gain.setTargetAtTime(profile.lowShelf, now, 0.08);
+    }
+    if (qualityHighShelfRef.current) {
+      qualityHighShelfRef.current.gain.setTargetAtTime(profile.highShelf, now, 0.08);
+    }
+    if (qualityLowPassRef.current) {
+      qualityLowPassRef.current.frequency.setTargetAtTime(profile.lowPass, now, 0.08);
+    }
+    if (normalizationCompressorRef.current && normalizationGainRef.current) {
+      const compressor = normalizationCompressorRef.current;
+      compressor.threshold.setTargetAtTime(settings.volumeNormalization ? -22 : 0, now, 0.08);
+      compressor.knee.setTargetAtTime(settings.volumeNormalization ? 24 : 0, now, 0.08);
+      compressor.ratio.setTargetAtTime(settings.volumeNormalization ? 3.2 : 1, now, 0.08);
+      compressor.attack.setTargetAtTime(0.012, now, 0.08);
+      compressor.release.setTargetAtTime(settings.volumeNormalization ? 0.22 : 0.05, now, 0.08);
+      normalizationGainRef.current.gain.setTargetAtTime(settings.volumeNormalization ? 1.08 : 1, now, 0.08);
+    }
+    if (monoNodeRef.current) {
+      monoNodeRef.current.channelCountMode = 'explicit';
+      monoNodeRef.current.channelInterpretation = 'speakers';
+      monoNodeRef.current.channelCount = settings.monoAudio ? 1 : 2;
+    }
+    if (masterGainRef.current) {
+      masterGainRef.current.gain.setTargetAtTime(volume, now, 0.02);
+    }
+  };
+
+  const resolveNextQueueIndex = () => {
+    if (playQueue.length === 0) return -1;
+
+    if (isShuffle) {
+      return Math.floor(Math.random() * playQueue.length);
+    }
+
+    const nextIdx = queueIndex + 1;
+    if (nextIdx < playQueue.length) return nextIdx;
+    return repeatMode === 'all' ? 0 : -1;
+  };
+
+  const activateQueuedAudio = (slotToActivate, previousAudio) => {
+    const activeSlot = slotToActivate;
+    const idleSlot = activeSlot === 'primary' ? 'secondary' : 'primary';
+
+    setActiveAudioSlot(activeSlot);
+    setSlotGain(activeSlot, 1);
+    setSlotGain(idleSlot, 0);
+
+    if (previousAudio) {
+      previousAudio.pause();
+      previousAudio.currentTime = 0;
+      previousAudio.removeAttribute('src');
+    }
+
+    setProgress(audioRef.current.currentTime || 0);
+    setDuration(audioRef.current.duration || 0);
+    isTransitioningRef.current = false;
+    crossfadeFrameRef.current = null;
+  };
+
+  const startQueueTransition = async (nextIdx, fadeSeconds) => {
+    if (nextIdx < 0 || !playQueue[nextIdx] || isTransitioningRef.current) return;
+
+    const oldSlot = activeAudioSlotRef.current;
+    const oldAudio = getActiveAudio();
+    const newSlot = getIdleSlot();
+    const newAudio = getIdleAudio();
+    const nextTrack = playQueue[nextIdx];
+    const nextUrl = getTrackAudioUrl(nextTrack);
+
+    isTransitioningRef.current = true;
+    newAudio.pause();
+    newAudio.src = nextUrl;
+    newAudio.currentTime = 0;
+    newAudio.load();
+    setSlotGain(newSlot, 0, 0.001);
+
+    const nextTrackState = buildTrackState(nextTrack);
+    setQueueIndex(nextIdx);
+    setCurrentTrack(nextTrackState);
+    setCurrentContextName(currentContextName);
+    setCurrentContextId(currentContextId);
+    await syncRoomTrack(nextTrack, true, 0);
+
+    try {
+      await newAudio.play();
+    } catch (error) {
+      console.error("Queued playback failed", error);
+      isTransitioningRef.current = false;
+      return;
+    }
+
+    const safeFadeSeconds = Math.max(0.04, fadeSeconds);
+    const startTime = performance.now();
+
+    const fade = (timestamp) => {
+      const t = Math.min(1, (timestamp - startTime) / (safeFadeSeconds * 1000));
+      setSlotGain(oldSlot, 1 - t, 0.001);
+      setSlotGain(newSlot, t, 0.001);
+
+      if (t < 1) {
+        crossfadeFrameRef.current = window.requestAnimationFrame(fade);
+        return;
+      }
+
+      // Fade complete — switch active slot now
+      oldAudio.pause();
+      oldAudio.currentTime = 0;
+      oldAudio.removeAttribute('src');
+
+      setActiveAudioSlot(newSlot);
+      setSlotGain(newSlot, 1);
+      setSlotGain(oldSlot, 0);
+      setProgress(newAudio.currentTime || 0);
+      setDuration(newAudio.duration || 0);
+      isTransitioningRef.current = false;
+      crossfadeFrameRef.current = null;
+    };
+
+    crossfadeFrameRef.current = window.requestAnimationFrame(fade);
+  };
+
+  useEffect(() => {
+    const primaryAudio = primaryAudioRef.current;
+    const secondaryAudio = secondaryAudioRef.current;
+    primaryAudio.preload = 'auto';
+    secondaryAudio.preload = 'auto';
+
+    const initWebAudio = () => {
+      if (audioCtxRef.current) return;
+
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioContextClass({
+        latencyHint: settings.audioQuality === 'soft' ? 'interactive' : 'playback',
+      });
+      audioCtxRef.current = ctx;
+
+      const primarySource = ctx.createMediaElementSource(primaryAudio);
+      const secondarySource = ctx.createMediaElementSource(secondaryAudio);
+      const primaryGain = ctx.createGain();
+      const secondaryGain = ctx.createGain();
+      const inputGain = ctx.createGain();
+      const qualityLowShelf = ctx.createBiquadFilter();
+      const qualityHighShelf = ctx.createBiquadFilter();
+      const qualityLowPass = ctx.createBiquadFilter();
+      const normalizationCompressor = ctx.createDynamicsCompressor();
+      const normalizationGain = ctx.createGain();
+      const monoNode = ctx.createGain();
+      const masterGain = ctx.createGain();
+      const analyser = ctx.createAnalyser();
+
+      qualityLowShelf.type = 'lowshelf';
+      qualityLowShelf.frequency.value = 120;
+      qualityHighShelf.type = 'highshelf';
+      qualityHighShelf.frequency.value = 6500;
+      qualityLowPass.type = 'lowpass';
+      qualityLowPass.frequency.value = 22000;
+      analyser.fftSize = 256;
+
+      const frequencies = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+      const filters = frequencies.map((freq, i) => {
+        const filter = ctx.createBiquadFilter();
+        if (i === 0) filter.type = 'lowshelf';
+        else if (i === frequencies.length - 1) filter.type = 'highshelf';
+        else filter.type = 'peaking';
+        filter.frequency.value = freq;
+        if (filter.type === 'peaking') filter.Q.value = 1.0;
+        return filter;
+      });
+
+      primarySource.connect(primaryGain);
+      secondarySource.connect(secondaryGain);
+      primaryGain.connect(inputGain);
+      secondaryGain.connect(inputGain);
+      inputGain.connect(qualityLowShelf);
+      qualityLowShelf.connect(qualityHighShelf);
+      qualityHighShelf.connect(qualityLowPass);
+      qualityLowPass.connect(filters[0]);
+      for (let i = 0; i < filters.length - 1; i++) {
+        filters[i].connect(filters[i + 1]);
+      }
+      filters[filters.length - 1].connect(normalizationCompressor);
+      normalizationCompressor.connect(normalizationGain);
+      normalizationGain.connect(monoNode);
+      monoNode.connect(analyser);
+      analyser.connect(masterGain);
+      masterGain.connect(ctx.destination);
+
+      primarySourceRef.current = primarySource;
+      secondarySourceRef.current = secondarySource;
+      primaryGainRef.current = primaryGain;
+      secondaryGainRef.current = secondaryGain;
+      qualityLowShelfRef.current = qualityLowShelf;
+      qualityHighShelfRef.current = qualityHighShelf;
+      qualityLowPassRef.current = qualityLowPass;
+      normalizationCompressorRef.current = normalizationCompressor;
+      normalizationGainRef.current = normalizationGain;
+      monoNodeRef.current = monoNode;
+      masterGainRef.current = masterGain;
+      analyserRef.current = analyser;
+      filtersRef.current = filters;
+
+      primaryAudio.volume = 1;
+      secondaryAudio.volume = 1;
+      setDefaultSlotMix();
+      applyEqValues(eqVals.vals);
+      applyAudioProcessingSettings();
+    };
+
+    primaryAudio.addEventListener('play', initWebAudio);
+    secondaryAudio.addEventListener('play', initWebAudio);
+
+    return () => {
+      primaryAudio.removeEventListener('play', initWebAudio);
+      secondaryAudio.removeEventListener('play', initWebAudio);
+    };
+  }, [settings.audioQuality, settings.monoAudio, settings.volumeNormalization, volume, eqVals]);
+
+  useEffect(() => {
+    applyAudioProcessingSettings();
+  }, [settings.audioQuality, settings.monoAudio, settings.volumeNormalization, volume]);
+
+  useEffect(() => {
+    const handleTimeUpdate = (e) => {
+      const audio = e.target;
+      if (audio !== getActiveAudio()) return;
+
+      setProgress(audio.currentTime || 0);
+      if (!audio.duration || repeatMode === 'one' || isTransitioningRef.current) return;
+
+      const nextIdx = resolveNextQueueIndex();
+      if (nextIdx < 0) return;
+
+      const remaining = audio.duration - audio.currentTime;
+      if (crossfadeEnabled && crossfadeDuration > 0 && audio.currentTime > 1 && remaining <= crossfadeDuration && remaining > 0.25) {
+        startQueueTransition(nextIdx, crossfadeDuration);
+        return;
+      }
+
+      if (!crossfadeEnabled && settings.gaplessPlayback && remaining <= 0.35 && remaining > 0) {
+        startQueueTransition(nextIdx, 0.12);
+      }
+    };
+
+    const handleLoadedMetadata = (e) => {
+      const audio = e.target;
+      if (audio === getActiveAudio()) setDuration(audio.duration || 0);
+    };
+
+    const primaryAudio = primaryAudioRef.current;
+    const secondaryAudio = secondaryAudioRef.current;
+
+    primaryAudio.addEventListener('timeupdate', handleTimeUpdate);
+    primaryAudio.addEventListener('loadedmetadata', handleLoadedMetadata);
+    secondaryAudio.addEventListener('timeupdate', handleTimeUpdate);
+    secondaryAudio.addEventListener('loadedmetadata', handleLoadedMetadata);
+
+    return () => {
+      primaryAudio.removeEventListener('timeupdate', handleTimeUpdate);
+      primaryAudio.removeEventListener('loadedmetadata', handleLoadedMetadata);
+      secondaryAudio.removeEventListener('timeupdate', handleTimeUpdate);
+      secondaryAudio.removeEventListener('loadedmetadata', handleLoadedMetadata);
+    };
+  }, [
+    currentTrack,
+    playQueue,
+    queueIndex,
+    repeatMode,
+    isShuffle,
+    crossfadeEnabled,
+    crossfadeDuration,
+    settings.gaplessPlayback,
+  ]);
+
+  useEffect(() => {
+    const handleEnded = (e) => {
+      const audio = e.target;
+      if (audio !== getActiveAudio() || isTransitioningRef.current) return;
+
+      if (currentTrack) {
+        setPlayCounts(prev => ({
+          ...prev,
+          [currentTrack.title]: (prev[currentTrack.title] || 0) + 1
+        }));
+        
+        if (user) {
+          const title = currentTrack.title;
+          if (!pendingPlayCountsRef.current[title]) {
+            pendingPlayCountsRef.current[title] = { count: 0, artist: currentTrack.artist || 'Unknown Artist' };
+          }
+          pendingPlayCountsRef.current[title].count += 1;
+        }
+      }
+
+      if (repeatMode === 'one') {
+        audio.currentTime = 0;
+        audio.play().catch(e => console.error(e));
+      } else {
+        skipNext();
+      }
+    };
+
+    const primaryAudio = primaryAudioRef.current;
+    const secondaryAudio = secondaryAudioRef.current;
+
+    primaryAudio.addEventListener('ended', handleEnded);
+    secondaryAudio.addEventListener('ended', handleEnded);
+    
+    return () => {
+      primaryAudio.removeEventListener('ended', handleEnded);
+      secondaryAudio.removeEventListener('ended', handleEnded);
+    };
+  });
+
+  // Sync pending play counts to Firebase periodically
+  useEffect(() => {
+    const syncPlayCounts = async () => {
+      if (!user || Object.keys(pendingPlayCountsRef.current).length === 0) return;
+
+      try {
+        const batch = writeBatch(db);
+        const updates = { ...pendingPlayCountsRef.current };
+        pendingPlayCountsRef.current = {}; // clear pending
+
+        for (const [title, data] of Object.entries(updates)) {
+          const docRef = doc(db, 'users', user.uid, 'playCounts', title);
+          batch.set(docRef, {
+            count: increment(data.count),
+            lastPlayed: new Date(),
+            artist: data.artist
+          }, { merge: true });
+        }
+
+        await batch.commit();
+        console.log('Synced batched play counts to Firebase');
+      } catch (error) {
+        console.error('Error syncing play counts batch:', error);
+      }
+    };
+
+    const intervalId = setInterval(syncPlayCounts, 5 * 60 * 1000); // 5 minutes
+    
+    const handleUnload = () => {
+      syncPlayCounts();
+    };
+    window.addEventListener('beforeunload', handleUnload);
+
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener('beforeunload', handleUnload);
+      syncPlayCounts();
+    };
+  }, [user]);
+
+  // Persist parsed library cache to IndexedDB after categorization
+  const saveCachedLibrary = async (library) => {
+    try {
+      const cacheable = library.all.map(t => ({
+        title: t.title, artist: t.artist, genre: t.genre,
+        album: t.album, year: t.year, originalName: t.originalName,
+        folderId: t.folderId || null,
+      }));
+      await idbSet(LIBRARY_CACHE_KEY, cacheable);
+    } catch (e) { console.warn('Failed to cache library:', e); }
+  };
+
+  // Add a new folder to the library
+  const addFolder = async (dirHandle, files) => {
+    const id = Date.now().toString();
+    
+    // Tag all files/tracks with this folder's ID
+    if (files && files.length > 0) {
+      files.forEach(f => {
+        f.folderId = id;
+      });
+    }
+
+    const folder = { id, name: dirHandle.name || 'Music', dirHandle, files, needsPermission: false };
+    setFolders(prev => {
+      // Prevent adding duplicate folder by name
+      if (prev.some(f => f.name === folder.name)) {
+        // Replace existing folder with same name
+        return prev.map(f => f.name === folder.name ? folder : f);
+      }
+      return [...prev, folder];
+    });
+    // Persist handle to IndexedDB
+    await idbSet(FOLDERS_KEY_PREFIX + id, { id, name: dirHandle.name, dirHandle });
+    return folder;
+  };
+
+  // Remove a folder from the library
+  const removeFolder = async (folderId) => {
+    setFolders(prev => prev.filter(f => f.id !== folderId));
+    await idbDel(FOLDERS_KEY_PREFIX + folderId);
+  };
+
+  // Persistent Library Auto-loader (multi-folder)
+  useEffect(() => {
+    const loadPersistentLibrary = async () => {
+      try {
+        if (isElectron()) {
+          // Check for fresh install to completely wipe old data
+          const fresh = await window.wavvyElectron.isFreshInstall();
+          if (fresh) {
+            // 1. Wipe IndexedDB (playlists, library cache, etc.)
+            await idbClear();
+            
+            // 2. Wipe LocalStorage (skip auth flag, metadata overrides, etc.)
+            localStorage.clear();
+            
+            // 3. Force sign out from Firebase unconditionally
+            try {
+              await auth.signOut();
+            } catch (e) {
+              console.error('Sign out failed', e);
+            }
+            
+            // Force page reload to reset all React state
+            window.location.reload();
+            return;
+          } else {
+            // Load metadata overrides from native store
+            const nativeOverrides = await window.wavvyElectron.getMetadataOverrides();
+            if (nativeOverrides && Object.keys(nativeOverrides).length > 0) {
+              setMetadataOverrides((prev) => {
+                const merged = { ...prev, ...nativeOverrides };
+                localStorage.setItem(METADATA_OVERRIDES_KEY, JSON.stringify(merged));
+                return merged;
+              });
+            }
+          }
+        }
+
+        // 1. Load cached library immediately for instant display
+        const cached = await get(LIBRARY_CACHE_KEY);
+        if (cached && cached.length > 0) {
+          // Build a display-only library from cache (no File objects yet)
+          setCategorizedLibrary(buildLibrary(cached.map(t => applyMetadataOverride(t))));
+        }
+
+        // 2. Restore all saved folder handles from IndexedDB
+        const allKeys = await idbKeys();
+        const folderKeys = allKeys.filter(k => typeof k === 'string' && k.startsWith(FOLDERS_KEY_PREFIX));
+        const restoredFolders = [];
+        let allAppTracks = []; // For Electron
+
+        for (const key of folderKeys) {
+          const saved = await get(key);
+          if (!saved?.dirHandle) continue;
+          const handle = saved.dirHandle;
+          let files = [];
+          let needsPermission = true;
+
+          if (isElectron()) {
+            needsPermission = false;
+            try {
+              const rawTracks = await window.wavvyElectron.rescanFolder(handle.path);
+              if (rawTracks && rawTracks.length > 0) {
+                const appTracks = rawTracks.map(electronTrackToAppTrack);
+                appTracks.forEach(t => t.folderId = saved.id);
+                files = appTracks; // Electron stores appTracks in folder.files
+                allAppTracks.push(...appTracks);
+              }
+            } catch (e) {
+              console.warn(`Could not restore Electron folder "${saved.name}":`, e);
+            }
+          } else {
+            try {
+              const permission = await handle.queryPermission({ mode: 'read' });
+              if (permission === 'granted') {
+                needsPermission = false;
+                for await (const entry of handle.values()) {
+                  if (entry.kind === 'file' && /\.(mp3|wav|flac|ogg|m4a|aac|wma)$/i.test(entry.name)) {
+                    const file = await entry.getFile();
+                    file.folderId = saved.id;
+                    files.push(file);
+                  }
+                }
+              }
+            } catch (e) {
+              console.warn(`Could not restore folder "${saved.name}":`, e);
+            }
+          }
+
+          restoredFolders.push({ id: saved.id, name: saved.name, dirHandle: handle, files, needsPermission });
+        }
+
+        // Legacy: also check for old single-folder handle
+        if (restoredFolders.length === 0) {
+          if (isElectron()) {
+            const savedPath = await window.wavvyElectron.getSavedFolderPath();
+            if (savedPath) {
+              const handle = { name: savedPath, path: savedPath };
+              const id = 'legacy-' + Date.now();
+              const rawTracks = await window.wavvyElectron.rescanFolder(savedPath);
+              const appTracks = rawTracks ? rawTracks.map(electronTrackToAppTrack) : [];
+              restoredFolders.push({ id, name: savedPath, dirHandle: handle, files: appTracks, needsPermission: false });
+              allAppTracks.push(...appTracks);
+              await idbSet(FOLDERS_KEY_PREFIX + id, { id, name: savedPath, dirHandle: handle });
+            }
+          } else {
+            const legacyHandle = await get('wavvyDirHandle');
+            if (legacyHandle) {
+              let files = [];
+              let needsPermission = true;
+              try {
+                const permission = await legacyHandle.queryPermission({ mode: 'read' });
+                if (permission === 'granted') {
+                  needsPermission = false;
+                  for await (const entry of legacyHandle.values()) {
+                    if (entry.kind === 'file' && /\.(mp3|wav|flac|ogg|m4a|aac|wma)$/i.test(entry.name)) {
+                      const file = await entry.getFile();
+                      files.push(file);
+                    }
+                  }
+                }
+              } catch (e) { console.warn('Legacy folder restore failed:', e); }
+              const legacyId = 'legacy-' + Date.now();
+              restoredFolders.push({ id: legacyId, name: legacyHandle.name, dirHandle: legacyHandle, files, needsPermission });
+              // Migrate to new format
+              await idbSet(FOLDERS_KEY_PREFIX + legacyId, { id: legacyId, name: legacyHandle.name, dirHandle: legacyHandle });
+            }
+          }
+        }
+
+        if (restoredFolders.length > 0) {
+          setFolders(restoredFolders);
+          if (isElectron()) {
+            if (allAppTracks.length > 0) {
+              setElectronLibraryDirect(allAppTracks);
+            }
+          } else {
+            // Parse files from all granted folders
+            const allFiles = restoredFolders.flatMap(f => f.files);
+            if (allFiles.length > 0) {
+              parseAndCategorizeFiles(allFiles);
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('Persistent library load failed:', err);
+      }
+    };
+    loadPersistentLibrary();
+  }, []);
+
+  useEffect(() => {
+    if (masterGainRef.current && audioCtxRef.current) {
+      masterGainRef.current.gain.setTargetAtTime(volume, audioCtxRef.current.currentTime, 0.02);
+      return;
+    }
+
+    getActiveAudio().volume = volume;
+    getIdleAudio().volume = 0;
+  }, [volume]);
+
+  useEffect(() => {
+    if (isPlaying) {
+      audioCtxRef.current?.resume?.().catch(console.error);
+      getActiveAudio().play().catch(e => console.error("Playback failed", e));
+    } else {
+      primaryAudioRef.current.pause();
+      secondaryAudioRef.current.pause();
+    }
+  }, [isPlaying]);
+
+  // Fetch saved preset from Firestore when user logs in
+  useEffect(() => {
+    const fetchSettings = async () => {
+      if (!user) return;
+      try {
+        const docSnap = await getDoc(doc(db, 'users', user.uid));
+        if (docSnap.exists() && docSnap.data().eqPreset) {
+          const savedPreset = docSnap.data().eqPreset;
+          setActivePreset(savedPreset);
+          const vals = EQ_PRESETS[savedPreset] || EQ_PRESETS.flat;
+          setEqVals(vals);
+          applyEqValues(vals);
+        }
+      } catch (err) {
+        console.error("Error fetching settings:", err);
+      }
+    };
+    fetchSettings();
+  }, [user]);
+
+  const applyEqValues = (valsArray) => {
+    const filters = filtersRef.current;
+    if (Array.isArray(filters) && Array.isArray(valsArray)) {
+      filters.forEach((filter, i) => {
+        if (valsArray[i] !== undefined) {
+          filter.gain.value = valsArray[i];
+        }
+      });
+    }
+  };
+
+  const changePreset = async (presetKey) => {
+    setActivePreset(presetKey);
+    const preset = EQ_PRESETS[presetKey];
+    setEqVals(preset);
+    applyEqValues(preset.vals);
+
+    // Save to Firestore if logged in
+    if (user) {
+      try {
+        await setDoc(doc(db, 'users', user.uid), { eqPreset: presetKey }, { merge: true });
+      } catch (err) {
+        console.error("Error saving preset:", err);
+      }
+    }
+  };
+
+  const updateCustomEq = async (newValsArray) => {
+    setActivePreset('custom');
+    const newEqObj = { name: 'Custom Profile', vals: newValsArray };
+    setEqVals(newEqObj);
+    applyEqValues(newValsArray);
+
+    // Save to Firestore if logged in
+    if (user) {
+      try {
+        await setDoc(doc(db, 'users', user.uid), { eqPreset: 'custom', customEq: newEqObj }, { merge: true });
+      } catch (err) {
+        console.error("Error saving custom EQ:", err);
+      }
+    }
+  };
+
+  const buildLibrary = (tracks) => {
+    const library = {
+      all: [],
+      genres: {},
+      artists: {}
+    };
+
+    tracks.forEach((track) => {
+      library.all.push(track);
+
+      const genre = normalizeGenreLabel(track.genre);
+      if (!library.genres[genre]) library.genres[genre] = [];
+      library.genres[genre].push(track);
+
+      const artist = track.artist || UNKNOWN_ARTIST;
+      if (!library.artists[artist]) library.artists[artist] = [];
+      library.artists[artist].push(track);
+    });
+
+    return library;
+  };
+
+  const applyMetadataOverride = (track) => {
+    const key = track.originalName || track.file?.name || track.name;
+    const override = key ? metadataOverrides[key] : null;
+    if (!override) return track;
+    return {
+      ...track,
+      title: firstTextValue(override.title, track.title),
+      genre: normalizeGenreLabel(override.genre || track.genre),
+      artist: firstTextValue(override.artist, track.artist, UNKNOWN_ARTIST),
+    };
+  };
+
+  const parseAndCategorizeFiles = async (files) => {
+    setIsParsingLibrary(true);
+    setMetadataScanStatus('Reading local audio tags...');
+    const parsedTracks = [];
+
+    for (const file of files) {
+      let genre = UNKNOWN_GENRE;
+      let artist = UNKNOWN_ARTIST;
+      let title = file.name.replace(/\.[^/.]+$/, "");
+      let album = '';
+      let year = '';
+      let duration = 0;
+      let coverArt = null;
+
+      try {
+        const musicMetadata = await import('music-metadata-browser');
+        let metadata = await musicMetadata.parseBlob(file);
+        const looksEmpty =
+          !firstTextValue(
+            metadata?.common?.artist,
+            metadata?.common?.title,
+            metadata?.common?.album,
+            metadata?.common?.genre && metadata.common.genre.length > 0 ? metadata.common.genre[0] : ''
+          );
+
+        // Some MP3s fail to expose tags through parseBlob in Electron/Chromium.
+        // Fallback to parseBuffer to decode ID3 tags more reliably.
+        if (looksEmpty && typeof musicMetadata.parseBuffer === 'function') {
+          try {
+            const arrayBuffer = await file.arrayBuffer();
+            metadata = await musicMetadata.parseBuffer(
+              new Uint8Array(arrayBuffer),
+              {
+                mimeType: file.type || 'audio/mpeg',
+                size: file.size,
+                path: file.name,
+              },
+              { duration: false }
+            );
+          } catch (bufferErr) {
+            console.warn(`parseBuffer fallback failed for ${file.name}`, bufferErr);
+          }
+        }
+
+        duration = metadata.format?.duration || 0;
+        const nativeTags = metadata.native || {};
+        genre = firstTextValue(
+          metadata.common.genre && metadata.common.genre.length > 0 ? metadata.common.genre[0] : '',
+          findNativeTextValue(nativeTags, GENRE_TAG_IDS),
+          genre
+        );
+        genre = normalizeGenreLabel(genre);
+        artist = firstTextValue(
+          metadata.common.artist,
+          metadata.common.artists,
+          metadata.common.albumartist,
+          metadata.common.albumArtist,
+          metadata.common.composer,
+          findNativeTextValue(nativeTags, ARTIST_TAG_IDS),
+          artist
+        );
+        title = firstTextValue(metadata.common.title, findNativeTextValue(nativeTags, TITLE_TAG_IDS), title);
+        album = firstTextValue(metadata.common.album, findNativeTextValue(nativeTags, ALBUM_TAG_IDS), album);
+        if (metadata.common.year) {
+          year = String(metadata.common.year);
+        } else if (metadata.common.date) {
+          year = String(metadata.common.date).slice(0, 4);
+        }
+        if (metadata.common.picture && metadata.common.picture.length > 0) {
+          const picture = metadata.common.picture[0];
+          const blob = new Blob([picture.data], { type: picture.format });
+          coverArt = URL.createObjectURL(blob);
+        }
+      } catch (err) {
+        console.warn(`Could not parse metadata for ${file.name}`, err);
+      }
+
+      const parsedTrack = { file, title, genre, artist, album, year, duration, originalName: file.name, coverArt, folderId: file.folderId };
+      parsedTracks.push(applyMetadataOverride(parsedTrack));
+    }
+
+    const library = buildLibrary(parsedTracks);
+    setCategorizedLibrary(library);
+    saveCachedLibrary(library);
+    setMetadataScanStatus('');
+    setIsParsingLibrary(false);
+  };
+
+  const setTrackMetadataOverride = async (trackName, patch = {}) => {
+    if (!trackName) return;
+    const cleanedGenre = patch.genre == null ? undefined : normalizeGenreLabel(patch.genre);
+    const cleanedArtist = patch.artist == null ? undefined : String(patch.artist || '').trim();
+    const cleanedTitle = patch.title == null ? undefined : String(patch.title || '').trim();
+
+    if (isElectron()) {
+      const track = categorizedLibrary.all.find(t => (t.originalName || t.file?.name) === trackName);
+      if (track && track.file?.path) {
+        try {
+          await window.wavvyElectron.writeTags(track.file.path, {
+            ...(cleanedTitle !== undefined ? { title: cleanedTitle } : {}),
+            ...(cleanedArtist !== undefined ? { artist: cleanedArtist } : {}),
+            ...(cleanedGenre !== undefined ? { genre: cleanedGenre } : {})
+          });
+        } catch (err) {
+          console.error("Failed to write physical tags:", err);
+        }
+      }
+    }
+
+    setMetadataOverrides((prev) => {
+      const next = { ...prev };
+      const existing = next[trackName] || {};
+      const merged = {
+        ...existing,
+        ...(cleanedGenre !== undefined ? { genre: cleanedGenre } : {}),
+        ...(cleanedArtist !== undefined ? { artist: cleanedArtist || UNKNOWN_ARTIST } : {}),
+        ...(cleanedTitle !== undefined ? { title: cleanedTitle } : {}),
+      };
+
+      if (!merged.genre && !merged.artist && !merged.title) {
+        delete next[trackName];
+      } else {
+        next[trackName] = merged;
+      }
+
+      localStorage.setItem(METADATA_OVERRIDES_KEY, JSON.stringify(next));
+      if (isElectron()) {
+        window.wavvyElectron.setMetadataOverrides(next).catch(console.error);
+      }
+      return next;
+    });
+
+    setCategorizedLibrary((prev) => {
+      const updatedTracks = prev.all.map((track) => {
+        if ((track.originalName || track.file?.name) !== trackName) return track;
+        return {
+          ...track,
+          ...(cleanedGenre !== undefined ? { genre: cleanedGenre } : {}),
+          ...(cleanedArtist !== undefined ? { artist: cleanedArtist || UNKNOWN_ARTIST } : {}),
+          ...(cleanedTitle !== undefined ? { title: cleanedTitle || track.title } : {}),
+        };
+      });
+      return buildLibrary(updatedTracks);
+    });
+  };
+
+  // Direct library setter for Electron (skips metadata parsing since IPC already did it)
+  const setElectronLibraryDirect = (appTracks) => {
+    const withOverrides = appTracks.map(applyMetadataOverride);
+    // Do NOT call setLocalAudioFiles here — that would overwrite folders[0].files
+    // with ALL tracks, breaking per-folder track counts.
+    const library = buildLibrary(withOverrides);
+    setCategorizedLibrary(library);
+    saveCachedLibrary(library);
+  };
+
+  const setElectronLibrary = (appTracks) => {
+    setElectronLibraryDirect(appTracks);
+  };
+
+  const playTrack = async (track, contextName = "Local File", contextId = null) => {
+    // track could be a raw File (from legacy code) or a parsed trackObj
+    const url = getTrackAudioUrl(track);
+    cancelQueuedTransition();
+    const activeAudio = getActiveAudio();
+    getIdleAudio().pause();
+    setDefaultSlotMix();
+    activeAudio.src = url;
+    activeAudio.load();
+    setProgress(0);
+    setDuration(0);
+    setCurrentTrack(buildTrackState(track));
+    setCurrentContextName(contextName);
+    setCurrentContextId(contextId);
+    const wasAlreadyPlaying = isPlaying;
+    setIsPlaying(true);
+    
+    // Avoid duplicate play() calls on fresh starts (can cause jitter at 0s).
+    // If we were already playing, kick the new source immediately.
+    if (wasAlreadyPlaying) {
+      activeAudio.play().catch(e => console.error("Playback failed", e));
+    }
+    
+    // Add to recents
+    const file = track.file || track;
+    setRecentTracks(prev => {
+      const filtered = prev.filter(t => t.name !== file.name);
+      return [file, ...filtered].slice(0, 10);
+    });
+
+    // Sync to room if hosting
+    await syncRoomTrack(track, true, 0);
+  };
+
+  // --- Queue Management ---
+  const addToQueue = (file) => {
+    setPlayQueue(prev => [...prev, file]);
+  };
+
+  const playQueueFromIndex = (files, startIndex = 0, contextName = "Queue", contextId = null) => {
+    setPlayQueue(files);
+    setQueueIndex(startIndex);
+    if (contextId) {
+      setPlaylistRunId(prev => prev + 1);
+    }
+    if (files[startIndex]) {
+      playTrack(files[startIndex], contextName, contextId);
+    }
+  };
+
+  const removeFromQueue = (indexToRemove) => {
+    // Determine the actual index in the playQueue based on the displayed upcoming list
+    // The displayed list starts after queueIndex
+    const actualIndex = queueIndex + 1 + indexToRemove;
+    
+    setPlayQueue(prev => {
+      const newQueue = [...prev];
+      newQueue.splice(actualIndex, 1);
+      return newQueue;
+    });
+  };
+
+  const reorderQueue = (oldDisplayIndex, newDisplayIndex) => {
+    const actualOldIndex = queueIndex + 1 + oldDisplayIndex;
+    const actualNewIndex = queueIndex + 1 + newDisplayIndex;
+
+    setPlayQueue(prev => {
+      const newQueue = [...prev];
+      const [movedItem] = newQueue.splice(actualOldIndex, 1);
+      newQueue.splice(actualNewIndex, 0, movedItem);
+      return newQueue;
+    });
+  };
+
+  const skipNext = () => {
+    if (!canControlPlayback()) return;
+    if (playQueue.length === 0) return;
+
+    cancelQueuedTransition();
+    const nextIdx = resolveNextQueueIndex();
+
+    if (nextIdx < 0) {
+      setIsPlaying(false);
+      return;
+    }
+
+    setQueueIndex(nextIdx);
+    playTrack(playQueue[nextIdx], currentContextName, currentContextId);
+  };
+
+  const skipPrev = () => {
+    if (!canControlPlayback()) return;
+    if (playQueue.length === 0) return;
+
+    const activeAudio = getActiveAudio();
+    cancelQueuedTransition();
+
+    if (activeAudio.currentTime > 3) {
+      // If we are more than 3 seconds in, just restart track
+      activeAudio.currentTime = 0;
+      setProgress(0);
+      return;
+    }
+
+    let prevIdx = queueIndex - 1;
+    if (prevIdx < 0) {
+      if (repeatMode === 'all') {
+        prevIdx = playQueue.length - 1;
+      } else {
+        activeAudio.currentTime = 0;
+        setProgress(0);
+        return;
+      }
+    }
+    
+    setQueueIndex(prevIdx);
+    playTrack(playQueue[prevIdx], currentContextName, currentContextId);
+  };
+
+  const togglePlayPause = () => {
+    if (!canControlPlayback()) return;
+    if (currentTrack) {
+      setIsPlaying(!isPlaying);
+      // Sync to room
+      if (isHosting && roomCode) {
+        updateDoc(doc(db, 'rooms', roomCode), { isPlaying: !isPlaying, progress: getActiveAudio().currentTime }).catch(console.error);
+      }
+    }
+  };
+
+  const seek = (time) => {
+    if (!canControlPlayback()) return;
+    if (isTransitioningRef.current) {
+      cancelQueuedTransition();
+      // Make sure we're on the right slot after cancellation
+      setDefaultSlotMix();
+    }
+    getActiveAudio().currentTime = time;
+    setProgress(time);
+    if (isHosting && roomCode) {
+      updateDoc(doc(db, 'rooms', roomCode), { progress: time }).catch(console.error);
+    }
+  };
+
+  const toggleLike = (trackName) => {
+    setLikedTracks(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(trackName)) newSet.delete(trackName);
+      else newSet.add(trackName);
+      localStorage.setItem(LIKED_TRACKS_KEY, JSON.stringify([...newSet]));
+      return newSet;
+    });
+  };
+
+  // --- Listen Together ---
+  const hostRoom = async () => {
+    const code = String(Math.floor(1000 + Math.random() * 9000));
+    await setDoc(doc(db, 'rooms', code), {
+      host: user?.uid || 'anon',
+      hostEmail: user?.email || '',
+      permission: settings.roomPermission,
+      allowQueueControl: settings.allowRoomQueueControl,
+      showNowPlaying: settings.showNowPlaying,
+      trackName: settings.showNowPlaying ? (currentTrack?.name || '') : '',
+      isPlaying,
+      progress: getActiveAudio().currentTime,
+      createdAt: new Date()
+    });
+    setRoomSettings({
+      permission: settings.roomPermission,
+      allowQueueControl: settings.allowRoomQueueControl,
+      showNowPlaying: settings.showNowPlaying,
+    });
+    setRoomCode(code);
+    setIsHosting(true);
+    return code;
+  };
+
+  const joinRoom = async (code) => {
+    const roomRef = doc(db, 'rooms', code);
+    const roomSnap = await getDoc(roomRef);
+    if (!roomSnap.exists()) {
+      throw new Error('Room not found');
+    }
+
+    const roomData = roomSnap.data();
+    if (roomData.permission === 'friends' && !user) {
+      throw new Error('This room only allows signed-in listeners');
+    }
+
+    setRoomCode(code);
+    setIsHosting(false);
+    setRoomSettings({
+      permission: roomData.permission || 'code',
+      allowQueueControl: roomData.allowQueueControl !== false,
+      showNowPlaying: roomData.showNowPlaying !== false,
+    });
+    // Listen for real-time updates
+    if (roomUnsub.current) roomUnsub.current();
+    roomUnsub.current = onSnapshot(roomRef, (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data();
+      setRoomSettings({
+        permission: data.permission || 'code',
+        allowQueueControl: data.allowQueueControl !== false,
+        showNowPlaying: data.showNowPlaying !== false,
+      });
+      setIsPlaying(data.isPlaying);
+      // Sync progress if drift > 2s
+      if (Math.abs(getActiveAudio().currentTime - data.progress) > 2) {
+        getActiveAudio().currentTime = data.progress;
+        setProgress(data.progress);
+      }
+    });
+  };
+
+  const leaveRoom = async () => {
+    if (roomUnsub.current) roomUnsub.current();
+    if (isHosting && roomCode) {
+      await deleteDoc(doc(db, 'rooms', roomCode)).catch(console.error);
+    }
+    setRoomCode(null);
+    setIsHosting(false);
+    setRoomSettings({
+      permission: 'code',
+      allowQueueControl: true,
+      showNowPlaying: true,
+    });
+  };
+
+  useEffect(() => {
+    if (!isHosting || !roomCode) return;
+
+    updateDoc(doc(db, 'rooms', roomCode), {
+      permission: settings.roomPermission,
+      allowQueueControl: settings.allowRoomQueueControl,
+      showNowPlaying: settings.showNowPlaying,
+      trackName: settings.showNowPlaying ? (currentTrack?.name || '') : '',
+      updatedAt: new Date()
+    }).catch(console.error);
+
+    setRoomSettings({
+      permission: settings.roomPermission,
+      allowQueueControl: settings.allowRoomQueueControl,
+      showNowPlaying: settings.showNowPlaying,
+    });
+  }, [isHosting, roomCode, settings.roomPermission, settings.allowQueueControl, settings.showNowPlaying, currentTrack?.name]);
+
+  useEffect(() => {
+    if (!currentTrack || !settings.desktopNotifications || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+    if (notifiedTrackRef.current === currentTrack.name) return;
+
+    notifiedTrackRef.current = currentTrack.name;
+    const notification = new Notification('Now playing on Wavvy', {
+      body: [currentTrack.title, currentTrack.artist].filter(Boolean).join(' - '),
+      icon: '/wavvy_logo.svg',
+    });
+    window.setTimeout(() => notification.close(), 4200);
+  }, [currentTrack, settings.desktopNotifications]);
+
+  // Electron: wire global media key events to playback controls
+  useEffect(() => {
+    if (!isElectron()) return;
+    const cleanup = window.wavvyElectron.onMediaKey((action) => {
+      switch (action) {
+        case 'play-pause': togglePlayPause(); break;
+        case 'next': skipNext(); break;
+        case 'prev': skipPrev(); break;
+        case 'stop': setIsPlaying(false); break;
+      }
+    });
+    return cleanup;
+  });
+
+  // Update user activity in Firestore for friends to see
+  useEffect(() => {
+    if (!user?.uid || !settings.showNowPlaying) return;
+
+    const updateActivity = async () => {
+      try {
+        await updateDoc(doc(db, 'users', user.uid), {
+          currentTrack: currentTrack ? `${currentTrack.title} - ${currentTrack.artist}` : null,
+          isListening: !!currentTrack && isPlaying,
+          lastUpdated: new Date().toISOString()
+        });
+      } catch (error) {
+        console.error('Error updating user activity:', error);
+      }
+    };
+
+    updateActivity();
+
+    // Re-sync every 15 seconds while playing
+    let intervalId;
+    if (isPlaying && currentTrack) {
+      intervalId = window.setInterval(updateActivity, 15000);
+    }
+    
+    return () => {
+      if (intervalId) window.clearInterval(intervalId);
+    };
+  }, [user?.uid, currentTrack, isPlaying, settings.showNowPlaying]);
+
+  useEffect(() => {
+    const handleUserLogout = () => {
+      if (!audioCtxRef.current || !getActiveAudio()) {
+        setIsPlaying(false);
+        return;
+      }
+      const activeSlot = activeAudioSlotRef.current;
+      setSlotGain(activeSlot, 0, 2.0); // 2 second fade out
+      setTimeout(() => {
+        setIsPlaying(false);
+        setSlotGain(activeSlot, 1, 0.001); // restore volume for next play
+      }, 2000);
+    };
+    window.addEventListener('user-logout', handleUserLogout);
+    return () => window.removeEventListener('user-logout', handleUserLogout);
+  }, []);
+
+  return (
+    <AudioContext.Provider value={{
+      currentTrack,
+      currentContextName,
+      currentContextId,
+      playlistRunId,
+      recentTracks,
+      isPlaying,
+      volume,
+      setVolume,
+      progress,
+      duration,
+      activePreset,
+      eqVals,
+      changePreset,
+      updateCustomEq,
+      setActivePreset,
+      categorizedLibrary,
+      isParsingLibrary,
+      metadataScanStatus,
+      parseAndCategorizeFiles,
+      analyserRef,
+      playTrack,
+      togglePlayPause,
+      seek,
+      playQueue,
+      queueIndex,
+      addToQueue,
+      playQueueFromIndex,
+      removeFromQueue,
+      reorderQueue,
+      isQueueOpen,
+      setIsQueueOpen,
+      skipNext,
+      skipPrev,
+      crossfadeEnabled,
+      setCrossfadeEnabled,
+      crossfadeDuration,
+      setCrossfadeDuration,
+      playCounts,
+      roomCode,
+      isHosting,
+      roomSettings,
+      hostRoom,
+      joinRoom,
+      leaveRoom,
+      localAudioFiles,
+      setLocalAudioFiles,
+      localDirHandle,
+      setLocalDirHandle,
+      folders,
+      setFolders,
+      addFolder,
+      removeFolder,
+      isShuffle,
+      setIsShuffle,
+      repeatMode,
+      setRepeatMode,
+      likedTracks,
+      toggleLike,
+      setTrackMetadataOverride,
+      setElectronLibrary
+    }}>
+      {children}
+    </AudioContext.Provider>
+  );
+};

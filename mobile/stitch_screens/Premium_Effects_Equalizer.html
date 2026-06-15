@@ -1,0 +1,367 @@
+<!DOCTYPE html><html class="dark" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Wavvy - Sound Architecture</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "drive-blue": "#2196F3",
+                        "on-background": "#e5e2e1",
+                        "surface-variant": "#353534",
+                        "primary-container": "#ff5f1f",
+                        "on-primary-container": "#561700",
+                        "on-error-container": "#ffdad6",
+                        "surface": "#131313",
+                        "outline": "#aa897f",
+                        "inverse-on-surface": "#313030",
+                        "drive-yellow": "#FFC107",
+                        "surface-container-lowest": "#0e0e0e",
+                        "surface-bright": "#3a3939",
+                        "tertiary-fixed": "#ffdbd0",
+                        "error-container": "#93000a",
+                        "primary-fixed-dim": "#ffb59c",
+                        "on-tertiary-fixed-variant": "#6c3927",
+                        "on-secondary-fixed-variant": "#474747",
+                        "on-tertiary-fixed": "#360f03",
+                        "outline-variant": "#5b4138",
+                        "surface-dim": "#131313",
+                        "success-green": "#4CAF50",
+                        "on-error": "#690005",
+                        "on-tertiary-container": "#4c2010",
+                        "surface-container-high": "#2a2a2a",
+                        "secondary": "#c8c6c5",
+                        "surface-container-highest": "#353534",
+                        "surface-tint": "#ffb59c",
+                        "on-primary-fixed-variant": "#832700",
+                        "surface-card": "#1E1E1E",
+                        "primary": "#ffb59c",
+                        "on-primary-fixed": "#390c00",
+                        "on-primary": "#5c1900",
+                        "on-secondary-container": "#b6b5b4",
+                        "on-secondary": "#303030",
+                        "on-surface-variant": "#e3bfb3",
+                        "on-tertiary": "#512313",
+                        "secondary-fixed": "#e4e2e1",
+                        "surface-container": "#201f1f",
+                        "background": "#131313",
+                        "secondary-container": "#474747",
+                        "error": "#ffb4ab",
+                        "inverse-surface": "#e5e2e1",
+                        "on-secondary-fixed": "#1b1c1c",
+                        "on-surface": "#e5e2e1",
+                        "tertiary-container": "#c6846e",
+                        "primary-fixed": "#ffdbcf",
+                        "inverse-primary": "#ab3600",
+                        "secondary-fixed-dim": "#c8c6c5",
+                        "tertiary-fixed-dim": "#ffb59d",
+                        "tertiary": "#ffb59d",
+                        "surface-container-low": "#1c1b1b"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "stack-lg": "32px",
+                        "gutter": "12px",
+                        "base": "4px",
+                        "stack-md": "16px",
+                        "margin-tablet": "24px",
+                        "margin-mobile": "16px",
+                        "stack-sm": "8px"
+                    },
+                    "fontFamily": {
+                        "body-md": ["Inter"],
+                        "title-md": ["Inter"],
+                        "headline-lg-mobile": ["Inter"],
+                        "headline-lg": ["Inter"],
+                        "body-lg": ["Inter"],
+                        "label-sm": ["Inter"],
+                        "display-lg": ["Inter"]
+                    },
+                    "fontSize": {
+                        "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                        "title-md": ["18px", {"lineHeight": "24px", "fontWeight": "600"}],
+                        "headline-lg-mobile": ["28px", {"lineHeight": "36px", "fontWeight": "700"}],
+                        "headline-lg": ["32px", {"lineHeight": "40px", "fontWeight": "700"}],
+                        "body-lg": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+                        "label-sm": ["11px", {"lineHeight": "16px", "letterSpacing": "0.5px", "fontWeight": "500"}],
+                        "display-lg": ["48px", {"lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700"}]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body { font-family: 'Inter', sans-serif; background-color: #0A0A0A; }
+        .glass-card { background: rgba(30, 30, 30, 0.6); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.05); }
+        .slider-track { appearance: none; width: 100%; height: 4px; background: #353534; border-radius: 2px; outline: none; }
+        .slider-track::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; background: #ff5f1f; border-radius: 50%; cursor: pointer; }
+        /* Vertical slider wrapper for 10-band EQ */
+        .eq-slider-wrapper { position: relative; width: 30px; height: 150px; display: flex; justify-content: center; }
+        .eq-slider { appearance: none; width: 150px; height: 4px; background: #353534; border-radius: 2px; outline: none; transform: rotate(-90deg); transform-origin: 75px 75px; position: absolute; top: 0; left: -60px; }
+        .eq-slider::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; background: #ffffff; border: 2px solid #ff5f1f; border-radius: 50%; cursor: pointer; }
+        
+        /* Custom scrollbar to hide it on mobile for a cleaner look */
+        ::-webkit-scrollbar { display: none; }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="text-on-background bg-background antialiased selection:bg-primary-container selection:text-white pb-[100px]">
+<!-- TopAppBar -->
+<header class="bg-background text-drive-blue font-headline-lg-mobile text-headline-lg-mobile docked full-width top-0 bg-background flat no shadows flex justify-between items-center w-full px-margin-mobile py-stack-md sticky z-40 md:hidden">
+<div class="flex items-center gap-stack-sm">
+<div class="w-10 h-10 rounded-full overflow-hidden border border-surface-variant">
+<img alt="User Profile" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAyB8Wa4cmozR5CmTqoiDZTdByVJ852C2LeCd2XE3DRBICHJxZXicfgvfa6Wha32gFbx9YmrDsLfQ7k0z6S8RuBjd7HGLuAh_Mbdu6brMfESqgE6BZSD0T7JAyxyrmmOPb9O0lDHxgLJ2Dl2czzi63T5_0CRw__tKYUrLS12DlFJrDoAGsECi-OuWXmm_29bf3Dn11o26R3bAL3tRnz8eH88JsUehoi4m2XGrVH6WN_h0gUfIMysvOEonxVsM3KRXfUPq2FFfl_c1lY">
+</div>
+<span class="text-headline-lg-mobile font-headline-lg-mobile font-bold text-on-surface dark:text-on-surface">Wavvy</span>
+</div>
+<button class="scale-100 active:scale-95 duration-200 hover:bg-surface-variant/50 transition-colors p-2 rounded-full">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">settings</span>
+</button>
+</header>
+<!-- Main Content Canvas -->
+<main class="px-margin-mobile md:px-margin-tablet py-stack-md max-w-4xl mx-auto flex flex-col gap-stack-lg">
+<!-- Header Section -->
+<section class="flex flex-col gap-stack-sm">
+<h1 class="font-headline-lg text-headline-lg text-on-surface">Sound Architecture</h1>
+<p class="font-body-md text-body-md text-secondary">Sculpt your listening experience with high-fidelity acoustic presets and analog warmth simulation.</p>
+</section>
+<!-- Visualizer Section (Bento Card) -->
+<section class="glass-card rounded-xl p-stack-md flex flex-col gap-stack-md relative overflow-hidden">
+<div class="absolute inset-0 opacity-10 pointer-events-none" style="background-image: radial-gradient(#ff5f1f 1px, transparent 1px); background-size: 20px 20px;"></div>
+<div class="flex justify-between items-center relative z-10">
+<span class="font-label-sm text-label-sm text-primary uppercase tracking-wider bg-surface-variant/50 px-2 py-1 rounded">Live Signature</span>
+</div>
+<div class="h-48 flex items-end justify-between gap-1 mt-4 relative z-10 px-2">
+<!-- Bar Chart Bars -->
+<div class="w-full bg-surface-variant rounded-t-sm h-[30%]"></div>
+<div class="w-full bg-surface-variant rounded-t-sm h-[45%]"></div>
+<div class="w-full bg-[#832700] rounded-t-sm h-[40%]"></div>
+<div class="w-full bg-[#c6846e] rounded-t-sm h-[60%]"></div>
+<div class="w-full bg-surface-variant rounded-t-sm h-[50%]"></div>
+<div class="w-full bg-primary-container rounded-t-sm h-[80%] shadow-[0_0_15px_rgba(255,95,31,0.3)]"></div>
+<div class="w-full bg-[#c6846e] rounded-t-sm h-[55%]"></div>
+<div class="w-full bg-surface-variant rounded-t-sm h-[70%]"></div>
+<div class="w-full bg-[#832700] rounded-t-sm h-[45%]"></div>
+<div class="w-full bg-surface-variant rounded-t-sm h-[65%]"></div>
+<div class="w-full bg-surface-variant rounded-t-sm h-[35%]"></div>
+</div>
+</section>
+<!-- Atmospheric Presets Grid -->
+<section class="flex flex-col gap-stack-md">
+<div class="flex justify-between items-center">
+<h2 class="font-title-md text-title-md text-on-surface">Atmospheric Presets</h2>
+<button class="font-label-sm text-label-sm text-secondary hover:text-primary transition-colors flex items-center gap-1">
+                    View All <span class="material-symbols-outlined text-[14px]">chevron_right</span>
+</button>
+</div>
+<div class="grid grid-cols-2 md:grid-cols-3 gap-stack-sm">
+<!-- Preset Card 1 -->
+<button class="glass-card rounded-lg p-stack-sm flex flex-col gap-stack-sm text-left hover:border-primary/50 transition-colors group">
+<div class="flex justify-between items-start">
+<div class="w-10 h-10 rounded bg-surface-variant flex items-center justify-center text-primary group-hover:bg-primary/20 transition-colors">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">graphic_eq</span>
+</div>
+<div class="w-4 h-4 rounded-full border border-outline-variant group-hover:border-primary transition-colors"></div>
+</div>
+<div>
+<h3 class="font-body-md text-body-md font-semibold text-on-surface">Bass Boost</h3>
+<p class="font-label-sm text-label-sm text-secondary line-clamp-2 mt-1">Atmospheric tuning for bass heavy vibes.</p>
+</div>
+</button>
+<!-- Preset Card 2 -->
+<button class="glass-card rounded-lg p-stack-sm flex flex-col gap-stack-sm text-left hover:border-primary/50 transition-colors group border-primary/50 bg-primary/5">
+<div class="flex justify-between items-start">
+<div class="w-10 h-10 rounded bg-primary/20 flex items-center justify-center text-primary">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">speaker</span>
+</div>
+<div class="w-4 h-4 rounded-full border border-primary bg-primary flex items-center justify-center">
+<span class="material-symbols-outlined text-background text-[10px] font-bold">check</span>
+</div>
+</div>
+<div>
+<h3 class="font-body-md text-body-md font-semibold text-on-surface">Acoustic</h3>
+<p class="font-label-sm text-label-sm text-secondary line-clamp-2 mt-1">Natural resonance for unplugged sessions.</p>
+</div>
+</button>
+<!-- Preset Card 3 -->
+<button class="glass-card rounded-lg p-stack-sm flex flex-col gap-stack-sm text-left hover:border-primary/50 transition-colors group">
+<div class="flex justify-between items-start">
+<div class="w-10 h-10 rounded bg-surface-variant flex items-center justify-center text-primary group-hover:bg-primary/20 transition-colors">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">3d_rotation</span>
+</div>
+<div class="w-4 h-4 rounded-full border border-outline-variant group-hover:border-primary transition-colors"></div>
+</div>
+<div>
+<h3 class="font-body-md text-body-md font-semibold text-on-surface">Electronic</h3>
+<p class="font-label-sm text-label-sm text-secondary line-clamp-2 mt-1">Crisp highs and punchy low-end synthesis.</p>
+</div>
+</button>
+<!-- Preset Card 4 -->
+<button class="glass-card rounded-lg p-stack-sm flex flex-col gap-stack-sm text-left hover:border-primary/50 transition-colors group">
+<div class="flex justify-between items-start">
+<div class="w-10 h-10 rounded bg-surface-variant flex items-center justify-center text-primary group-hover:bg-primary/20 transition-colors">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">mic_external_on</span>
+</div>
+<div class="w-4 h-4 rounded-full border border-outline-variant group-hover:border-primary transition-colors"></div>
+</div>
+<div>
+<h3 class="font-body-md text-body-md font-semibold text-on-surface">Vocal</h3>
+<p class="font-label-sm text-label-sm text-secondary line-clamp-2 mt-1">Mid-range focus for podcast and speech.</p>
+</div>
+</button>
+<!-- Preset Card 5 -->
+<button class="glass-card rounded-lg p-stack-sm flex flex-col gap-stack-sm text-left hover:border-primary/50 transition-colors group">
+<div class="flex justify-between items-start">
+<div class="w-10 h-10 rounded bg-surface-variant flex items-center justify-center text-primary group-hover:bg-primary/20 transition-colors">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">coffee</span>
+</div>
+<div class="w-4 h-4 rounded-full border border-outline-variant group-hover:border-primary transition-colors"></div>
+</div>
+<div>
+<h3 class="font-body-md text-body-md font-semibold text-on-surface">Lofi Room</h3>
+<p class="font-label-sm text-label-sm text-secondary line-clamp-2 mt-1">Warm tape saturation and slight detune.</p>
+</div>
+</button>
+<!-- Preset Card 6 -->
+<button class="glass-card rounded-lg p-stack-sm flex flex-col gap-stack-sm text-left hover:border-primary/50 transition-colors group">
+<div class="flex justify-between items-start">
+<div class="w-10 h-10 rounded bg-surface-variant flex items-center justify-center text-primary group-hover:bg-primary/20 transition-colors">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">stadium</span>
+</div>
+<div class="w-4 h-4 rounded-full border border-outline-variant group-hover:border-primary transition-colors"></div>
+</div>
+<div>
+<h3 class="font-body-md text-body-md font-semibold text-on-surface">Concert Hall</h3>
+<p class="font-label-sm text-label-sm text-secondary line-clamp-2 mt-1">Expansive reverb and spatial width.</p>
+</div>
+</button>
+</div>
+</section>
+<!-- 10-Band Parametric EQ Section -->
+<section class="glass-card rounded-xl p-stack-md flex flex-col gap-stack-md mb-8">
+<div class="flex items-center gap-2 text-on-surface">
+<span class="material-symbols-outlined text-primary">tune</span>
+<h2 class="font-title-md text-title-md">10-Band Parametric EQ</h2>
+</div>
+<!-- EQ Sliders Container -->
+<div class="flex justify-between items-center py-stack-md overflow-x-auto gap-4 hide-scrollbar">
+<!-- Band 32Hz -->
+<div class="flex flex-col items-center gap-4">
+<div class="eq-slider-wrapper">
+<input class="eq-slider" max="12" min="-12" type="range" value="2">
+</div>
+<span class="font-label-sm text-label-sm text-secondary">32</span>
+</div>
+<!-- Band 64Hz -->
+<div class="flex flex-col items-center gap-4">
+<div class="eq-slider-wrapper">
+<input class="eq-slider" max="12" min="-12" type="range" value="4">
+</div>
+<span class="font-label-sm text-label-sm text-secondary">64</span>
+</div>
+<!-- Band 125Hz -->
+<div class="flex flex-col items-center gap-4">
+<div class="eq-slider-wrapper">
+<input class="eq-slider" max="12" min="-12" type="range" value="1">
+</div>
+<span class="font-label-sm text-label-sm text-secondary">125</span>
+</div>
+<!-- Band 250Hz -->
+<div class="flex flex-col items-center gap-4">
+<div class="eq-slider-wrapper">
+<input class="eq-slider" max="12" min="-12" type="range" value="-2">
+</div>
+<span class="font-label-sm text-label-sm text-secondary">250</span>
+</div>
+<!-- Band 500Hz -->
+<div class="flex flex-col items-center gap-4">
+<div class="eq-slider-wrapper">
+<input class="eq-slider" max="12" min="-12" type="range" value="-4">
+</div>
+<span class="font-label-sm text-label-sm text-secondary">500</span>
+</div>
+<!-- Band 1KHz -->
+<div class="flex flex-col items-center gap-4">
+<div class="eq-slider-wrapper">
+<input class="eq-slider" max="12" min="-12" type="range" value="-1">
+</div>
+<span class="font-label-sm text-label-sm text-secondary">1K</span>
+</div>
+<!-- Band 2KHz -->
+<div class="flex flex-col items-center gap-4">
+<div class="eq-slider-wrapper">
+<input class="eq-slider" max="12" min="-12" type="range" value="2">
+</div>
+<span class="font-label-sm text-label-sm text-secondary">2K</span>
+</div>
+<!-- Band 4KHz -->
+<div class="flex flex-col items-center gap-4">
+<div class="eq-slider-wrapper">
+<input class="eq-slider" max="12" min="-12" type="range" value="5">
+</div>
+<span class="font-label-sm text-label-sm text-secondary">4K</span>
+</div>
+<!-- Band 8KHz -->
+<div class="flex flex-col items-center gap-4">
+<div class="eq-slider-wrapper">
+<input class="eq-slider" max="12" min="-12" type="range" value="3">
+</div>
+<span class="font-label-sm text-label-sm text-secondary">8K</span>
+</div>
+<!-- Band 16KHz -->
+<div class="flex flex-col items-center gap-4">
+<div class="eq-slider-wrapper">
+<input class="eq-slider" max="12" min="-12" type="range" value="1">
+</div>
+<span class="font-label-sm text-label-sm text-secondary">16K</span>
+</div>
+</div>
+<!-- Action Buttons -->
+<div class="flex flex-col sm:flex-row gap-stack-sm mt-4">
+<button class="flex-1 bg-primary-container text-white font-title-md text-title-md py-3 rounded-full hover:scale-[1.02] transition-transform flex justify-center items-center gap-2 shadow-lg shadow-primary-container/20">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">save</span>
+                    Save Profile
+                </button>
+<button class="flex-1 bg-transparent border border-outline-variant text-on-surface font-title-md text-title-md py-3 rounded-full hover:bg-surface-variant transition-colors flex justify-center items-center gap-2">
+<span class="material-symbols-outlined">restart_alt</span>
+                    Reset
+                </button>
+</div>
+</section>
+</main>
+<!-- BottomNavBar -->
+<nav class="bg-surface/90 dark:bg-surface/90 backdrop-blur-md text-primary dark:text-primary font-label-sm text-label-sm text-title-md font-title-md text-primary fixed bottom-0 w-full z-50 rounded-t-xl border-t border-white/5 bg-surface dark:bg-surface shadow-lg fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 pb-8 pt-2 md:hidden">
+<button class="scale-100 active:scale-90 transition-transform hover:bg-surface-variant/30 transition-all flex flex-col items-center justify-center text-secondary dark:text-secondary group">
+<span class="material-symbols-outlined mb-1 group-hover:text-primary transition-colors">library_music</span>
+<span class="group-hover:text-primary transition-colors">Library</span>
+</button>
+<!-- Active State: Studio / Effects conceptually fits here -->
+<button class="scale-100 active:scale-90 transition-transform hover:bg-surface-variant/30 transition-all flex flex-col items-center justify-center bg-primary-container text-on-primary-container rounded-full px-4 py-1 group">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 1;">equalizer</span>
+<span>Studio</span>
+</button>
+<button class="scale-100 active:scale-90 transition-transform hover:bg-surface-variant/30 transition-all flex flex-col items-center justify-center text-secondary dark:text-secondary group">
+<span class="material-symbols-outlined mb-1 group-hover:text-primary transition-colors">explore</span>
+<span class="group-hover:text-primary transition-colors">Discover</span>
+</button>
+<button class="scale-100 active:scale-90 transition-transform hover:bg-surface-variant/30 transition-all flex flex-col items-center justify-center text-secondary dark:text-secondary group">
+<span class="material-symbols-outlined mb-1 group-hover:text-primary transition-colors">storage</span>
+<span class="group-hover:text-primary transition-colors">Vault</span>
+</button>
+</nav>
+</body></html>

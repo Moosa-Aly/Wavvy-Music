@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Wavvy Settings</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "secondary-fixed-dim": "#c8c6c5",
+                        "on-secondary": "#303030",
+                        "on-surface-variant": "#e3bfb3",
+                        "drive-yellow": "#FFC107",
+                        "on-primary-fixed": "#390c00",
+                        "on-tertiary": "#512313",
+                        "on-background": "#e5e2e1",
+                        "inverse-primary": "#ab3600",
+                        "surface-bright": "#3a3939",
+                        "primary": "#ffb59c",
+                        "on-tertiary-container": "#4c2010",
+                        "secondary-fixed": "#e4e2e1",
+                        "primary-container": "#ff5f1f",
+                        "on-tertiary-fixed-variant": "#6c3927",
+                        "drive-blue": "#2196F3",
+                        "primary-fixed-dim": "#ffb59c",
+                        "surface-dim": "#131313",
+                        "tertiary": "#ffb59d",
+                        "inverse-on-surface": "#313030",
+                        "surface-card": "#1E1E1E",
+                        "surface-variant": "#353534",
+                        "background": "#131313",
+                        "error": "#ffb4ab",
+                        "tertiary-fixed-dim": "#ffb59d",
+                        "surface-container-highest": "#353534",
+                        "surface-container-lowest": "#0e0e0e",
+                        "on-secondary-fixed-variant": "#474747",
+                        "secondary-container": "#474747",
+                        "surface-tint": "#ffb59c",
+                        "on-tertiary-fixed": "#360f03",
+                        "success-green": "#4CAF50",
+                        "on-surface": "#e5e2e1",
+                        "secondary": "#c8c6c5",
+                        "primary-fixed": "#ffdbcf",
+                        "surface": "#131313",
+                        "tertiary-container": "#c6846e",
+                        "on-error-container": "#ffdad6",
+                        "surface-container-low": "#1c1b1b",
+                        "on-primary-container": "#561700",
+                        "on-secondary-fixed": "#1b1c1c",
+                        "outline": "#aa897f",
+                        "surface-container": "#201f1f",
+                        "on-primary": "#5c1900",
+                        "outline-variant": "#5b4138",
+                        "inverse-surface": "#e5e2e1",
+                        "on-primary-fixed-variant": "#832700",
+                        "tertiary-fixed": "#ffdbd0",
+                        "error-container": "#93000a",
+                        "surface-container-high": "#2a2a2a",
+                        "on-secondary-container": "#b6b5b4",
+                        "on-error": "#690005"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "stack-lg": "32px",
+                        "margin-tablet": "24px",
+                        "gutter": "12px",
+                        "stack-md": "16px",
+                        "margin-mobile": "16px",
+                        "base": "4px",
+                        "stack-sm": "8px"
+                    },
+                    "fontFamily": {
+                        "body-lg": ["Inter"],
+                        "label-sm": ["Inter"],
+                        "headline-lg": ["Inter"],
+                        "title-md": ["Inter"],
+                        "headline-lg-mobile": ["Inter"],
+                        "body-md": ["Inter"],
+                        "display-lg": ["Inter"]
+                    },
+                    "fontSize": {
+                        "body-lg": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+                        "label-sm": ["11px", {"lineHeight": "16px", "letterSpacing": "0.5px", "fontWeight": "500"}],
+                        "headline-lg": ["32px", {"lineHeight": "40px", "fontWeight": "700"}],
+                        "title-md": ["18px", {"lineHeight": "24px", "fontWeight": "600"}],
+                        "headline-lg-mobile": ["28px", {"lineHeight": "36px", "fontWeight": "700"}],
+                        "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                        "display-lg": ["48px", {"lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700"}]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body {
+            background-color: #0A0A0A; /* Level 0 Background */
+        }
+        /* Custom toggle switch styling */
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #ff5f1f;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #ff5f1f;
+        }
+        
+        /* Range slider styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #ff5f1f;
+            cursor: pointer;
+            margin-top: -6px; 
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #353534;
+            border-radius: 2px;
+        }
+        /* Style for the 'filled' part of the track (requires JS or complex CSS, simplified here for demo) */
+        .range-filled-100 {
+            background: linear-gradient(to right, #ff5f1f 100%, #353534 100%);
+        }
+        .range-filled-50 {
+            background: linear-gradient(to right, #ff5f1f 50%, #353534 50%);
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="text-on-background font-body-md bg-background min-h-screen flex flex-col antialiased">
+<!-- TopAppBar -->
+<header class="bg-background/80 backdrop-blur-md w-full sticky top-0 z-50 flex items-center justify-between px-margin-tablet py-stack-lg max-w-full hover:opacity-80 transition-opacity duration-300">
+<div class="flex items-center gap-stack-sm text-primary">
+<span class="material-symbols-outlined text-display-lg" style="font-variation-settings: 'FILL' 1;">settings</span>
+</div>
+<div class="flex-grow flex justify-center">
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-primary font-extrabold tracking-tighter">Settings</h1>
+</div>
+<div class="flex items-center text-on-surface">
+<button class="hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-display-lg" style="font-variation-settings: 'FILL' 1;">close</span>
+</button>
+</div>
+</header>
+<!-- Main Content -->
+<main class="flex-grow px-margin-mobile md:px-margin-tablet py-stack-md pb-[120px] max-w-3xl mx-auto w-full">
+<!-- Header Text -->
+<div class="mb-stack-lg">
+<p class="text-primary font-label-sm text-label-sm uppercase tracking-widest mb-base">WAVVY SETTINGS</p>
+<h2 class="font-display-lg text-display-lg text-on-surface font-bold mb-base">Settings</h2>
+<p class="font-body-md text-body-md text-on-surface-variant">Customize your playback, library, sync, and app preferences.</p>
+</div>
+<!-- Sections Bento Grid -->
+<div class="flex flex-col gap-stack-lg">
+<!-- Playback Engine -->
+<section>
+<div class="flex items-center gap-stack-sm mb-stack-md text-primary-container">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">equalizer</span>
+<h3 class="font-title-md text-title-md font-bold">Playback Engine</h3>
+</div>
+<div class="bg-surface-card rounded-xl p-stack-md border border-white/5 flex flex-col gap-stack-md">
+<!-- Audio Quality -->
+<div>
+<label class="block font-body-md text-body-md text-on-surface mb-stack-sm">Audio Quality</label>
+<div class="relative">
+<select class="w-full bg-surface-variant border border-white/5 rounded-lg py-3 px-4 text-on-surface appearance-none focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container font-body-md">
+<option>Original source</option>
+<option>High (320kbps)</option>
+<option>Normal (160kbps)</option>
+</select>
+<span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none">expand_more</span>
+</div>
+</div>
+<div class="h-px bg-outline-variant/30 w-full my-stack-sm"></div>
+<!-- Default Volume -->
+<div>
+<div class="flex justify-between items-center mb-stack-sm">
+<label class="font-body-md text-body-md text-on-surface">Default Volume</label>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-bold">100%</span>
+</div>
+<input class="range-filled-100" max="100" min="0" type="range" value="100"/>
+</div>
+<div class="h-px bg-outline-variant/30 w-full my-stack-sm"></div>
+<!-- Crossfade Transition -->
+<div>
+<div class="flex justify-between items-center mb-stack-sm">
+<label class="font-body-md text-body-md text-on-surface">Crossfade Transition</label>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-bold">5s</span>
+</div>
+<input class="range-filled-50" max="12" min="0" type="range" value="5"/>
+<div class="flex justify-between mt-2 text-on-surface-variant font-label-sm text-label-sm">
+<span>0s</span>
+<span>12s</span>
+</div>
+</div>
+<div class="h-px bg-outline-variant/30 w-full my-stack-sm"></div>
+<!-- Switches -->
+<div class="flex flex-col gap-stack-md">
+<!-- Crossfade -->
+<div class="flex justify-between items-center">
+<span class="font-body-md text-body-md text-on-surface">Crossfade</span>
+<div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in">
+<input checked="" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 border-surface-variant appearance-none cursor-pointer transition-transform duration-200 ease-in-out z-10" id="crossfade_toggle" name="toggle" type="checkbox"/>
+<label class="toggle-label block overflow-hidden h-6 rounded-full bg-surface-variant cursor-pointer transition-colors duration-200 ease-in-out" for="crossfade_toggle"></label>
+</div>
+</div>
+<!-- Gapless Playback -->
+<div class="flex justify-between items-center">
+<span class="font-body-md text-body-md text-on-surface">Gapless Playback</span>
+<div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in">
+<input checked="" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 border-surface-variant appearance-none cursor-pointer transition-transform duration-200 ease-in-out z-10" id="gapless_toggle" name="toggle" type="checkbox"/>
+<label class="toggle-label block overflow-hidden h-6 rounded-full bg-surface-variant cursor-pointer transition-colors duration-200 ease-in-out" for="gapless_toggle"></label>
+</div>
+</div>
+<!-- Volume Normalization -->
+<div class="flex justify-between items-center">
+<span class="font-body-md text-body-md text-on-surface">Volume Normalization</span>
+<div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in">
+<input checked="" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 border-surface-variant appearance-none cursor-pointer transition-transform duration-200 ease-in-out z-10" id="volume_norm_toggle" name="toggle" type="checkbox"/>
+<label class="toggle-label block overflow-hidden h-6 rounded-full bg-surface-variant cursor-pointer transition-colors duration-200 ease-in-out" for="volume_norm_toggle"></label>
+</div>
+</div>
+<!-- Mono Audio -->
+<div class="flex justify-between items-center">
+<span class="font-body-md text-body-md text-on-surface">Mono Audio</span>
+<div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in">
+<input class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 border-surface-variant appearance-none cursor-pointer transition-transform duration-200 ease-in-out z-10 left-0" id="mono_toggle" name="toggle" type="checkbox"/>
+<label class="toggle-label block overflow-hidden h-6 rounded-full bg-surface-variant cursor-pointer transition-colors duration-200 ease-in-out" for="mono_toggle"></label>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Cloud Sync -->
+<section>
+<div class="flex items-center gap-stack-sm mb-stack-md text-primary-container">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">cloud</span>
+<h3 class="font-title-md text-title-md font-bold">Cloud Sync</h3>
+</div>
+<div class="bg-surface-card rounded-xl p-stack-md border border-white/5 flex flex-col gap-stack-md">
+<!-- Google Drive Card -->
+<div class="flex items-center justify-between p-stack-sm rounded-lg border border-outline-variant/30 bg-surface-variant/50">
+<div class="flex items-center gap-stack-sm">
+<div class="w-10 h-10 rounded-full bg-white flex items-center justify-center">
+<span class="material-symbols-outlined text-background text-[24px]">cloud_sync</span>
+</div>
+<div>
+<p class="font-title-md text-title-md text-on-surface font-semibold">Google Drive</p>
+<p class="font-body-md text-body-md text-on-surface-variant text-sm">moosali2367@gmail.com</p>
+</div>
+</div>
+<button class="font-label-sm text-label-sm text-on-surface-variant hover:text-primary transition-colors border border-outline-variant/50 rounded-full px-4 py-2 hover:border-primary">
+                            Disconnect
+                        </button>
+</div>
+<div class="h-px bg-outline-variant/30 w-full my-base"></div>
+<!-- Auto-upload -->
+<div class="flex justify-between items-center">
+<span class="font-body-md text-body-md text-on-surface">Auto-upload new tracks</span>
+<div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in">
+<input class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 border-surface-variant appearance-none cursor-pointer transition-transform duration-200 ease-in-out z-10 left-0" id="auto_upload_toggle" name="toggle" type="checkbox"/>
+<label class="toggle-label block overflow-hidden h-6 rounded-full bg-surface-variant cursor-pointer transition-colors duration-200 ease-in-out" for="auto_upload_toggle"></label>
+</div>
+</div>
+<!-- Sync Frequency -->
+<div>
+<label class="block font-body-md text-body-md text-on-surface mb-stack-sm">Sync Frequency</label>
+<div class="relative">
+<select class="w-full bg-surface-variant border border-white/5 rounded-lg py-3 px-4 text-on-surface appearance-none focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container font-body-md">
+<option>Manual only</option>
+<option>Daily</option>
+<option>Weekly</option>
+</select>
+<span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none">expand_more</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Local Library -->
+<section>
+<div class="flex items-center gap-stack-sm mb-stack-md text-primary-container">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">folder</span>
+<h3 class="font-title-md text-title-md font-bold">Local Library</h3>
+</div>
+<div class="bg-surface-card rounded-xl p-stack-md border border-white/5 flex flex-col gap-stack-md">
+<!-- Scan Folder Info -->
+<div class="flex justify-between items-center border border-outline-variant/30 rounded-lg p-stack-sm">
+<div>
+<p class="font-body-md text-body-md text-on-surface-variant mb-1">Scan Folder</p>
+<p class="font-title-md text-title-md text-on-surface font-semibold">2 folders added</p>
+</div>
+<div class="text-right">
+<p class="font-body-md text-body-md text-primary font-medium">9 tracks</p>
+</div>
+</div>
+<!-- Browser Storage -->
+<div>
+<div class="flex justify-between items-center mb-stack-sm">
+<p class="font-body-md text-body-md text-on-surface">Browser Storage</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant font-bold">165 KB used</p>
+</div>
+<div class="w-full bg-surface-variant rounded-full h-2 mb-2">
+<div class="bg-primary-container h-2 rounded-full" style="width: 5%"></div>
+</div>
+<p class="font-label-sm text-label-sm text-on-surface-variant">35 GB free</p>
+</div>
+<!-- Action Buttons -->
+<div class="flex flex-wrap gap-stack-sm mt-stack-sm">
+<button class="flex items-center gap-2 bg-surface-variant hover:bg-surface-container-high transition-colors text-on-surface font-body-md text-body-md py-2 px-4 rounded-full border border-white/5">
+<span class="material-symbols-outlined text-[18px]">refresh</span>
+                            Re-scan Library
+                        </button>
+<button class="flex items-center gap-2 bg-surface-variant hover:bg-surface-container-high transition-colors text-on-surface font-body-md text-body-md py-2 px-4 rounded-full border border-white/5">
+<span class="material-symbols-outlined text-[18px]">folder_managed</span>
+                            Manage Folders
+                        </button>
+<button class="flex items-center gap-2 ml-auto text-on-surface-variant hover:text-error transition-colors font-body-md text-body-md py-2 px-4">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+                            Clear Cache
+                        </button>
+</div>
+</div>
+</section>
+<!-- Together -->
+<section>
+<div class="flex items-center gap-stack-sm mb-stack-md text-primary-container">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">group</span>
+<h3 class="font-title-md text-title-md font-bold">Together</h3>
+</div>
+<div class="bg-surface-card rounded-xl p-stack-md border border-white/5 flex flex-col gap-stack-md">
+<!-- Radio Buttons -->
+<div class="flex flex-col gap-stack-sm">
+<label class="flex items-center gap-stack-sm cursor-pointer">
+<input class="w-5 h-5 text-primary-container bg-surface-variant border-outline-variant focus:ring-primary-container focus:ring-2" name="together_privacy" type="radio"/>
+<span class="font-body-md text-body-md text-on-surface">Friends only</span>
+</label>
+<label class="flex items-center gap-stack-sm cursor-pointer">
+<input checked="" class="w-5 h-5 text-primary-container bg-surface-variant border-outline-variant focus:ring-primary-container focus:ring-2" name="together_privacy" type="radio"/>
+<span class="font-body-md text-body-md text-on-surface">Anyone with code</span>
+</label>
+</div>
+<div class="h-px bg-outline-variant/30 w-full my-base"></div>
+<!-- Switches -->
+<div class="flex justify-between items-center">
+<span class="font-body-md text-body-md text-on-surface">Show currently playing on profile</span>
+<div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in">
+<input checked="" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 border-surface-variant appearance-none cursor-pointer transition-transform duration-200 ease-in-out z-10" id="show_playing_toggle" name="toggle" type="checkbox"/>
+<label class="toggle-label block overflow-hidden h-6 rounded-full bg-surface-variant cursor-pointer transition-colors duration-200 ease-in-out" for="show_playing_toggle"></label>
+</div>
+</div>
+<div class="flex justify-between items-center">
+<span class="font-body-md text-body-md text-on-surface">Allow room queue control</span>
+<div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in">
+<input checked="" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 border-surface-variant appearance-none cursor-pointer transition-transform duration-200 ease-in-out z-10" id="queue_control_toggle" name="toggle" type="checkbox"/>
+<label class="toggle-label block overflow-hidden h-6 rounded-full bg-surface-variant cursor-pointer transition-colors duration-200 ease-in-out" for="queue_control_toggle"></label>
+</div>
+</div>
+</div>
+</section>
+<!-- App -->
+<section>
+<div class="flex items-center gap-stack-sm mb-stack-md text-primary-container">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">app_settings_alt</span>
+<h3 class="font-title-md text-title-md font-bold">App</h3>
+</div>
+<div class="bg-surface-card rounded-xl p-stack-md border border-white/5 flex flex-col gap-stack-md">
+<!-- Switches -->
+<div class="flex justify-between items-center">
+<span class="font-body-md text-body-md text-on-surface">Reduce Motion</span>
+<div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in">
+<input class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 border-surface-variant appearance-none cursor-pointer transition-transform duration-200 ease-in-out z-10 left-0" id="reduce_motion_toggle" name="toggle" type="checkbox"/>
+<label class="toggle-label block overflow-hidden h-6 rounded-full bg-surface-variant cursor-pointer transition-colors duration-200 ease-in-out" for="reduce_motion_toggle"></label>
+</div>
+</div>
+<div class="flex justify-between items-center">
+<span class="font-body-md text-body-md text-on-surface">Desktop Notifications</span>
+<div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in">
+<input class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 border-surface-variant appearance-none cursor-pointer transition-transform duration-200 ease-in-out z-10 left-0" id="notifications_toggle" name="toggle" type="checkbox"/>
+<label class="toggle-label block overflow-hidden h-6 rounded-full bg-surface-variant cursor-pointer transition-colors duration-200 ease-in-out" for="notifications_toggle"></label>
+</div>
+</div>
+<div class="h-px bg-outline-variant/30 w-full my-base"></div>
+<!-- Links -->
+<div class="flex flex-wrap gap-x-4 gap-y-2 font-label-sm text-label-sm text-on-surface-variant">
+<span>Version 0.0.0</span>
+<a class="hover:text-primary transition-colors" href="#">Profile Settings</a>
+<a class="hover:text-primary transition-colors" href="#">Terms and Conditions</a>
+<a class="hover:text-primary transition-colors" href="#">Privacy Policy</a>
+<a class="hover:text-primary transition-colors" href="#">Report Issue</a>
+</div>
+</div>
+</section>
+</div>
+</main>
+<!-- BottomNavBar -->
+<!-- Mobile only nav per instructions, hidden on md+ -->
+<nav class="md:hidden bg-surface-container-lowest fixed bottom-0 w-full z-50 h-24 border-t border-outline-variant/30 shadow-lg flex justify-around items-center px-4">
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors hover:scale-[1.1]" href="#">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 0;">home</span>
+<span class="font-label-sm text-label-sm">Home</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors hover:scale-[1.1]" href="#">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 0;">search</span>
+<span class="font-label-sm text-label-sm">Search</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors hover:scale-[1.1]" href="#">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 0;">vertical_split</span>
+<span class="font-label-sm text-label-sm">Your Library</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors hover:scale-[1.1]" href="#">
+<span class="material-symbols-outlined mb-1" style="font-variation-settings: 'FILL' 0;">workspace_premium</span>
+<span class="font-label-sm text-label-sm">Premium</span>
+</a>
+<!-- Active State -->
+<a class="flex flex-col items-center justify-center text-primary transition-colors hover:scale-[1.1]" href="#">
+<span class="material-symbols-outlined mb-1 text-primary" style="font-variation-settings: 'FILL' 1;">settings</span>
+<span class="font-label-sm text-label-sm text-primary">Settings</span>
+</a>
+</nav>
+</body></html>

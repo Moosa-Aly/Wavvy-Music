@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Wavvy - Profile Settings</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&amp;family=Sora:wght@400;500;600;700;800&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "tertiary-fixed-dim": "#cdc5c0",
+                      "on-secondary": "#392f1b",
+                      "error": "#ffb4ab",
+                      "surface-container-low": "#1c1b1b",
+                      "tertiary": "#cdc5c0",
+                      "on-error-container": "#ffdad6",
+                      "on-background": "#e5e2e1",
+                      "secondary-container": "#534832",
+                      "on-tertiary-container": "#302c29",
+                      "primary-fixed": "#ffdbcf",
+                      "on-primary-container": "#561700",
+                      "secondary-fixed-dim": "#d5c5a8",
+                      "outline-variant": "#5b4138",
+                      "on-secondary-fixed-variant": "#504530",
+                      "surface-tint": "#ffb59c",
+                      "on-tertiary": "#34302c",
+                      "secondary-fixed": "#f2e0c3",
+                      "primary-fixed-dim": "#ffb59c",
+                      "on-surface-variant": "#e3bfb3",
+                      "on-tertiary-fixed-variant": "#4b4642",
+                      "on-primary": "#5c1900",
+                      "error-container": "#93000a",
+                      "outline": "#aa897f",
+                      "tertiary-fixed": "#e9e1dc",
+                      "surface-container": "#201f1f",
+                      "surface-container-high": "#2a2a2a",
+                      "on-surface": "#e5e2e1",
+                      "on-primary-fixed-variant": "#832700",
+                      "surface-container-lowest": "#0e0e0e",
+                      "on-error": "#690005",
+                      "primary": "#ffb59c",
+                      "secondary": "#d5c5a8",
+                      "on-primary-fixed": "#390c00",
+                      "inverse-surface": "#e5e2e1",
+                      "background": "#131313",
+                      "inverse-on-surface": "#313030",
+                      "tertiary-container": "#9a938f",
+                      "surface-bright": "#393939",
+                      "surface-variant": "#353534",
+                      "on-secondary-container": "#c6b69b",
+                      "surface-container-highest": "#353534",
+                      "surface": "#131313",
+                      "primary-container": "#ff5f1f",
+                      "on-secondary-fixed": "#231a08",
+                      "inverse-primary": "#ab3600",
+                      "on-tertiary-fixed": "#1e1b18",
+                      "surface-dim": "#131313"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0.25rem",
+                      "lg": "0.5rem",
+                      "xl": "0.75rem",
+                      "full": "9999px"
+              },
+              "spacing": {
+                      "container-padding-desktop": "64px",
+                      "unit": "8px",
+                      "stack-sm": "8px",
+                      "container-padding-mobile": "24px",
+                      "stack-md": "16px",
+                      "stack-lg": "32px",
+                      "stack-xl": "64px",
+                      "gutter": "24px"
+              },
+              "fontFamily": {
+                      "label-sm": [
+                              "Space Mono"
+                      ],
+                      "body-md": [
+                              "Hanken Grotesk"
+                      ],
+                      "body-lg": [
+                              "Hanken Grotesk"
+                      ],
+                      "headline-md": [
+                              "Sora"
+                      ],
+                      "headline-lg-mobile": [
+                              "Sora"
+                      ],
+                      "headline-lg": [
+                              "Sora"
+                      ],
+                      "label-md": [
+                              "Space Mono"
+                      ],
+                      "display-lg": [
+                              "Sora"
+                      ]
+              },
+              "fontSize": {
+                      "label-sm": [
+                              "12px",
+                              {
+                                      "lineHeight": "1.2",
+                                      "letterSpacing": "0.1em",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "body-md": [
+                              "16px",
+                              {
+                                      "lineHeight": "1.6",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "body-lg": [
+                              "18px",
+                              {
+                                      "lineHeight": "1.6",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "headline-md": [
+                              "24px",
+                              {
+                                      "lineHeight": "1.3",
+                                      "fontWeight": "500"
+                              }
+                      ],
+                      "headline-lg-mobile": [
+                              "32px",
+                              {
+                                      "lineHeight": "1.2",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "headline-lg": [
+                              "40px",
+                              {
+                                      "lineHeight": "1.2",
+                                      "letterSpacing": "-0.01em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "label-md": [
+                              "14px",
+                              {
+                                      "lineHeight": "1.2",
+                                      "letterSpacing": "0.05em",
+                                      "fontWeight": "500"
+                              }
+                      ],
+                      "display-lg": [
+                              "64px",
+                              {
+                                      "lineHeight": "1.1",
+                                      "letterSpacing": "-0.02em",
+                                      "fontWeight": "700"
+                              }
+                      ]
+              }
+      },
+          },
+        }
+    </script>
+<style>
+        /* Custom scrollbar for webkit */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #131313;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #353534;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #5b4138;
+        }
+    </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md antialiased overflow-hidden">
+<!-- TopAppBar -->
+<header class="hidden md:flex flex justify-end items-center py-6 px-16 w-full ml-64 bg-transparent fixed top-0 z-40" style="pointer-events: none;">
+<div class="flex items-center gap-4" style="pointer-events: auto;">
+<span class="font-headline-md text-headline-md font-black text-primary flex items-center gap-2 tracking-tight">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">graphic_eq</span>
+                 Wavvy
+             </span>
+</div>
+</header>
+<!-- SideNavBar -->
+<nav class="hidden md:flex w-64 h-screen fixed left-0 top-0 border-r border-outline-variant bg-surface flex-col gap-4 p-6 z-40 overflow-y-auto">
+<!-- Header -->
+<div class="flex items-center gap-4 mb-8 pt-2">
+<img alt="Moosa Ali's profile picture" class="w-10 h-10 rounded-full object-cover border border-outline-variant" data-alt="A close up portrait photo of a young man with a casual, warm expression, suitable for a profile picture avatar on a digital platform. Warm lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAAVhC4xz-1mL4N4kkxKlz-IPS5RNoqlzZVG0FBT35tJJwBCNRHYg0ILOyJsmZ3S54Bc5ortCJOxqYiI9P3gGZP_UTfKj-fyCJYQNEz2q4j8-3IR1Ea7p3PjMURffhyoowWgbY6AJS2hr5bnk12IjNNI-EKtoqwIeO0-ABoTLWNflillzl6URnx2qSMlj0ZvRbu4ULhK6-OHLp218EoV5TrmnMKVIHu3rRNk-zw0tha8FLjWHnp1TY7r0HjB5iGPKRZQdyx25Hl7zx3"/>
+<div>
+<h2 class="font-label-md text-label-md font-bold text-on-surface">Moosa Ali</h2>
+</div>
+</div>
+<!-- Main Tabs -->
+<div class="flex flex-col gap-2 flex-grow">
+<a class="text-on-surface-variant hover:text-on-surface py-3 px-4 flex items-center gap-3 transition-colors rounded-lg hover:bg-surface-variant/30" href="#">
+<span class="material-symbols-outlined">search</span>
+<span class="font-label-md text-label-md">Search</span>
+</a>
+<a class="text-on-surface-variant hover:text-on-surface py-3 px-4 flex items-center gap-3 transition-colors rounded-lg hover:bg-surface-variant/30" href="#">
+<span class="material-symbols-outlined">play_circle</span>
+<span class="font-label-md text-label-md">Player</span>
+</a>
+<a class="text-on-surface-variant hover:text-on-surface py-3 px-4 flex items-center gap-3 transition-colors rounded-lg hover:bg-surface-variant/30" href="#">
+<span class="material-symbols-outlined">library_music</span>
+<span class="font-label-md text-label-md">Library</span>
+</a>
+<a class="text-on-surface-variant hover:text-on-surface py-3 px-4 flex items-center gap-3 transition-colors rounded-lg hover:bg-surface-variant/30" href="#">
+<span class="material-symbols-outlined">lyrics</span>
+<span class="font-label-md text-label-md">Lyrics</span>
+</a>
+<a class="text-on-surface-variant hover:text-on-surface py-3 px-4 flex items-center gap-3 transition-colors rounded-lg hover:bg-surface-variant/30" href="#">
+<span class="material-symbols-outlined">waves</span>
+<span class="font-label-md text-label-md">Visualizer</span>
+</a>
+<a class="text-on-surface-variant hover:text-on-surface py-3 px-4 flex items-center gap-3 transition-colors rounded-lg hover:bg-surface-variant/30" href="#">
+<span class="material-symbols-outlined">equalizer</span>
+<span class="font-label-md text-label-md">Effects</span>
+</a>
+<a class="text-on-surface-variant hover:text-on-surface py-3 px-4 flex items-center gap-3 transition-colors rounded-lg hover:bg-surface-variant/30" href="#">
+<span class="material-symbols-outlined">group</span>
+<span class="font-label-md text-label-md">Together</span>
+</a>
+</div>
+<!-- Footer Tabs -->
+<div class="mt-auto border-t border-outline-variant pt-4">
+<div class="flex items-center justify-between px-4 py-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Playlists</span>
+<button class="text-on-surface-variant hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined text-sm">add</span>
+</button>
+</div>
+</div>
+</nav>
+<!-- Main Content Area -->
+<main class="md:ml-64 pt-24 pb-32 px-6 md:px-16 h-screen overflow-y-auto">
+<div class="max-w-4xl mx-auto space-y-stack-xl">
+<!-- Header -->
+<div>
+<h1 class="font-display-lg text-display-lg text-on-surface mb-2">Profile</h1>
+<p class="font-body-lg text-body-lg text-on-surface-variant">Manage your public presence and listening preferences.</p>
+</div>
+<!-- Public Profile Section -->
+<section class="bg-surface-container rounded-xl p-8 border border-outline-variant shadow-lg shadow-surface-container-highest/20 relative overflow-hidden">
+<!-- Subtle background glow -->
+<div class="absolute -top-24 -right-24 w-64 h-64 bg-primary-container/5 rounded-full blur-3xl pointer-events-none"></div>
+<div class="flex flex-col md:flex-row gap-8 items-start relative z-10">
+<!-- Avatar Upload -->
+<div class="flex flex-col items-center gap-4">
+<div class="relative group cursor-pointer">
+<img alt="Moosa Ali Profile" class="w-32 h-32 rounded-full object-cover border-2 border-surface-variant group-hover:border-primary transition-colors duration-300" data-alt="A close up portrait photo of a young man with a casual, warm expression, suitable for a profile picture avatar on a digital platform. Warm lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCuRMwlUXCzhV8OjJ1y_wfkXcDt8PblzPiPS__PX6zUYiB009yyPF1lf2hSY_tHANqNgGWH3kmXWCRtEAgkVKHRP4yFe-rtwYds3oWFzOFYkQYzs1HJ-2R6YzJD-9Oy9UHxUtv6t20mzFgMYDAfs_lyIqXNptSn685cLbogIImmXfC83DUF792TLmFtne93zRNagr-Y4byXbE8ayOxOiarVBZQO5egiroTZMwgAIGvdQWTl2d4posQRKho2QZhLD3eIb4fUaLr4xT4K"/>
+<div class="absolute inset-0 bg-black/50 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+<span class="material-symbols-outlined text-on-surface">photo_camera</span>
+</div>
+</div>
+<button class="font-label-md text-label-md text-primary hover:text-primary-fixed transition-colors">Change Photo</button>
+</div>
+<!-- Profile Info Form -->
+<div class="flex-grow space-y-6 w-full">
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant mb-2">DISPLAY NAME</label>
+<input class="w-full bg-surface-container-low border border-outline-variant rounded-lg px-4 py-3 text-on-surface font-body-lg focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors" type="text" value="Moosa Ali"/>
+</div>
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant mb-2">BIO</label>
+<textarea class="w-full bg-surface-container-low border border-outline-variant rounded-lg px-4 py-3 text-on-surface font-body-md focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors resize-none" placeholder="Tell the world about your taste in music..." rows="3">Exploring lo-fi beats and sun-baked desert rock. Constantly searching for the perfect late-night driving playlist.</textarea>
+</div>
+</div>
+</div>
+</section>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+<!-- Social Connectivity Section -->
+<section class="space-y-6">
+<h2 class="font-headline-md text-headline-md text-on-surface">Cloud Storage</h2>
+<p class="font-body-md text-body-md text-on-surface-variant mb-4">Manage your Google Drive connection and sync status.</p>
+<div class="space-y-4">
+<!-- Google Drive Card -->
+<div class="p-6 bg-surface-container rounded-xl border border-outline-variant hover:border-outline transition-colors space-y-4">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-lg bg-surface-container-high flex items-center justify-center">
+<img alt="Google Drive" class="w-6 h-6" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDeCvx5ta7u9tC5G1GC8QKLMQJYAN5HInWUMsUYFvd4UZgUSSrFYIzVpmkZBSnV6NVsIOfAcI-FFm-6J-7emjg2CHL7DUmNhX6shuqamIWOH1N11JDRQ_18vPbhBepF7hLBvYTmgK9yOjDdAcIxvHQE9SJGLj62tm8MHi6zrQN0UNlMbdFopuT_XoPSR9zVV6OjdEz7Y8RT0i6iLKjTeeIkipkBWg5-Vjt4z5z6b4KCGgqUabyl85PnJssugjQSzZqiQ0lAlVuW3_ZX"/>
+</div>
+<div class="flex-grow">
+<h3 class="font-label-md text-label-md text-on-surface">moosa.ali@gmail.com</h3>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Connected via Google Workspace</p>
+</div>
+</div>
+<div class="space-y-2">
+<div class="flex justify-between font-label-sm text-label-sm">
+<span class="text-on-surface-variant">Storage Usage</span>
+<span class="text-on-surface">12 GB / 15 GB</span>
+</div>
+<div class="h-2 w-full bg-surface-container-low rounded-full overflow-hidden border border-outline-variant">
+<div class="h-full bg-primary-container" style="width: 80%"></div>
+</div>
+</div>
+<div class="flex items-center justify-between pt-2">
+<p class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-sm">sync</span>
+Last synced: 2 minutes ago
+</p>
+<div class="flex gap-3">
+<button class="px-4 py-1.5 bg-primary-container text-on-primary-container rounded-lg font-label-md text-label-md font-bold hover:bg-primary transition-colors">Sync Now</button>
+<button class="px-4 py-1.5 bg-transparent border border-outline-variant text-on-surface-variant rounded-lg font-label-md text-label-md hover:text-on-surface hover:border-on-surface transition-colors">Disconnect</button>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Privacy & Discovery Section -->
+<section class="space-y-6">
+<h2 class="font-headline-md text-headline-md text-on-surface">Privacy</h2>
+<p class="font-body-md text-body-md text-on-surface-variant mb-4">Control what others can see on your profile.</p>
+<div class="space-y-6 bg-surface-container p-6 rounded-xl border border-outline-variant">
+<!-- Toggle 1 -->
+<div class="flex items-start justify-between gap-4">
+<div>
+<h3 class="font-body-lg text-body-lg text-on-surface">Public Listening Activity</h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1">Allow friends to see what you're currently listening to.</p>
+</div>
+<button aria-checked="true" class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-primary transition-colors duration-200 ease-in-out focus:outline-none" role="switch">
+<span class="translate-x-5 pointer-events-none inline-block h-5 w-5 transform rounded-full bg-on-primary shadow ring-0 transition duration-200 ease-in-out"></span>
+</button>
+</div>
+<hr class="border-outline-variant"/>
+<!-- Toggle 2 -->
+<div class="flex items-start justify-between gap-4">
+<div>
+<h3 class="font-body-lg text-body-lg text-on-surface">Recently Played</h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1">Show your recently played tracks on your public profile.</p>
+</div>
+<button aria-checked="false" class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-surface-variant transition-colors duration-200 ease-in-out focus:outline-none" role="switch">
+<span class="translate-x-0 pointer-events-none inline-block h-5 w-5 transform rounded-full bg-tertiary shadow ring-0 transition duration-200 ease-in-out"></span>
+</button>
+</div>
+<hr class="border-outline-variant"/>
+<!-- Toggle 3 -->
+<div class="flex items-start justify-between gap-4">
+<div>
+<h3 class="font-body-lg text-body-lg text-on-surface">Discovery Mode</h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1">Include your profile in generic listener recommendations.</p>
+</div>
+<button aria-checked="true" class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-primary transition-colors duration-200 ease-in-out focus:outline-none" role="switch">
+<span class="translate-x-5 pointer-events-none inline-block h-5 w-5 transform rounded-full bg-on-primary shadow ring-0 transition duration-200 ease-in-out"></span>
+</button>
+</div>
+</div>
+</section><section class="space-y-6 mt-8">
+<h2 class="font-headline-md text-headline-md text-on-surface">Active Sessions</h2>
+<p class="font-body-md text-body-md text-on-surface-variant mb-4">Devices currently logged into your Wavvy account.</p>
+<div class="space-y-3 bg-surface-container p-6 rounded-xl border border-outline-variant">
+<!-- Device 1 -->
+<div class="flex items-center justify-between py-2">
+<div class="flex items-center gap-4">
+<span class="material-symbols-outlined text-on-surface-variant">desktop_windows</span>
+<div>
+<h3 class="font-body-md text-body-md text-on-surface">Windows Workstation <span class="ml-2 text-primary text-xs font-label-sm px-2 py-0.5 bg-primary/10 rounded-full">Current Session</span></h3>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Chrome • London, UK</p>
+</div>
+</div>
+<button class="px-3 py-1 bg-surface-container-high text-on-surface-variant rounded font-label-sm text-label-sm hover:text-error transition-colors">Revoke</button>
+</div>
+<hr class="border-outline-variant"/>
+<!-- Device 2 -->
+<div class="flex items-center justify-between py-2">
+<div class="flex items-center gap-4">
+<span class="material-symbols-outlined text-on-surface-variant">smartphone</span>
+<div>
+<h3 class="font-body-md text-body-md text-on-surface">iPhone 14 Pro</h3>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Active 2 hours ago • London, UK</p>
+</div>
+</div>
+<button class="px-3 py-1 bg-surface-container-high text-on-surface-variant rounded font-label-sm text-label-sm hover:text-error transition-colors">Revoke</button>
+</div>
+</div>
+</section>
+</div>
+<!-- Save Action -->
+<div class="flex justify-end pt-8 pb-16">
+<button class="px-8 py-3 bg-primary-container text-on-primary-container rounded-full font-label-md text-label-md font-bold hover:bg-primary transition-colors shadow-lg shadow-primary-container/20 border border-white/10">
+                    Save Changes
+                </button>
+</div>
+</div>
+</main>
+<!-- BottomNavBar (Media Player) -->
+<nav class="fixed bottom-0 left-0 w-full h-24 z-50 border-t border-outline-variant bg-surface-container-highest/95 backdrop-blur-xl shadow-xl flex items-center justify-between px-8 md:pl-72">
+<!-- Track Info Placeholder -->
+<div class="w-1/4 min-w-[200px]">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest">No track playing</span>
+</div>
+<!-- Controls -->
+<div class="flex-1 max-w-2xl flex flex-col items-center gap-2">
+<div class="flex items-center gap-6">
+<button class="text-on-surface-variant hover:text-primary transition-all">
+<span class="material-symbols-outlined text-xl">shuffle</span>
+</button>
+<button class="text-on-surface-variant hover:text-primary transition-all">
+<span class="material-symbols-outlined text-2xl" style="font-variation-settings: 'FILL' 1;">skip_previous</span>
+</button>
+<button class="text-on-surface hover:text-primary transition-all hover:scale-110 transform duration-200">
+<span class="material-symbols-outlined text-5xl" style="font-variation-settings: 'FILL' 1;">play_circle</span>
+</button>
+<button class="text-on-surface-variant hover:text-primary transition-all">
+<span class="material-symbols-outlined text-2xl" style="font-variation-settings: 'FILL' 1;">skip_next</span>
+</button>
+<button class="text-on-surface-variant hover:text-primary transition-all">
+<span class="material-symbols-outlined text-xl">repeat</span>
+</button>
+</div>
+<!-- Scrubber -->
+<div class="w-full flex items-center gap-3">
+<span class="font-label-sm text-label-sm text-on-surface-variant">0:00</span>
+<div class="h-1 flex-grow bg-surface-variant rounded-full overflow-hidden">
+<div class="w-0 h-full bg-primary rounded-full"></div>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">0:00</span>
+</div>
+</div>
+<!-- Extra Actions -->
+<div class="w-1/4 min-w-[200px] flex justify-end items-center gap-4 text-on-surface-variant">
+<button class="hover:text-primary transition-colors"><span class="material-symbols-outlined text-sm">lyrics</span></button>
+<button class="hover:text-primary transition-colors"><span class="material-symbols-outlined text-sm">queue_music</span></button>
+<button class="hover:text-primary transition-colors"><span class="material-symbols-outlined text-sm">devices</span></button>
+<div class="flex items-center gap-2 w-24">
+<span class="material-symbols-outlined text-sm">volume_up</span>
+<div class="h-1 flex-grow bg-surface-variant rounded-full overflow-hidden">
+<div class="w-2/3 h-full bg-tertiary rounded-full"></div>
+</div>
+</div>
+</div>
+</nav>
+</body></html>

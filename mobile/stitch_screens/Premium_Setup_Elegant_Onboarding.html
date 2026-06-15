@@ -1,0 +1,160 @@
+<!DOCTYPE html><html class="dark" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Wavvy - First Time Setup</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "surface-bright": "#3a3939",
+                        "inverse-on-surface": "#313030",
+                        "on-primary": "#5c1900",
+                        "on-secondary-fixed": "#1b1c1c",
+                        "inverse-primary": "#ab3600",
+                        "on-secondary": "#303030",
+                        "surface-tint": "#ffb59c",
+                        "surface-dim": "#131313",
+                        "error-container": "#93000a",
+                        "tertiary-fixed-dim": "#ffb59d",
+                        "outline-variant": "#5b4138",
+                        "background": "#0a0a0a",
+                        "primary": "#ffb59c",
+                        "on-surface": "#e5e2e1",
+                        "on-tertiary-container": "#4c2010",
+                        "inverse-surface": "#e5e2e1",
+                        "on-surface-variant": "#E3BFB3",
+                        "on-tertiary-fixed-variant": "#6c3927",
+                        "surface": "#131313",
+                        "on-error": "#690005",
+                        "surface-card": "#1E1E1E",
+                        "secondary": "#c8c6c5",
+                        "on-error-container": "#ffdad6",
+                        "primary-fixed": "#ffdbcf",
+                        "primary-fixed-dim": "#ffb59c",
+                        "on-secondary-fixed-variant": "#474747",
+                        "error": "#ffb4ab",
+                        "on-tertiary-fixed": "#360f03",
+                        "secondary-container": "#474747",
+                        "on-primary-fixed": "#390c00",
+                        "tertiary-container": "#c6846e",
+                        "on-background": "#e5e2e1",
+                        "surface-container-high": "#2a2a2a",
+                        "surface-container-lowest": "#0e0e0e",
+                        "on-secondary-container": "#b6b5b4",
+                        "surface-container-low": "#1c1b1b",
+                        "on-primary-fixed-variant": "#832700",
+                        "tertiary": "#ffb59d",
+                        "surface-variant": "#353534",
+                        "surface-container-highest": "#353534",
+                        "on-tertiary": "#512313",
+                        "drive-yellow": "#FFC107",
+                        "tertiary-fixed": "#ffdbd0",
+                        "secondary-fixed": "#e4e2e1",
+                        "outline": "#aa897f",
+                        "surface-container": "#151515",
+                        "success-green": "#4CAF50",
+                        "drive-blue": "#2196F3",
+                        "secondary-fixed-dim": "#c8c6c5",
+                        "primary-container": "#ff5f1f",
+                        "on-primary-container": "#561700"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "2xl": "1rem",
+                        "3xl": "1.5rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "margin-mobile": "24px",
+                        "stack-sm": "12px",
+                        "stack-md": "24px",
+                        "stack-lg": "48px",
+                        "margin-tablet": "32px",
+                        "gutter": "16px",
+                        "base": "4px"
+                    },
+                    "fontFamily": {
+                        "body-lg": ["Inter"],
+                        "headline-lg-mobile": ["Inter"],
+                        "title-md": ["Inter"],
+                        "label-sm": ["Inter"],
+                        "display-lg": ["Inter"],
+                        "headline-lg": ["Inter"],
+                        "body-md": ["Inter"]
+                    },
+                    "fontSize": {
+                        "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "300" }],
+                        "headline-lg-mobile": ["28px", { "lineHeight": "36px", "fontWeight": "600", "letterSpacing": "-0.01em" }],
+                        "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "500", "letterSpacing": "0.01em" }],
+                        "label-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.15em", "fontWeight": "500" }],
+                        "display-lg": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "headline-lg": ["36px", { "lineHeight": "44px", "fontWeight": "600", "letterSpacing": "-0.02em" }],
+                        "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }]
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-gradient-to-b from-surface-container to-background text-on-surface min-h-screen flex flex-col font-sans antialiased overflow-x-hidden selection:bg-primary/30 selection:text-white">
+<!-- TopAppBar -->
+<header class="bg-transparent flex justify-center items-center px-margin-mobile h-24 w-full z-10 sticky top-0">
+<div class="flex items-center gap-3 opacity-90">
+<span class="material-symbols-outlined text-primary text-2xl drop-shadow-[0_0_8px_rgba(255,181,156,0.3)]" style="font-variation-settings: 'FILL' 1;">graphic_eq</span>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-white tracking-widest font-light uppercase text-xl">Wavvy</h1>
+</div>
+</header>
+<!-- Main Content -->
+<main class="flex-1 flex flex-col items-center justify-center px-margin-mobile pb-stack-lg w-full max-w-md mx-auto z-10">
+<!-- Premium Visual Focus -->
+<div class="relative w-56 h-56 mb-stack-lg flex items-center justify-center group">
+<!-- Ambient Glow -->
+<div class="absolute inset-0 bg-primary-container/20 blur-[50px] rounded-full mix-blend-screen transition-all duration-1000 group-hover:bg-primary-container/30 group-hover:scale-110"></div>
+<!-- Glassmorphic Orb -->
+<div class="relative w-40 h-40 rounded-full bg-gradient-to-b from-white/10 to-white/0 backdrop-blur-2xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.5)] flex items-center justify-center overflow-hidden">
+<div class="absolute inset-0 bg-gradient-to-tr from-primary-container/10 to-transparent"></div>
+<div class="absolute inset-0 ring-1 ring-inset ring-white/10 rounded-full"></div>
+<!-- Inner Icon with 3D feel -->
+<span class="material-symbols-outlined text-primary text-6xl drop-shadow-[0_0_15px_rgba(255,181,156,0.6)] transform transition-transform duration-700 group-hover:scale-110" style="font-variation-settings: 'FILL' 1;">library_music</span>
+</div>
+</div>
+<!-- Copy -->
+<div class="text-center mb-stack-lg w-full flex flex-col gap-4">
+<h2 class="font-headline-lg text-headline-lg text-white tracking-tight">Set up your library</h2>
+<p class="font-body-lg text-body-lg text-on-surface/70 max-w-[320px] mx-auto leading-relaxed">
+                Grant storage permissions to scan your device for local music files and start your journey with Wavvy.
+            </p>
+</div>
+<!-- Actions Container (Minimalist Luxury) -->
+<div class="w-full flex flex-col gap-stack-md relative z-20">
+<!-- Primary Action -->
+<button class="w-full bg-gradient-to-r from-primary-container to-primary text-[#1a0800] font-title-md text-title-md py-4 rounded-2xl flex items-center justify-center gap-3 hover:scale-[1.02] hover:shadow-[0_8px_30px_rgba(255,95,31,0.25)] transition-all duration-300 active:scale-95 group font-semibold">
+<span class="material-symbols-outlined text-xl text-[#1a0800]/80">search</span>
+                Scan Device
+            </button>
+<!-- Elegant Divider -->
+<div class="flex items-center gap-6 w-full px-4 py-2">
+<div class="h-px flex-1 bg-gradient-to-r from-transparent via-white/10 to-transparent"></div>
+<span class="font-label-sm text-label-sm text-white/30 uppercase tracking-widest">or</span>
+<div class="h-px flex-1 bg-gradient-to-r from-transparent via-white/10 to-transparent"></div>
+</div>
+<!-- Secondary Action -->
+<button class="w-full bg-white/[0.03] backdrop-blur-md text-white font-title-md text-title-md py-4 rounded-2xl flex items-center justify-center gap-3 hover:bg-white/[0.06] border border-white/10 hover:border-white/20 transition-all duration-300 active:scale-95 group">
+<svg class="w-5 h-5 opacity-80 group-hover:opacity-100 transition-opacity" fill="none" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+<path d="M15.39 15.6H8.61L4.85 22.1H11.63L15.39 15.6Z" fill="#00832D"></path>
+<path d="M12 2.5L4.85 14.88H8.61L15.76 2.5H12Z" fill="#FFC107"></path>
+<path d="M23.14 14.88L15.99 2.5H8.61L15.76 14.88H23.14Z" fill="#2196F3"></path>
+<path d="M15.39 15.6L11.63 22.1H19.38L23.14 15.6H15.39Z" fill="#0F9D58"></path>
+</svg>
+                Sync from Google Drive
+            </button>
+</div>
+</main>
+</body></html>

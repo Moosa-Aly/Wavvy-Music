@@ -1,0 +1,128 @@
+.lyrics-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(16px);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.lyrics-modal {
+  background: var(--color-surface-container);
+  border: 1px solid rgba(53, 53, 52, 0.5);
+  border-radius: var(--radius-xl);
+  width: 90%;
+  max-width: 560px;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes slideUp {
+  from { transform: translateY(40px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.lyrics-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24px 28px;
+  border-bottom: 1px solid rgba(53, 53, 52, 0.3);
+}
+
+.lyrics-modal-header h2 {
+  font-family: var(--font-headline);
+  font-size: 20px;
+  color: var(--color-on-surface);
+  margin: 0;
+}
+
+.lyrics-modal-header p {
+  font-family: var(--font-body);
+  font-size: 14px;
+  color: var(--color-on-surface-variant);
+  margin: 4px 0 0;
+}
+
+.lyrics-close-btn {
+  background: rgba(53, 53, 52, 0.5);
+  border: none;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-on-surface-variant);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.lyrics-close-btn:hover {
+  background: rgba(53, 53, 52, 0.8);
+  color: var(--color-on-surface);
+}
+
+.lyrics-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 28px;
+}
+
+.lyrics-body::-webkit-scrollbar {
+  width: 6px;
+}
+.lyrics-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+.lyrics-body::-webkit-scrollbar-thumb {
+  background: rgba(205, 197, 192, 0.2);
+  border-radius: 3px;
+}
+
+.lyrics-loading,
+.lyrics-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 48px 0;
+  color: var(--color-on-surface-variant);
+  text-align: center;
+}
+
+.lyrics-loading .material-symbols-outlined,
+.lyrics-error .material-symbols-outlined {
+  font-size: 48px;
+  color: var(--color-primary);
+}
+
+.animate-spin {
+  animation: spin 1.5s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.lyrics-text {
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 2;
+  color: var(--color-on-surface);
+  white-space: pre-wrap;
+  margin: 0;
+}

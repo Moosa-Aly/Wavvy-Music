@@ -1,0 +1,115 @@
+/* ── Custom Titlebar (Electron only) ─────────────────────────────── */
+
+.custom-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: clamp(28px, 4vh, 32px);
+  background: var(--color-surface-container-lowest, #0e0e0e);
+  -webkit-app-region: drag;
+  position: relative;
+  z-index: 9999;
+  flex-shrink: 0;
+  user-select: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+/* ── Drag Region (left side) ──────────────────────────────────── */
+
+.titlebar-drag-region {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding-left: clamp(8px, 1.5vw, 12px);
+  height: 100%;
+}
+
+.titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 1vw, 8px);
+  -webkit-app-region: drag;
+}
+
+.titlebar-logo {
+  width: clamp(12px, 1.5vw, 14px);
+  height: clamp(12px, 1.5vw, 14px);
+  pointer-events: none;
+}
+
+.titlebar-title {
+  font-family: 'Outfit', sans-serif;
+  font-weight: 700;
+  font-size: clamp(10px, 1.2vw, 12px);
+  letter-spacing: -0.01em;
+  background: linear-gradient(135deg, #FF5F1F, #FF9A5C);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* ── Window Control Buttons (right side) ──────────────────────── */
+
+.titlebar-controls {
+  display: flex;
+  -webkit-app-region: no-drag;
+  height: 100%;
+  position: relative;
+  z-index: 1;
+}
+
+.custom-titlebar .titlebar-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(32px, 4vw, 44px);
+  height: 100%;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-on-surface, #e5e2e1);
+  cursor: pointer;
+  padding: 0;
+  margin: 0;
+  transition: background-color 0.12s ease;
+  outline: none;
+  -webkit-app-region: no-drag;
+  pointer-events: auto;
+  transform: none;
+}
+
+.custom-titlebar .titlebar-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.custom-titlebar .titlebar-btn:active {
+  background: rgba(255, 255, 255, 0.04);
+  transform: none;
+}
+
+/* Close button: red on hover (Windows standard) */
+.titlebar-btn--close:hover {
+  background: #e81123;
+  color: #fff;
+}
+
+.titlebar-btn--close:active {
+  background: #bf0f1d;
+  color: #fff;
+}
+
+/* ── Light Theme Overrides ────────────────────────────────────── */
+
+:root[data-theme='light'] .custom-titlebar {
+  background: var(--color-surface-container-lowest, #ffffff);
+  border-bottom-color: rgba(0, 0, 0, 0.06);
+}
+
+:root[data-theme='light'] .titlebar-btn:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+:root[data-theme='light'] .titlebar-btn--close:hover {
+  background: #e81123;
+  color: #fff;
+}

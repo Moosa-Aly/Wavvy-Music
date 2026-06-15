@@ -1,0 +1,250 @@
+<!DOCTYPE html><html class="dark" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Wavvy - Home</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "primary": "#ffb59c",
+                        "surface-container-low": "#1c1b1b",
+                        "on-tertiary": "#512313",
+                        "on-tertiary-fixed-variant": "#6c3927",
+                        "drive-yellow": "#FFC107",
+                        "secondary": "#c8c6c5",
+                        "error": "#ffb4ab",
+                        "surface-container-high": "#2a2a2a",
+                        "on-tertiary-container": "#4c2010",
+                        "on-primary": "#5c1900",
+                        "on-secondary": "#303030",
+                        "on-surface": "#e5e2e1",
+                        "on-primary-fixed-variant": "#832700",
+                        "tertiary-fixed": "#ffdbd0",
+                        "on-error-container": "#ffdad6",
+                        "drive-blue": "#2196F3",
+                        "on-tertiary-fixed": "#360f03",
+                        "surface-container-highest": "#353534",
+                        "on-secondary-container": "#b6b5b4",
+                        "on-secondary-fixed-variant": "#474747",
+                        "surface-variant": "#353534",
+                        "secondary-fixed-dim": "#c8c6c5",
+                        "secondary-container": "#474747",
+                        "inverse-on-surface": "#313030",
+                        "outline-variant": "#5b4138",
+                        "primary-fixed": "#ffdbcf",
+                        "error-container": "#93000a",
+                        "on-surface-variant": "#E3BFB3",
+                        "success-green": "#4CAF50",
+                        "background": "#131313",
+                        "surface-tint": "#ffb59c",
+                        "on-primary-fixed": "#390c00",
+                        "on-primary-container": "#561700",
+                        "on-error": "#690005",
+                        "inverse-primary": "#ab3600",
+                        "inverse-surface": "#e5e2e1",
+                        "tertiary-fixed-dim": "#ffb59d",
+                        "surface": "#131313",
+                        "surface-container-lowest": "#0e0e0e",
+                        "surface-container": "#201f1f",
+                        "outline": "#aa897f",
+                        "primary-fixed-dim": "#ffb59c",
+                        "surface-dim": "#131313",
+                        "on-secondary-fixed": "#1b1c1c",
+                        "surface-bright": "#3a3939",
+                        "secondary-fixed": "#e4e2e1",
+                        "surface-card": "#1E1E1E",
+                        "primary-container": "#ff5f1f",
+                        "tertiary": "#ffb59d",
+                        "on-background": "#e5e2e1",
+                        "tertiary-container": "#c6846e"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "gutter": "12px",
+                        "stack-md": "16px",
+                        "stack-lg": "32px",
+                        "margin-mobile": "16px",
+                        "base": "4px",
+                        "stack-sm": "8px",
+                        "margin-tablet": "24px"
+                    },
+                    "fontFamily": {
+                        "title-md": ["Inter", "sans-serif"],
+                        "headline-lg": ["Inter", "sans-serif"],
+                        "label-sm": ["Inter", "sans-serif"],
+                        "display-lg": ["Inter", "sans-serif"],
+                        "body-md": ["Inter", "sans-serif"],
+                        "body-lg": ["Inter", "sans-serif"],
+                        "headline-lg-mobile": ["Inter", "sans-serif"]
+                    },
+                    "fontSize": {
+                        "title-md": ["18px", {"lineHeight": "24px", "fontWeight": "600"}],
+                        "headline-lg": ["32px", {"lineHeight": "40px", "fontWeight": "700"}],
+                        "label-sm": ["11px", {"lineHeight": "16px", "letterSpacing": "0.5px", "fontWeight": "500"}],
+                        "display-lg": ["48px", {"lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700"}],
+                        "body-md": ["14px", {"lineHeight": "20px", "fontWeight": "400"}],
+                        "body-lg": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+                        "headline-lg-mobile": ["28px", {"lineHeight": "36px", "fontWeight": "700"}]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body { font-family: 'Inter', sans-serif; }
+        /* Hide scrollbar for horizontal scroll areas */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head>
+<body class="bg-background text-on-surface min-h-screen pb-[120px] md:pb-0 pt-16">
+<!-- TopAppBar -->
+<header class="fixed top-0 left-0 w-full z-40 bg-background flex justify-between items-center px-4 py-4 md:hidden"><div class="flex items-center gap-2 flex-1"><img alt="User Profile" class="w-8 h-8 rounded-full border-surface-container-highest object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBcRKliZm_Irx0XVi3yyEYhE5m8skDOKIzGEx7PFDkCPwSiglper9-t4VU32lADKL3XzETjphtnkfjQ14eVi9eoiDaNAb07Jad98Vk_huVhnZMxDfYD84AMMfZPshYSn3_jruVawfhznXMBeiYwkPeh70v7_l1tZwyyfBenQkZGzwGcn175X-zz3wvsHtZBtgTKz3Pb7fZV4I4n6tIj7o3qs4mNC67tN8-e4n09yi-RPGaxhnUVrd7wCvOQnJYB97PhRHFsb38iimE9"></div><div class="flex items-center justify-center flex-1"><span class="font-title-md text-title-md font-bold text-primary">Wavvy</span></div><div class="flex items-center justify-end gap-4 flex-1"><span class="material-symbols-outlined text-on-surface-variant hover:opacity-80 transition-opacity duration-200 cursor-pointer">settings</span></div></header>
+<!-- NavigationDrawer (Desktop) -->
+<aside class="fixed left-0 top-0 h-full w-64 hidden md:flex flex-col bg-surface-container-low border-r border-outline-variant/30 z-40">
+<div class="p-6 flex items-center gap-3 mb-8">
+<img alt="Moosa Ali" class="w-10 h-10 rounded-full border-2 border-primary/20 object-cover" data-alt="A small circular profile picture of a young man with dark hair, slightly smiling, set against a dark premium UI background. The image is a placeholder avatar for a music streaming app." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAb30UB1MOgOZnEQgpsPizyPz3RoQ_I1orOh1qw0N4MQUZb_BZMrkNETy_euDNtCit3ppbfSg0sqW7tMS2DWapetNNvRQk8rd2ZhGnXoM21xlxJcoW1VjF3K1ZoFLzqH5gQLoVmor--GBV7X_1kwja-RTvutDd6pGskM5LqC3uAlfdxOrvVl1lKis4KaPcIpK0Fwqn_hEoEFy9lPp_8vdjKcbQ1jLgINg4wIKOGeWWd4ZQWqyTiST2sHbIaJCZ1CG5oDu8lQBk1HJp7">
+<div>
+<h2 class="font-title-md text-title-md text-primary truncate">Moosa Ali</h2>
+<p class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mt-0.5">Premium Member</p>
+</div>
+</div>
+<nav class="flex-1 px-4 space-y-2 overflow-y-auto">
+<a class="flex items-center gap-4 px-4 py-3 bg-surface-container-highest text-primary rounded-xl font-body-md text-body-md transition-colors duration-200" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">search</span>
+                Search
+            </a>
+<a class="flex items-center gap-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high rounded-xl font-body-md text-body-md transition-colors duration-200" href="#">
+<span class="material-symbols-outlined">play_circle</span>
+                Player
+            </a>
+<a class="flex items-center gap-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high rounded-xl font-body-md text-body-md transition-colors duration-200" href="#">
+<span class="material-symbols-outlined">library_music</span>
+                Library
+            </a>
+<a class="flex items-center gap-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high rounded-xl font-body-md text-body-md transition-colors duration-200" href="#">
+<span class="material-symbols-outlined">chat</span>
+                Lyrics
+            </a>
+<a class="flex items-center gap-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high rounded-xl font-body-md text-body-md transition-colors duration-200" href="#">
+<span class="material-symbols-outlined">equalizer</span>
+                Visualizer
+            </a>
+<a class="flex items-center gap-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high rounded-xl font-body-md text-body-md transition-colors duration-200" href="#">
+<span class="material-symbols-outlined">graphic_eq</span>
+                Effects
+            </a>
+<a class="flex items-center gap-4 px-4 py-3 text-on-surface-variant hover:bg-surface-container-high rounded-xl font-body-md text-body-md transition-colors duration-200" href="#">
+<span class="material-symbols-outlined">group</span>
+                Together
+            </a>
+</nav>
+</aside>
+<!-- Main Content Area -->
+<main class="md:ml-64 p-4 md:p-8 space-y-8">
+<!-- Greeting & Search -->
+<section class="space-y-6 pt-2">
+<h1 class="font-headline-lg-mobile md:font-headline-lg text-headline-lg-mobile md:text-headline-lg text-on-surface leading-tight tracking-tight">
+                What's your rhythm<br>today?
+            </h1>
+<div class="relative group">
+<div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+<span class="material-symbols-outlined text-on-surface-variant group-focus-within:text-primary transition-colors">search</span>
+</div>
+<input class="w-full bg-surface-card border border-surface-container-highest text-on-surface rounded-xl py-4 pl-12 pr-4 font-body-lg text-body-lg focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all placeholder:text-on-surface-variant/50" placeholder="Artists, songs, or podcasts..." type="text">
+</div>
+</section>
+<!-- Browse Genres -->
+<section class="space-y-4">
+<h2 class="font-title-md text-title-md text-on-surface">Browse Genres</h2>
+<div class="grid grid-cols-2 md:grid-cols-3 gap-4"><!-- Pop --><div class="relative overflow-hidden rounded-2xl aspect-[4/3] group cursor-pointer bg-gradient-to-br from-primary-container to-on-primary-container"><div class="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors duration-300"></div><div class="absolute top-3 left-4 z-10"><h3 class="font-title-md text-title-md text-white font-bold">Pop</h3><p class="font-label-sm text-label-sm text-white/80 mt-1">3 tracks</p></div><div class="absolute -bottom-4 -right-4 w-24 h-24 bg-gradient-to-tr from-primary to-transparent opacity-50 rotate-12 group-hover:rotate-0 transition-transform duration-500 rounded-lg"></div></div><!-- Jazz --><div class="relative overflow-hidden rounded-2xl aspect-[4/3] group cursor-pointer bg-gradient-to-br from-[#4a4a3a] to-[#2a2a1a]"><div class="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors duration-300"></div><div class="absolute top-3 left-4 z-10"><h3 class="font-title-md text-title-md text-white font-bold">Jazz</h3><p class="font-label-sm text-label-sm text-white/80 mt-1">2 tracks</p></div><div class="absolute -bottom-4 -right-4 w-24 h-24 overflow-hidden rounded-lg rotate-12 group-hover:rotate-0 transition-transform duration-500"><img alt="Jazz" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBfbyTZ1vbzGVfj2JWbbtPMfC2_AYCIhclaZ15qOu8W3UNL5xBDRGmb8ImOQW7Yf0Tf-IQ-fHtdg-lZeeAEsi8Ka38zGeEj9QHj5-y9rZcDY4QNtUM5DUDWzaM1r2NyM2puJZa4MxjmTUjma5SCXB1RdrOFoGfCMQpZl2xGZUe1XDeL7arG0FcaGUwRBa73yRtqUftt1QST0enXmLed8XFo1uJe4IlNuRNKgGjNpAx4lqRryH8frA55-yskE_6BoSsZzF4USI5C7noA"></div></div><!-- Acoustic --><div class="relative overflow-hidden rounded-2xl aspect-[4/3] group cursor-pointer bg-gradient-to-br from-[#5a5a5a] to-[#3a3a3a]"><div class="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors duration-300"></div><div class="absolute top-3 left-4 z-10"><h3 class="font-title-md text-title-md text-white font-bold">Acoustic</h3></div><div class="absolute -bottom-4 -right-4 w-24 h-24 overflow-hidden rounded-lg rotate-12 group-hover:rotate-0 transition-transform duration-500"><img alt="Acoustic" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAw84TWGxBoNaYnHG80En_40aeMRf5CycNU6NGtamFjykrvjO8j3YftSZ9YB630g0JLH16cwDE2-G71NjhqzwxP6iOX2oRnP59vNmcCB8YuStKWHj4q7RZtv9SljLXGjAxQgFnEWotd4MifZE8NCGxrSeTqL0-GaQAXJMCm3YZ6UuB-8NoaFEQ1aj51oWXoDaEF_lEWNLIkaeMMjANL06s7HyFpE1s9uGc_CyVPMAT3Faj7Gc3VVjeM-PxTaCIRjNwqnmjGQprZGT9s"></div></div><!-- Electronic --><div class="relative overflow-hidden rounded-2xl aspect-[4/3] group cursor-pointer bg-gradient-to-br from-[#8b4513] to-[#3e2723]"><div class="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors duration-300"></div><div class="absolute top-3 left-4 z-10"><h3 class="font-title-md text-title-md text-white font-bold">Electronic</h3></div><div class="absolute -bottom-4 -right-4 w-24 h-24 overflow-hidden rounded-lg rotate-12 group-hover:rotate-0 transition-transform duration-500"><img alt="Electronic" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDEQH1Q27OUARIiSqR4IUNq5r3VKV0kNJImA9CbrnqtFma3rksjvj0yAi2C0qAbj6ryUspXyHUp0waP6fKuV6YpvSKEyPoLWdFGhSH4gF7kEGnjThAhrG6mvh6gpeY9lFaSGI7JUU370yYtyz2za2ABs8egsk5wH57zGjsDljuOi31cHs3_4GtZaHEE9jxKSlauRM78Vqroxzs5C3iIJqFCMjc8sw4OzwQjcjldTm6uDO6S0PVO5LlTS3W1dBtBMm6oMeuAaE4CEwnQ"></div></div><!-- Rock --><div class="relative overflow-hidden rounded-2xl aspect-[4/3] group cursor-pointer bg-gradient-to-br from-[#5d4037] to-[#2d1d19]"><div class="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors duration-300"></div><div class="absolute top-3 left-4 z-10"><h3 class="font-title-md text-title-md text-white font-bold">Rock</h3></div><div class="absolute -bottom-4 -right-4 w-24 h-24 overflow-hidden rounded-lg rotate-12 group-hover:rotate-0 transition-transform duration-500"><img alt="Rock" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAdd_4S1Jx0bKt5_WilKkEXp8ykndnNcW0JvOMOz3hTNNh-9VbL4kma91CXcd54ibu4H9imhC6PAmHzIjjiPkUj3rSd73N_0d4XiG2TVk4uWXQ2a9XMrGcogTX8IM_nRDgPTTersYUqIU7kU480t-dbF3ZiA6AchYEVG7qg7kgYqyK-Judwe_ucSAmQ2rx-h2suZ09ZHAx9wgoqjCAONKwJnoy_Uxvf2wMh8ioeizmgOa3Qn2FkOZh7dUYtbnFtTKoTR5Kq_o8gA-Mn"></div></div><!-- Hip-Hop --><div class="relative overflow-hidden rounded-2xl aspect-[4/3] group cursor-pointer bg-gradient-to-br from-[#37474f] to-[#102027]"><div class="absolute inset-0 bg-black/20 group-hover:bg-transparent transition-colors duration-300"></div><div class="absolute top-3 left-4 z-10"><h3 class="font-title-md text-title-md text-white font-bold">Hip-Hop</h3></div><div class="absolute -bottom-4 -right-4 w-24 h-24 overflow-hidden rounded-lg rotate-12 group-hover:rotate-0 transition-transform duration-500"><img alt="Hip-Hop" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDtcpOEJrJclzu7pgze3G6-LU67WFWlQcH2rFylq1tBHSNUPRgvBDnksSQ6OeoDWCT2H6FYGRwyHWpXmG0fmveUNucV1c5gZQ76FNTO3yZrT94OklwR5Ww7UsHEkBDJNy_OKAL4plRbX1AwV-vFo8aQuR02NTn_VlaViVC0GUyik_8BOPs6RyHDC9QK7-NeiEtGCRXbJmW4unngkrlBdsEY4nWqGNM9prx42s-wK--J5OSAW8C_YmxcTWb7AFnwuK2yBhz2o6YCXZkT"></div></div></div>
+</section>
+<!-- Your Offline Artists -->
+<section class="space-y-4">
+<h2 class="font-title-md text-title-md text-on-surface">Your Offline Artists</h2>
+<div class="flex flex-wrap gap-2">
+<button class="flex items-center gap-2 px-4 py-2 bg-surface-container-highest hover:bg-surface-container-high rounded-full border border-outline-variant/20 transition-colors">
+<span class="material-symbols-outlined text-on-surface-variant text-sm">person</span>
+<span class="font-body-md text-body-md text-on-surface">Sherine</span>
+<span class="bg-background text-on-surface-variant text-[10px] px-1.5 py-0.5 rounded-full ml-1">2</span>
+</button>
+<button class="flex items-center gap-2 px-4 py-2 bg-surface-container-highest hover:bg-surface-container-high rounded-full border border-outline-variant/20 transition-colors">
+<span class="material-symbols-outlined text-on-surface-variant text-sm">person</span>
+<span class="font-body-md text-body-md text-on-surface">Meet Bros, Khushboo Grewal</span>
+<span class="bg-background text-on-surface-variant text-[10px] px-1.5 py-0.5 rounded-full ml-1">1</span>
+</button>
+<button class="flex items-center gap-2 px-4 py-2 bg-surface-container-highest hover:bg-surface-container-high rounded-full border border-outline-variant/20 transition-colors">
+<span class="material-symbols-outlined text-on-surface-variant text-sm">person</span>
+<span class="font-body-md text-body-md text-on-surface">Sheheryar Rehan &amp; Zoha Waseem</span>
+<span class="bg-background text-on-surface-variant text-[10px] px-1.5 py-0.5 rounded-full ml-1">1</span>
+</button>
+<button class="flex items-center gap-2 px-4 py-2 bg-surface-container-highest hover:bg-surface-container-high rounded-full border border-outline-variant/20 transition-colors">
+<span class="material-symbols-outlined text-on-surface-variant text-sm">person</span>
+<span class="font-body-md text-body-md text-on-surface">Coolio</span>
+<span class="bg-background text-on-surface-variant text-[10px] px-1.5 py-0.5 rounded-full ml-1">1</span>
+</button>
+</div>
+</section>
+</main>
+<!-- Mini-Player (Persistent) -->
+<div class="fixed bottom-16 md:bottom-0 left-0 md:left-64 right-0 bg-surface-container/95 backdrop-blur-md border-t border-outline-variant/10 px-4 py-3 z-40 flex items-center justify-between">
+<div class="flex items-center gap-3 overflow-hidden flex-1">
+<div class="w-10 h-10 rounded-md bg-gradient-to-br from-primary to-tertiary flex-shrink-0 relative overflow-hidden">
+<div class="absolute inset-0 flex items-center justify-center bg-black/40">
+<span class="material-symbols-outlined text-white text-xl" style="font-variation-settings: 'FILL' 1;">album</span>
+</div>
+</div>
+<div class="truncate">
+<p class="font-body-md text-body-md font-bold text-on-surface truncate">Majboor</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant truncate">Sheheryar Rehan &amp; Zoha Waseem</p>
+</div>
+</div>
+<div class="flex items-center gap-4 ml-4">
+<button class="text-on-surface-variant hover:text-primary transition-colors hidden sm:block">
+<span class="material-symbols-outlined">favorite</span>
+</button>
+<button class="text-on-surface hover:text-primary transition-colors">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+<!-- Subtle Progress Bar on top of mini player -->
+<div class="absolute top-0 left-0 w-full h-[2px] bg-surface-variant">
+<div class="h-full bg-primary w-1/3 rounded-r-full"></div>
+</div>
+</div>
+<!-- BottomNavBar (Mobile) -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center h-16 md:hidden bg-surface-container shadow-lg rounded-t-xl">
+<a class="flex flex-col items-center justify-center text-primary scale-105 transition-transform" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">home</span>
+<span class="font-label-sm text-label-sm mt-1">Home</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary transition-transform" href="#">
+<span class="material-symbols-outlined">search</span>
+<span class="font-label-sm text-label-sm mt-1">Search</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary transition-transform" href="#">
+<span class="material-symbols-outlined">subscriptions</span>
+<span class="font-label-sm text-label-sm mt-1">Library</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary transition-transform" href="#">
+<span class="material-symbols-outlined">workspace_premium</span>
+<span class="font-label-sm text-label-sm mt-1">Premium</span>
+</a>
+</nav>
+</body></html>

@@ -1,0 +1,327 @@
+<!DOCTYPE html><html class="dark" lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Wavvy - Lyrics</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "error-container": "#93000a",
+                        "surface-variant": "#353534",
+                        "tertiary-container": "#c6846e",
+                        "on-tertiary-fixed-variant": "#6c3927",
+                        "on-tertiary": "#512313",
+                        "primary-fixed": "#ffdbcf",
+                        "surface-container-highest": "#353534",
+                        "surface-container": "#201f1f",
+                        "surface-tint": "#ffb59c",
+                        "inverse-surface": "#e5e2e1",
+                        "outline": "#aa897f",
+                        "primary-container": "#ff5f1f",
+                        "on-primary-fixed": "#390c00",
+                        "secondary": "#c8c6c5",
+                        "surface-container-lowest": "#0e0e0e",
+                        "secondary-container": "#474747",
+                        "on-secondary-fixed": "#1b1c1c",
+                        "tertiary": "#ffb59d",
+                        "error": "#ffb4ab",
+                        "surface": "#131313",
+                        "on-tertiary-container": "#4c2010",
+                        "surface-bright": "#3a3939",
+                        "on-tertiary-fixed": "#360f03",
+                        "surface-container-low": "#1c1b1b",
+                        "tertiary-fixed": "#ffdbd0",
+                        "surface-card": "#1E1E1E",
+                        "on-error-container": "#ffdad6",
+                        "on-secondary-fixed-variant": "#474747",
+                        "outline-variant": "#5b4138",
+                        "drive-yellow": "#FFC107",
+                        "surface-dim": "#131313",
+                        "on-error": "#690005",
+                        "inverse-primary": "#ab3600",
+                        "success-green": "#4CAF50",
+                        "on-secondary": "#303030",
+                        "on-surface": "#e5e2e1",
+                        "primary-fixed-dim": "#ffb59c",
+                        "tertiary-fixed-dim": "#ffb59d",
+                        "on-surface-variant": "#E3BFB3",
+                        "inverse-on-surface": "#313030",
+                        "on-primary": "#5c1900",
+                        "on-primary-container": "#561700",
+                        "background": "#131313",
+                        "drive-blue": "#2196F3",
+                        "on-background": "#e5e2e1",
+                        "on-secondary-container": "#b6b5b4",
+                        "on-primary-fixed-variant": "#832700",
+                        "primary": "#ffb59c",
+                        "secondary-fixed-dim": "#c8c6c5",
+                        "surface-container-high": "#2a2a2a",
+                        "secondary-fixed": "#e4e2e1"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "stack-sm": "8px",
+                        "margin-tablet": "24px",
+                        "gutter": "12px",
+                        "stack-lg": "32px",
+                        "margin-mobile": "16px",
+                        "base": "4px",
+                        "stack-md": "16px"
+                    },
+                    "fontFamily": {
+                        "body-md": ["Inter"],
+                        "headline-lg-mobile": ["Inter"],
+                        "headline-lg": ["Inter"],
+                        "label-sm": ["Inter"],
+                        "display-lg": ["Inter"],
+                        "body-lg": ["Inter"],
+                        "title-md": ["Inter"]
+                    },
+                    "fontSize": {
+                        "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+                        "headline-lg-mobile": ["28px", { "lineHeight": "36px", "fontWeight": "700" }],
+                        "headline-lg": ["32px", { "lineHeight": "40px", "fontWeight": "700" }],
+                        "label-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.5px", "fontWeight": "500" }],
+                        "display-lg": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+                        "title-md": ["18px", { "lineHeight": "24px", "fontWeight": "600" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body { font-family: 'Inter', sans-serif; }
+        .lyric-line {
+            transition: all 0.3s ease;
+        }
+        .lyric-active {
+            color: #ffb59c; /* primary color */
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(255, 181, 156, 0.2);
+        }
+        .lyric-inactive {
+            color: rgba(229, 226, 225, 0.3); /* on-surface with opacity */
+        }
+        
+        /* Custom Scrollbar for Lyrics */
+        .lyrics-container::-webkit-scrollbar {
+            width: 4px;
+        }
+        .lyrics-container::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .lyrics-container::-webkit-scrollbar-thumb {
+            background: #353534; /* surface-variant */
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="bg-background text-on-background min-h-screen flex flex-col overflow-hidden">
+<!-- Top App Bar (Mobile) -->
+<header class="flex lg:hidden justify-between items-center px-4 h-16 w-full z-40 bg-background/80 backdrop-blur-md">
+<div class="flex items-center gap-3">
+<button class="w-8 h-8 rounded-full overflow-hidden flex-shrink-0 bg-surface-variant flex items-center justify-center">
+<img alt="Moosa Ali" class="w-full h-full object-cover" data-alt="A close-up, high-quality portrait photograph of a young man with dark hair, used as a user profile avatar. The lighting is soft and natural, emphasizing approachability within a modern, dark-themed music application context. The image is cropped tightly to a circular frame." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCrGQNbrhaEHlevpG-6OCQcD-S1Oz4Ql3m91Fh6GQo2ei5E6bEJ__JqCsKyNi0rkQ5V0H5lkdBtMxTFUe3h4Q6bMvwHFp1rBqyYvxB-eekjxYzwsAIrX2QUxNVX0gwWrufnAVgeInExcha4WAGQld55Zk2d03mstppGeMK_YiL1VxX1h1dSxj6iS21PuHKuYHEkyrnCGCKQZOZrtji_r13Q-jLHrmRyJQtO8BwJAelacXxy3o-V_Co-Igu1sf29UHN2yYoX5Blnjdi8">
+</button>
+<h1 class="text-headline-lg-mobile font-headline-lg-mobile text-primary font-bold">Lyrics</h1>
+</div>
+<button class="w-10 h-10 flex items-center justify-center rounded-full hover:bg-surface-variant/50 text-on-surface transition-colors">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 0;">more_vert</span>
+</button>
+</header>
+<!-- Navigation Drawer (Desktop/Tablet) -->
+<nav class="hidden lg:flex flex-col h-full py-6 w-64 fixed left-0 top-0 bg-background border-r border-outline-variant/30 z-50">
+<div class="px-6 mb-8 flex items-center gap-3">
+<div class="w-10 h-10 rounded-full overflow-hidden bg-surface-variant">
+<img alt="Moosa Ali" class="w-full h-full object-cover" data-alt="A close-up, high-quality portrait photograph of a young man with dark hair, used as a user profile avatar. The lighting is soft and natural, emphasizing approachability within a modern, dark-themed music application context. The image is cropped tightly to a circular frame." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDRZ3OJDeIKZvn00h2I0QnWoUOtPhfgWE8GnCSsWlQ9ABX3AWuVGICvYdKR992P3yl6Yk8_T0ivHxFCioUI5TWM68zDJJk3ij-wcuZWZpLocAH2e9JlKMB88XbLzctjz3pZ39s1lmYQiOcyOmHtUUFnhJ5NF4rl2V4fxQPeqdLZw_Wh2G08CXl7SZgOmqyIrxKfJNOxMS-SQlqfHcKse1xLmn9mnw61T79u5utqDHVd2rR6t7aYG4ZJSy8iU_tr87Kytw23IMfNo4Hk">
+</div>
+<div>
+<h2 class="text-title-md font-title-md text-primary">Moosa Ali</h2>
+<p class="text-label-sm font-label-sm text-on-surface-variant">Premium User</p>
+</div>
+</div>
+<div class="flex-1 overflow-y-auto px-2 space-y-1">
+<a class="text-on-surface-variant hover:text-on-surface px-4 py-3 flex items-center gap-3 rounded-lg hover:bg-surface-container-high transition-colors" href="#">
+<span class="material-symbols-outlined">search</span>
+<span class="text-body-md font-body-md">Search</span>
+</a>
+<a class="text-on-surface-variant hover:text-on-surface px-4 py-3 flex items-center gap-3 rounded-lg hover:bg-surface-container-high transition-colors" href="#">
+<span class="material-symbols-outlined">play_circle</span>
+<span class="text-body-md font-body-md">Player</span>
+</a>
+<a class="text-on-surface-variant hover:text-on-surface px-4 py-3 flex items-center gap-3 rounded-lg hover:bg-surface-container-high transition-colors" href="#">
+<span class="material-symbols-outlined">library_music</span>
+<span class="text-body-md font-body-md">Library</span>
+</a>
+<a class="bg-surface-variant/50 text-primary border-l-4 border-primary px-4 py-3 flex items-center gap-3 rounded-r-lg opacity-80 scale-[0.98]" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">lyrics</span>
+<span class="text-body-md font-body-md font-medium">Lyrics</span>
+</a>
+<a class="text-on-surface-variant hover:text-on-surface px-4 py-3 flex items-center gap-3 rounded-lg hover:bg-surface-container-high transition-colors" href="#">
+<span class="material-symbols-outlined">graphic_eq</span>
+<span class="text-body-md font-body-md">Visualizer</span>
+</a>
+<a class="text-on-surface-variant hover:text-on-surface px-4 py-3 flex items-center gap-3 rounded-lg hover:bg-surface-container-high transition-colors" href="#">
+<span class="material-symbols-outlined">equalizer</span>
+<span class="text-body-md font-body-md">Effects</span>
+</a>
+<a class="text-on-surface-variant hover:text-on-surface px-4 py-3 flex items-center gap-3 rounded-lg hover:bg-surface-container-high transition-colors" href="#">
+<span class="material-symbols-outlined">group</span>
+<span class="text-body-md font-body-md">Together</span>
+</a>
+<div class="mt-8 px-4">
+<div class="flex items-center justify-between mb-2">
+<p class="text-label-sm font-label-sm text-on-surface-variant uppercase tracking-wider">Playlists</p>
+<button class="text-on-surface-variant hover:text-on-surface"><span class="material-symbols-outlined text-sm">add</span></button>
+</div>
+<a class="text-on-surface-variant hover:text-on-surface py-2 flex items-center gap-3 transition-colors" href="#">
+<span class="material-symbols-outlined text-sm">favorite</span>
+<span class="text-body-md font-body-md">Liked Songs</span>
+</a>
+<a class="text-on-surface-variant hover:text-on-surface py-2 flex items-center gap-3 transition-colors" href="#">
+<span class="material-symbols-outlined text-sm">queue_music</span>
+<span class="text-body-md font-body-md">Reze</span>
+</a>
+</div>
+</div>
+</nav>
+<!-- Main Content Canvas -->
+<main class="flex-1 flex flex-col relative lg:ml-64 overflow-hidden mb-[80px] lg:mb-[96px] pb-[100px]">
+<!-- Now Playing Header (Mobile contextual) -->
+<div class="px-margin-mobile pt-4 pb-2 flex items-center gap-4 border-b border-surface-variant/30 lg:hidden">
+<div class="w-12 h-12 rounded-md overflow-hidden bg-surface-card flex-shrink-0 shadow-lg">
+<img alt="Album Art" class="w-full h-full object-cover" data-alt="A stylized, close-up photograph of a classic black vinyl record with a vibrant, warm orange label in the center, resting on a dark surface. The lighting creates a sleek, moody atmosphere consistent with a modern, high-fidelity dark mode music player interface." src="https://lh3.googleusercontent.com/aida-public/AB6AXuASfnRblSETBBIqiJTjE_wRc8ZIAHjSqlpVLvQObAn6Hq4BVMjvFbkOzbZ4tqxJ2f3LcotKQMkXRoj3Rmjy_yG5-ng-gF01xcDjkNbhAG_RUcFwDQVdiL91CkrftA9-uSyM48eQc96n-6cG16NhTQ4MKtRjJwnmSSrjGgem0WEkM4-SytmQ0d9tcRhGKfuzZsYlD-0XQx1Pzl1xW8OE7mJA0dQGdYQRlVNh8hm7nJrUdDoUMn4dak9D3XQzFEQ2LNjUcpL_F8CvdKkx">
+</div>
+<div class="flex-1 min-w-0">
+<h2 class="text-title-md font-title-md text-on-surface truncate">Lovers Rock</h2>
+<p class="text-body-md font-body-md text-on-surface-variant truncate">TV Girl</p>
+</div>
+<button class="w-10 h-10 flex items-center justify-center rounded-full bg-surface-card border border-outline-variant/30 text-primary">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">sync</span>
+</button>
+</div>
+<!-- Lyrics Area -->
+<div class="flex-1 overflow-y-auto lyrics-container px-margin-mobile lg:px-12 py-8 flex flex-col items-center justify-center text-center space-y-8 relative">
+<!-- Subtle gradient overlay to fade out top/bottom lyrics -->
+<div class="absolute inset-0 pointer-events-none bg-gradient-to-b from-background via-transparent to-background z-10 hidden lg:block"></div>
+<div class="max-w-3xl w-full space-y-10 py-20 relative z-0 tracking-wider">
+<p class="text-headline-lg-mobile lg:text-display-lg font-headline-lg-mobile lg:font-display-lg lyric-inactive lyric-line">
+                    Are you sick of me?
+                </p>
+<p class="text-headline-lg-mobile lg:text-display-lg font-headline-lg-mobile lg:font-display-lg lyric-inactive lyric-line">
+                    Would you like to be?
+                </p>
+<p class="text-headline-lg-mobile lg:text-display-lg font-headline-lg-mobile lg:font-display-lg lyric-active lyric-line font-medium">
+                    I'm trying to tell you something
+                </p>
+<p class="text-headline-lg-mobile lg:text-display-lg font-headline-lg-mobile lg:font-display-lg lyric-inactive lyric-line">
+                    Something that I already said
+                </p>
+<p class="text-headline-lg-mobile lg:text-display-lg font-headline-lg-mobile lg:font-display-lg lyric-inactive lyric-line opacity-50">
+                    You like a pretty boy
+                </p>
+</div>
+</div>
+</main>
+<!-- Playback Controls Bar (Fixed Bottom) -->
+<div class="fixed bottom-[60px] lg:bottom-0 left-0 lg:left-64 right-0 backdrop-blur-xl border-t border-surface-variant/50 z-50 px-4 py-3 shadow-[0_-10px_30px_rgba(0,0,0,0.5)] bg-surface-container-lowest">
+<!-- Progress Bar -->
+<div class="w-full flex items-center gap-3 mb-3 px-2">
+<span class="text-label-sm font-label-sm text-on-surface-variant w-8 text-right">0:02</span>
+<div class="flex-1 bg-surface-variant rounded-full relative overflow-hidden group cursor-pointer h-1">
+<div class="absolute top-0 left-0 h-full bg-primary rounded-full w-[5%] group-hover:bg-primary-container transition-colors"></div>
+</div>
+<span class="text-label-sm font-label-sm text-on-surface-variant w-8">3:33</span>
+</div>
+<div class="flex items-center justify-between max-w-screen-xl mx-auto"><!-- Left: Desktop visible track info -->
+<div class="hidden lg:flex items-center gap-4 w-1/4">
+    <div class="w-14 h-14 rounded-md overflow-hidden bg-surface-card flex-shrink-0 shadow-md">
+        <img alt="Album Art" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBnh7xfrXcMUPYEK26lfAIwGcPVhCRnrr7xlrcfgvXeKPWnoLaJfr2XUw15bgVNq92Bx9aHWrq7WujBph-pvZ7st86GDE5ZO7jzyCAolpmcOPr5inFUmzwwkm6Zvyeb0ikozZ5U-Xm51lvVgEMGfmjcn7uS6ejcLjYKOO6_vxX9aUqPDSCvUXsk8m92MsTbPjUnzbEK2qb27Csaffsm6IrDa0LzpSMmNLrQEI7bK6gpKpNGM8Plg72QRcrwvswv42pg_jaNHLWXXC-D">
+    </div>
+    <div class="flex-1 min-w-0">
+        <h3 class="text-title-md font-title-md text-on-surface truncate">Lovers Rock</h3>
+        <p class="text-body-md font-body-md text-on-surface-variant truncate">TV Girl</p>
+    </div>
+    <button class="text-on-surface-variant hover:text-primary transition-colors">
+        <span class="material-symbols-outlined text-[20px]">favorite_border</span>
+    </button>
+</div>
+
+<!-- Center: Core Controls (True Center) -->
+<div class="flex items-center justify-center gap-4 lg:gap-10 flex-1">
+    <button class="text-on-surface-variant hover:text-on-surface transition-colors hidden sm:block">
+        <span class="material-symbols-outlined text-[20px]">shuffle</span>
+    </button>
+    <button class="text-on-surface hover:text-primary transition-colors">
+        <span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 1;">skip_previous</span>
+    </button>
+    <button class="w-14 h-14 rounded-full bg-on-surface text-surface flex items-center justify-center hover:scale-105 active:scale-95 transition-transform shadow-lg hover:bg-primary">
+        <span class="material-symbols-outlined text-[32px]" style="font-variation-settings: 'FILL' 1;">pause</span>
+    </button>
+    <button class="text-on-surface hover:text-primary transition-colors">
+        <span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 1;">skip_next</span>
+    </button>
+    <button class="text-on-surface-variant hover:text-on-surface transition-colors hidden sm:block">
+        <span class="material-symbols-outlined text-[20px]">repeat</span>
+    </button>
+</div>
+
+<!-- Right: Extra Controls -->
+<div class="flex items-center justify-end gap-3 w-1/4">
+    <button class="w-8 h-8 rounded-full bg-primary/20 text-primary flex items-center justify-center lg:hidden">
+        <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">lyrics</span>
+    </button>
+    <div class="hidden lg:flex items-center gap-3">
+        <button class="text-on-surface-variant hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[20px]">queue_music</span>
+        </button>
+        <button class="text-on-surface-variant hover:text-on-surface transition-colors">
+            <span class="material-symbols-outlined text-[20px]">devices</span>
+        </button>
+        <div class="flex items-center gap-2 w-24">
+            <span class="material-symbols-outlined text-[20px] text-on-surface-variant">volume_up</span>
+            <div class="h-1 bg-surface-variant rounded-full flex-1 relative">
+                <div class="absolute top-0 left-0 h-full bg-on-surface rounded-full w-2/3"></div>
+            </div>
+        </div>
+    </div>
+</div></div>
+</div>
+<!-- Bottom Navigation Bar (Mobile) -->
+<nav class="fixed bottom-0 w-full z-50 flex lg:hidden justify-around items-center py-3 px-2 bg-surface-container shadow-lg border-t border-outline-variant/20 rounded-t-xl pb-safe">
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary/80 tap-highlight-transparent active:scale-90 duration-150" href="#">
+<span class="material-symbols-outlined">home</span>
+<span class="text-label-sm font-label-sm mt-1">Home</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary/80 tap-highlight-transparent active:scale-90 duration-150" href="#">
+<span class="material-symbols-outlined">search</span>
+<span class="text-label-sm font-label-sm mt-1">Search</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary/80 tap-highlight-transparent active:scale-90 duration-150" href="#">
+<span class="material-symbols-outlined">library_music</span>
+<span class="text-label-sm font-label-sm mt-1">Library</span>
+</a>
+<a class="flex flex-col items-center justify-center text-primary tap-highlight-transparent active:scale-90 duration-150" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">lyrics</span>
+<span class="text-label-sm font-label-sm mt-1">Lyrics</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary/80 tap-highlight-transparent active:scale-90 duration-150" href="#">
+<span class="material-symbols-outlined">menu</span>
+<span class="text-label-sm font-label-sm mt-1">Menu</span>
+</a>
+</nav>
+
+
+</body></html>

@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Wavvy - Create Playlist</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&amp;family=Sora:wght@500;600;700&amp;family=Space+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "tertiary": "#cdc5c0",
+                        "on-primary-container": "#561700",
+                        "secondary-fixed-dim": "#d5c5a8",
+                        "outline-variant": "#5b4138",
+                        "primary-container": "#ff5f1f",
+                        "primary-fixed": "#ffdbcf",
+                        "on-secondary-fixed": "#231a08",
+                        "surface-container": "#201f1f",
+                        "on-error": "#690005",
+                        "on-primary-fixed": "#390c00",
+                        "on-error-container": "#ffdad6",
+                        "surface-dim": "#131313",
+                        "outline": "#aa897f",
+                        "on-tertiary-container": "#302c29",
+                        "surface-variant": "#353534",
+                        "surface-container-lowest": "#0e0e0e",
+                        "surface-bright": "#393939",
+                        "primary": "#ffb59c",
+                        "background": "#131313",
+                        "primary-fixed-dim": "#ffb59c",
+                        "on-tertiary-fixed-variant": "#4b4642",
+                        "on-tertiary-fixed": "#1e1b18",
+                        "on-primary": "#5c1900",
+                        "on-background": "#e5e2e1",
+                        "surface-container-highest": "#353534",
+                        "on-secondary-container": "#c6b69b",
+                        "inverse-primary": "#ab3600",
+                        "inverse-on-surface": "#313030",
+                        "error": "#ffb4ab",
+                        "surface-tint": "#ffb59c",
+                        "on-tertiary": "#34302c",
+                        "secondary-container": "#534832",
+                        "tertiary-fixed-dim": "#cdc5c0",
+                        "surface": "#131313",
+                        "surface-container-low": "#1c1b1b",
+                        "tertiary-fixed": "#e9e1dc",
+                        "secondary-fixed": "#f2e0c3",
+                        "inverse-surface": "#e5e2e1",
+                        "tertiary-container": "#9a938f",
+                        "on-surface": "#e5e2e1",
+                        "on-secondary-fixed-variant": "#504530",
+                        "on-secondary": "#392f1b",
+                        "surface-container-high": "#2a2a2a",
+                        "secondary": "#d5c5a8",
+                        "error-container": "#93000a",
+                        "on-surface-variant": "#e3bfb3",
+                        "on-primary-fixed-variant": "#832700"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "stack-xl": "64px",
+                        "stack-sm": "8px",
+                        "gutter": "24px",
+                        "unit": "8px",
+                        "stack-md": "16px",
+                        "stack-lg": "32px",
+                        "container-padding-mobile": "24px",
+                        "container-padding-desktop": "64px"
+                    },
+                    "fontFamily": {
+                        "label-sm": ["Space Mono"],
+                        "headline-lg-mobile": ["Sora"],
+                        "display-lg": ["Sora"],
+                        "body-lg": ["Hanken Grotesk"],
+                        "label-md": ["Space Mono"],
+                        "body-md": ["Hanken Grotesk"],
+                        "headline-lg": ["Sora"],
+                        "headline-md": ["Sora"]
+                    },
+                    "fontSize": {
+                        "label-sm": ["12px", { "lineHeight": "1.2", "letterSpacing": "0.1em", "fontWeight": "400" }],
+                        "headline-lg-mobile": ["32px", { "lineHeight": "1.2", "fontWeight": "600" }],
+                        "display-lg": ["64px", { "lineHeight": "1.1", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "body-lg": ["18px", { "lineHeight": "1.6", "fontWeight": "400" }],
+                        "label-md": ["14px", { "lineHeight": "1.2", "letterSpacing": "0.05em", "fontWeight": "500" }],
+                        "body-md": ["16px", { "lineHeight": "1.6", "fontWeight": "400" }],
+                        "headline-lg": ["40px", { "lineHeight": "1.2", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+                        "headline-md": ["24px", { "lineHeight": "1.3", "fontWeight": "500" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .material-symbols-outlined.filled {
+            font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        
+        /* Custom scrollbar for track list */
+        .track-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .track-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .track-scroll::-webkit-scrollbar-thumb {
+            background: #353534;
+            border-radius: 9999px;
+        }
+        .track-scroll::-webkit-scrollbar-thumb:hover {
+            background: #5b4138;
+        }
+    </style>
+</head>
+<body class="bg-background text-on-surface font-body-md overflow-hidden selection:bg-primary-container selection:text-on-primary-container h-screen flex">
+<!-- SideNavBar -->
+<nav class="h-full w-64 fixed left-0 top-0 bg-surface-dim dark:bg-surface-dim bg-surface-container-low dark:bg-surface-container-low border-r border-surface-variant z-40 flex flex-col py-8 px-4 justify-between">
+<div>
+<!-- User Profile / Brand Header -->
+<div class="flex items-center gap-4 mb-stack-lg px-2">
+<img alt="User profile" class="w-10 h-10 rounded-full object-cover border border-surface-variant" src="https://lh3.googleusercontent.com/aida-public/AB6AXuApeNsLP1U7GH1uIvEfa2P1Dec2yQzJ5h2VOMCAAgP5ltdMxsXX07eSGLlzHyWHaNVwEztqEIrGee5u4W9pz0O8PcXeuJGEl0yhwtK14iuMCoGReO_IAWTtngD3-QXIcpn3ari6Hs1Dw6J5EhzfvX7qh_wQLnI17xHdxtq_qAxt5IAdR3s1nphOJVst38__8GcHuQPy76WaahKeDMgkNDUbjCoiYHj3h_vjhLdCjgtOgBpr6FcjuBO97R7jZ9nDP2z-DlhdCpkPUjhr"/>
+<div>
+<h2 class="font-label-md text-label-md text-primary font-bold tracking-tight">Moosa Ali</h2>
+</div>
+</div>
+<!-- Navigation Links -->
+<div class="flex flex-col gap-unit">
+<a class="flex items-center gap-4 px-4 py-3 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-variant dark:hover:bg-surface-variant hover:text-on-surface transition-colors duration-200 ease-in-out" href="#">
+<span class="material-symbols-outlined">search</span>
+<span class="font-label-sm text-label-sm tracking-widest uppercase">Search</span>
+</a>
+<a class="flex items-center gap-4 px-4 py-3 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-variant dark:hover:bg-surface-variant hover:text-on-surface transition-colors duration-200 ease-in-out" href="#">
+<span class="material-symbols-outlined">play_circle</span>
+<span class="font-label-sm text-label-sm tracking-widest uppercase">Player</span>
+</a>
+<a class="flex items-center gap-4 px-4 py-3 rounded-lg text-primary font-bold bg-surface-variant/50 border-l-2 border-primary transition-colors duration-200 ease-in-out" href="#">
+<span class="material-symbols-outlined filled text-primary">library_music</span>
+<span class="font-label-sm text-label-sm tracking-widest uppercase text-primary">Library</span>
+</a>
+<a class="flex items-center gap-4 px-4 py-3 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-variant dark:hover:bg-surface-variant hover:text-on-surface transition-colors duration-200 ease-in-out" href="#">
+<span class="material-symbols-outlined">notes</span>
+<span class="font-label-sm text-label-sm tracking-widest uppercase">Lyrics</span>
+</a>
+<a class="flex items-center gap-4 px-4 py-3 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-variant dark:hover:bg-surface-variant hover:text-on-surface transition-colors duration-200 ease-in-out" href="#">
+<span class="material-symbols-outlined">equalizer</span>
+<span class="font-label-sm text-label-sm tracking-widest uppercase">Visualizer</span>
+</a>
+<a class="flex items-center gap-4 px-4 py-3 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-variant dark:hover:bg-surface-variant hover:text-on-surface transition-colors duration-200 ease-in-out" href="#">
+<span class="material-symbols-outlined">tune</span>
+<span class="font-label-sm text-label-sm tracking-widest uppercase">Effects</span>
+</a>
+<a class="flex items-center gap-4 px-4 py-3 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-variant dark:hover:bg-surface-variant hover:text-on-surface transition-colors duration-200 ease-in-out" href="#">
+<span class="material-symbols-outlined">groups</span>
+<span class="font-label-sm text-label-sm tracking-widest uppercase">Together</span>
+</a>
+</div>
+<div class="mt-stack-lg pt-stack-md border-t border-surface-variant/50">
+<div class="flex items-center justify-between px-4 py-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant tracking-widest uppercase">Playlists</span>
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined">add</span>
+</button>
+</div>
+</div>
+</div>
+<div>
+<a class="flex items-center gap-4 px-4 py-3 rounded-lg text-on-surface-variant dark:text-on-surface-variant hover:bg-surface-variant dark:hover:bg-surface-variant hover:text-on-surface transition-colors duration-200 ease-in-out" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span class="font-label-sm text-label-sm tracking-widest uppercase">Settings</span>
+</a>
+</div>
+</nav>
+<!-- Main Content Canvas -->
+<main class="ml-64 w-[calc(100%-256px)] h-[calc(100vh-96px)] overflow-y-auto bg-background px-container-padding-desktop py-stack-xl">
+<!-- Header -->
+<div class="mb-stack-xl max-w-5xl mx-auto">
+<h1 class="font-display-lg text-display-lg text-on-surface mb-stack-sm tracking-tight">Create New Collection</h1>
+<p class="font-body-lg text-body-lg text-on-surface-variant">Curate your local files into a seamless listening experience.</p>
+</div>
+<!-- Layout Grid -->
+<div class="grid grid-cols-12 gap-gutter max-w-5xl mx-auto pb-stack-xl">
+<!-- Left Column: Details & Metadata (4 cols) -->
+<div class="col-span-12 lg:col-span-4 flex flex-col gap-stack-lg">
+<!-- Cover Art Uploader -->
+<div class="aspect-square w-full rounded-xl bg-surface-container-high border border-surface-variant flex flex-col items-center justify-center cursor-pointer group relative overflow-hidden transition-all duration-300 hover:border-primary/50 shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
+<div class="absolute inset-0 bg-gradient-to-br from-primary-container/10 to-surface-container-high opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+<span class="material-symbols-outlined text-4xl text-on-surface-variant group-hover:text-primary transition-colors duration-300 mb-stack-sm relative z-10">add_photo_alternate</span>
+<span class="font-label-md text-label-md text-on-surface-variant group-hover:text-primary transition-colors duration-300 relative z-10">Upload Cover</span>
+</div>
+<!-- Input Fields -->
+<div class="flex flex-col gap-stack-md bg-surface-container-low p-6 rounded-xl border border-surface-variant/50">
+<div class="flex flex-col gap-2">
+<label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest" for="playlist-name">Playlist Name</label>
+<input class="bg-surface-container text-on-surface font-headline-md text-headline-md px-4 py-3 rounded-lg border border-surface-variant focus:border-primary focus:ring-1 focus:ring-primary transition-all duration-200 placeholder:text-on-surface-variant/30 outline-none" id="playlist-name" placeholder="E.g., Midnight Mirage" type="text"/>
+</div>
+<div class="flex flex-col gap-2">
+<label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest" for="playlist-desc">Description</label>
+<textarea class="bg-surface-container text-on-surface font-body-md text-body-md px-4 py-3 rounded-lg border border-surface-variant focus:border-primary focus:ring-1 focus:ring-primary transition-all duration-200 placeholder:text-on-surface-variant/30 outline-none resize-none" id="playlist-desc" placeholder="A mood, a vibe, a feeling..." rows="3"></textarea>
+</div>
+</div>
+<!-- Stats Module -->
+<div class="bg-surface-container-low p-6 rounded-xl border border-surface-variant/50 flex flex-col gap-4">
+<h3 class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest border-b border-surface-variant pb-2">Collection Stats</h3>
+<div class="flex justify-between items-center">
+<span class="font-body-md text-body-md text-on-surface-variant">Tracks Selected</span>
+<span class="font-headline-md text-headline-md text-primary font-bold">0</span>
+</div>
+<div class="flex justify-between items-center">
+<span class="font-body-md text-body-md text-on-surface-variant">Total Duration</span>
+<span class="font-label-md text-label-md text-on-surface">00:00</span>
+</div>
+<div class="flex justify-between items-center">
+<span class="font-body-md text-body-md text-on-surface-variant">Estimated Size</span>
+<span class="font-label-md text-label-md text-on-surface">0 MB</span>
+</div>
+</div>
+<!-- Actions -->
+<div class="flex flex-col gap-stack-sm mt-auto">
+<button class="w-full bg-primary-container text-on-primary-container font-label-md text-label-md py-4 rounded-lg uppercase tracking-widest hover:bg-primary transition-colors duration-200 shadow-[0_0_20px_rgba(255,95,31,0.15)] flex items-center justify-center gap-2 border border-white/10">
+<span class="material-symbols-outlined">save</span>
+                        Save Playlist
+                    </button>
+<button class="w-full bg-surface-container text-on-surface font-label-md text-label-md py-4 rounded-lg uppercase tracking-widest hover:bg-surface-variant transition-colors duration-200 border border-surface-variant">
+                        Cancel
+                    </button>
+</div>
+</div>
+<!-- Right Column: Track Selector Workstation (8 cols) -->
+<div class="col-span-12 lg:col-span-8 flex flex-col h-full min-h-[600px]">
+<div class="bg-surface-container-low border border-surface-variant rounded-xl overflow-hidden flex flex-col h-full shadow-[0_8px_30px_rgba(0,0,0,0.3)]">
+<!-- Toolbar -->
+<div class="px-6 py-4 bg-surface-container border-b border-surface-variant flex justify-between items-center sticky top-0 z-10">
+<div class="flex items-center gap-4">
+<span class="font-headline-md text-headline-md text-on-surface">Local Files</span>
+<span class="px-2 py-1 bg-surface-variant text-on-surface-variant font-label-sm text-label-sm rounded-md">24 available</span>
+</div>
+<div class="flex items-center gap-3">
+<div class="relative">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-sm">search</span>
+<input class="bg-background text-on-surface font-label-sm text-label-sm pl-9 pr-4 py-2 rounded-full border border-surface-variant focus:border-primary outline-none transition-colors w-48" placeholder="Filter tracks..." type="text"/>
+</div>
+<button class="p-2 text-on-surface-variant hover:text-primary hover:bg-surface-variant rounded-full transition-colors">
+<span class="material-symbols-outlined">sort</span>
+</button>
+</div>
+</div>
+<!-- List Header -->
+<div class="grid grid-cols-[auto_1fr_auto_auto] gap-4 px-6 py-3 border-b border-surface-variant/50 bg-surface-container/50">
+<div class="w-8"></div> <!-- Checkbox spacer -->
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest">Title</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest w-24 text-right">Size</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest w-16 text-right">Time</span>
+</div>
+<!-- Track List Scroll Area -->
+<div class="flex-1 overflow-y-auto track-scroll p-2">
+<!-- Track Item (Selected) -->
+<div class="grid grid-cols-[auto_1fr_auto_auto] gap-4 px-4 py-3 items-center rounded-lg hover:bg-surface-variant/50 transition-colors group cursor-pointer bg-surface-variant/30 border border-primary/20 mb-1">
+<div class="w-8 flex justify-center">
+<div class="w-5 h-5 rounded border border-primary bg-primary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-[14px] text-on-primary-container font-bold">check</span>
+</div>
+</div>
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded bg-gradient-to-br from-surface-container-high to-surface flex items-center justify-center border border-surface-variant">
+<span class="material-symbols-outlined text-primary text-xl">audio_file</span>
+</div>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-on-surface font-medium">Midnight_Mirage.mp3</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Unknown Artist</span>
+</div>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant w-24 text-right">8.4 MB</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant w-16 text-right">4:12</span>
+</div>
+<!-- Track Item (Unselected) -->
+<div class="grid grid-cols-[auto_1fr_auto_auto] gap-4 px-4 py-3 items-center rounded-lg hover:bg-surface-variant/50 transition-colors group cursor-pointer mb-1">
+<div class="w-8 flex justify-center">
+<div class="w-5 h-5 rounded border border-surface-variant group-hover:border-primary/50 transition-colors flex items-center justify-center">
+<span class="material-symbols-outlined text-[14px] text-transparent group-hover:text-primary/30">add</span>
+</div>
+</div>
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded bg-gradient-to-br from-surface-container-high to-surface flex items-center justify-center border border-surface-variant opacity-70">
+<span class="material-symbols-outlined text-on-surface-variant text-xl">audio_file</span>
+</div>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-on-surface">Neon Dust.flac</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Unknown Artist</span>
+</div>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant w-24 text-right">24.1 MB</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant w-16 text-right">3:45</span>
+</div>
+<!-- Track Item (Unselected) -->
+<div class="grid grid-cols-[auto_1fr_auto_auto] gap-4 px-4 py-3 items-center rounded-lg hover:bg-surface-variant/50 transition-colors group cursor-pointer mb-1">
+<div class="w-8 flex justify-center">
+<div class="w-5 h-5 rounded border border-surface-variant group-hover:border-primary/50 transition-colors flex items-center justify-center">
+<span class="material-symbols-outlined text-[14px] text-transparent group-hover:text-primary/30">add</span>
+</div>
+</div>
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded bg-gradient-to-br from-surface-container-high to-surface flex items-center justify-center border border-surface-variant opacity-70">
+<span class="material-symbols-outlined text-on-surface-variant text-xl">audio_file</span>
+</div>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-on-surface">Desert_Wind_LoFi.wav</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Unknown Artist</span>
+</div>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant w-24 text-right">42.8 MB</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant w-16 text-right">5:20</span>
+</div>
+<!-- Track Item (Unselected) -->
+<div class="grid grid-cols-[auto_1fr_auto_auto] gap-4 px-4 py-3 items-center rounded-lg hover:bg-surface-variant/50 transition-colors group cursor-pointer mb-1">
+<div class="w-8 flex justify-center">
+<div class="w-5 h-5 rounded border border-surface-variant group-hover:border-primary/50 transition-colors flex items-center justify-center">
+<span class="material-symbols-outlined text-[14px] text-transparent group-hover:text-primary/30">add</span>
+</div>
+</div>
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded bg-gradient-to-br from-surface-container-high to-surface flex items-center justify-center border border-surface-variant opacity-70">
+<span class="material-symbols-outlined text-on-surface-variant text-xl">audio_file</span>
+</div>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-on-surface">Synthwave_City.mp3</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Unknown Artist</span>
+</div>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant w-24 text-right">6.2 MB</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant w-16 text-right">2:58</span>
+</div>
+<!-- Track Item (Unselected) -->
+<div class="grid grid-cols-[auto_1fr_auto_auto] gap-4 px-4 py-3 items-center rounded-lg hover:bg-surface-variant/50 transition-colors group cursor-pointer mb-1">
+<div class="w-8 flex justify-center">
+<div class="w-5 h-5 rounded border border-surface-variant group-hover:border-primary/50 transition-colors flex items-center justify-center">
+<span class="material-symbols-outlined text-[14px] text-transparent group-hover:text-primary/30">add</span>
+</div>
+</div>
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded bg-gradient-to-br from-surface-container-high to-surface flex items-center justify-center border border-surface-variant opacity-70">
+<span class="material-symbols-outlined text-on-surface-variant text-xl">audio_file</span>
+</div>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-on-surface">Golden_Brown_Remastered.mp3</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Unknown Artist</span>
+</div>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant w-24 text-right">9.1 MB</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant w-16 text-right">4:30</span>
+</div>
+</div>
+<!-- Workstation Footer -->
+<div class="px-6 py-4 bg-surface-container-lowest border-t border-surface-variant/50 flex justify-between items-center mt-auto">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Shift+Click to select multiple</span>
+<button class="text-primary hover:text-primary-container font-label-md text-label-md transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-sm">refresh</span>
+                            Rescan Folder
+                        </button>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- BottomNavBar (Playback Controls) -->
+<div class="fixed bottom-0 right-0 w-[calc(100%-256px)] h-24 bg-surface-container dark:bg-surface-container bg-surface-container-highest/90 backdrop-blur-2xl shadow-[0_-4px_20px_rgba(255,95,31,0.05)] flex justify-between items-center px-12 z-50">
+<!-- Now Playing Info (Empty State) -->
+<div class="w-1/4">
+<span class="font-label-md text-label-md text-on-surface-variant">No track playing</span>
+</div>
+<!-- Controls & Progress -->
+<div class="flex-1 max-w-2xl flex flex-col items-center gap-2">
+<div class="flex items-center gap-6">
+<button class="text-on-surface dark:text-on-surface hover:text-primary transition-transform">
+<span class="material-symbols-outlined text-xl">shuffle</span>
+</button>
+<button class="text-on-surface dark:text-on-surface hover:text-primary transition-transform">
+<span class="material-symbols-outlined text-2xl">skip_previous</span>
+</button>
+<button class="w-12 h-12 rounded-full bg-on-surface flex items-center justify-center text-surface-container hover:scale-105 transition-transform">
+<span class="material-symbols-outlined filled text-3xl">play_arrow</span>
+</button>
+<button class="text-on-surface dark:text-on-surface hover:text-primary transition-transform">
+<span class="material-symbols-outlined text-2xl">skip_next</span>
+</button>
+<button class="text-on-surface dark:text-on-surface hover:text-primary transition-transform">
+<span class="material-symbols-outlined text-xl">repeat</span>
+</button>
+</div>
+<div class="w-full flex items-center gap-3">
+<span class="font-label-sm text-label-sm text-on-surface-variant">0:00</span>
+<div class="flex-1 h-1 rounded-full bg-surface-variant relative group cursor-pointer">
+<div class="absolute left-0 top-0 h-full w-0 bg-primary rounded-full group-hover:bg-primary-container transition-colors"></div>
+<div class="absolute left-0 top-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-primary opacity-0 group-hover:opacity-100 transition-opacity"></div>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">0:00</span>
+</div>
+</div>
+<!-- Secondary Controls -->
+<div class="w-1/4 flex justify-end items-center gap-4">
+<button class="text-on-surface-variant hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined text-xl">lyrics</span>
+</button>
+<button class="text-on-surface-variant hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined text-xl">queue_music</span>
+</button>
+<div class="flex items-center gap-2 w-32">
+<span class="material-symbols-outlined text-on-surface-variant text-xl">volume_up</span>
+<div class="flex-1 h-1 rounded-full bg-surface-variant relative cursor-pointer">
+<div class="absolute left-0 top-0 h-full w-2/3 bg-tertiary rounded-full"></div>
+</div>
+</div>
+<button class="text-on-surface dark:text-on-surface hover:text-primary transition-transform">
+<span class="material-symbols-outlined text-xl">open_in_full</span>
+</button>
+</div>
+</div>
+</body></html>

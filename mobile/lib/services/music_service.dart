@@ -1,0 +1,610 @@
+import '../utils/logger.dart';
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:on_audio_query/on_audio_query.dart' hide PlaylistModel;
+import 'package:permission_handler/permission_handler.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/song_model.dart' as app;
+import '../models/playlist_model.dart';
+import 'auth_service.dart';
+import 'database_helper.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as p;
+import 'dart:io';
+
+class MusicService extends ChangeNotifier {
+  final AuthService _authService;
+  final OnAudioQuery _audioQuery = OnAudioQuery();
+
+  List<app.SongModel> _localSongs = [];
+  List<app.SongModel> _driveSongs = [];
+  bool _isScanning = false;
+  String _scanProgress = '';
+  int _scanCount = 0;
+  Timer? _syncTimer;
+
+  // Metadata overrides and download status tracking
+  Map<String, Map<String, String>> _metadataOverrides = {};
+  final Set<String> _downloadingSongIds = {};
+  List<String> _likedSongIds = [];
+  List<PlaylistModel> _playlists = [];
+  Map<String, List<app.SongModel>> _genreMap = {};
+
+  MusicService(this._authService) {
+    _init();
+  }
+
+  Future<void> _init() async {
+    await _loadSongsFromDb();
+    await _loadMetadataOverrides();
+    await _loadLikedSongsAndPlaylists();
+    _startBackgroundSync();
+  }
+
+  Future<void> _loadSongsFromDb() async {
+    try {
+      final songs = await DatabaseHelper.instance.getAllSongs();
+      _localSongs = songs.where((s) => s.source == app.SongSource.local).toList();
+      _driveSongs = songs.where((s) => s.source == app.SongSource.googleDrive).toList();
+      _buildGenreMap();
+      notifyListeners();
+    } catch (e) {
+      appLogger.e('Error loading songs from database: $e');
+    }
+  }
+
+  void _startBackgroundSync() {
+    // Run every 15 minutes silently
+    _syncTimer = Timer.periodic(const Duration(minutes: 15), (_) {
+      scanGoogleDrive(silent: true);
+    });
+  }
+
+  void _buildGenreMap() {
+    _genreMap = {};
+    for (var song in allSongs) {
+      final genre = song.genre ?? 'Unknown';
+      _genreMap.putIfAbsent(genre, () => []).add(song);
+    }
+  }
+
+  @override
+  void dispose() {
+    _syncTimer?.cancel();
+    super.dispose();
+  }
+
+  List<app.SongModel> get localSongs => _localSongs;
+  List<app.SongModel> get driveSongs => _driveSongs;
+  List<app.SongModel> get allSongs => [..._localSongs, ..._driveSongs];
+  bool get isScanning => _isScanning;
+  String get scanProgress => _scanProgress;
+  int get scanCount => _scanCount;
+
+  Set<String> get downloadingSongIds => _downloadingSongIds;
+  Map<String, Map<String, String>> get metadataOverrides => _metadataOverrides;
+
+  List<app.SongModel> getSongsByGenre(String genre) => _genreMap[genre] ?? [];
+
+  Future<void> _loadMetadataOverrides() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final jsonStr = prefs.getString('wavvy_metadata_overrides');
+      if (jsonStr != null) {
+        final Map<String, dynamic> decoded = json.decode(jsonStr);
+        _metadataOverrides = decoded.map((key, value) => MapEntry(key, Map<String, String>.from(value)));
+      }
+    } catch (e) {
+      appLogger.e('Error loading metadata overrides: $e');
+    }
+  }
+
+  Future<void> updateSongMetadata(String songId, {required String title, required String artist, required String genre}) async {
+    _metadataOverrides[songId] = {
+      'title': title,
+      'artist': artist,
+      'genre': genre,
+    };
+    
+    // Update active lists
+    for (int i = 0; i < _localSongs.length; i++) {
+      if (_localSongs[i].id == songId) {
+        _localSongs[i] = _localSongs[i].copyWith(title: title, artist: artist, genre: genre);
+      }
+    }
+    for (int i = 0; i < _driveSongs.length; i++) {
+      if (_driveSongs[i].id == songId) {
+        _driveSongs[i] = _driveSongs[i].copyWith(title: title, artist: artist, genre: genre);
+      }
+    }
+    
+    _buildGenreMap();
+    notifyListeners();
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('wavvy_metadata_overrides', json.encode(_metadataOverrides));
+      
+      // Also persist explicitly to SQLite Database
+      await DatabaseHelper.instance.updateSongMetadata(songId, title, artist, genre);
+    } catch (e) {
+      appLogger.e('Error saving metadata overrides: $e');
+    }
+  }
+
+  Future<void> _loadLikedSongsAndPlaylists() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _likedSongIds = prefs.getStringList('wavvy_liked_song_ids') ?? [];
+      
+      final playlistsJson = prefs.getString('wavvy_playlists');
+      if (playlistsJson != null) {
+        final List<dynamic> decoded = json.decode(playlistsJson);
+        _playlists = decoded.map((p) => PlaylistModel.fromJson(p)).toList();
+      }
+    } catch (e) {
+      appLogger.e('Error loading liked songs/playlists: $e');
+    }
+    notifyListeners();
+  }
+
+  // Liked Songs
+  List<String> get likedSongIds => _likedSongIds;
+  
+  List<app.SongModel> get likedSongs {
+    final songsMap = {for (var s in allSongs) s.id: s};
+    return _likedSongIds
+        .map((id) => songsMap[id])
+        .whereType<app.SongModel>()
+        .toList();
+  }
+
+  bool isSongLiked(String id) => _likedSongIds.contains(id);
+
+  Future<void> toggleLikeSong(String id) async {
+    if (_likedSongIds.contains(id)) {
+      _likedSongIds.remove(id);
+    } else {
+      _likedSongIds.add(id);
+    }
+    notifyListeners();
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('wavvy_liked_song_ids', _likedSongIds);
+    } catch (e) {
+      appLogger.e('Error saving liked songs: $e');
+    }
+  }
+
+  // Playlists
+  List<PlaylistModel> get playlists => _playlists;
+
+  Future<void> createPlaylist(String name, String description, String? coverPath, List<String> songIds) async {
+    final cleanName = name.trim();
+    final cleanDesc = description.trim();
+
+    if (cleanName.isEmpty) throw Exception('Playlist name cannot be empty.');
+    if (cleanName.length > 50) throw Exception('Playlist name cannot exceed 50 characters.');
+    if (cleanDesc.length > 200) throw Exception('Description cannot exceed 200 characters.');
+
+    final newPlaylist = PlaylistModel(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      name: cleanName,
+      description: cleanDesc,
+      coverPath: coverPath,
+      songIds: songIds,
+    );
+    _playlists.add(newPlaylist);
+    notifyListeners();
+    await _savePlaylists();
+  }
+
+  Future<void> deletePlaylist(String id) async {
+    _playlists.removeWhere((p) => p.id == id);
+    notifyListeners();
+    await _savePlaylists();
+  }
+
+  Future<void> updatePlaylist(PlaylistModel updatedPlaylist) async {
+    final index = _playlists.indexWhere((p) => p.id == updatedPlaylist.id);
+    if (index != -1) {
+      _playlists[index] = updatedPlaylist;
+      notifyListeners();
+      await _savePlaylists();
+    }
+  }
+
+  Future<void> _savePlaylists() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final data = json.encode(_playlists.map((p) => p.toJson()).toList());
+      await prefs.setString('wavvy_playlists', data);
+    } catch (e) {
+      appLogger.e('Error saving playlists: $e');
+    }
+  }
+
+  // Statistics
+  int getGenreTrackCount(String targetGenre) {
+    int count = 0;
+    for (var song in _localSongs) {
+      if (song.genre != null && song.genre!.toLowerCase().contains(targetGenre.toLowerCase())) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  List<Map<String, dynamic>> getTopOfflineArtists() {
+    final artistCounts = <String, int>{};
+    for (var song in _localSongs) {
+      if (song.artist.isNotEmpty && song.artist != '<unknown>' && song.artist != 'Unknown Artist') {
+        artistCounts[song.artist] = (artistCounts[song.artist] ?? 0) + 1;
+      }
+    }
+    
+    var sortedArtists = artistCounts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+      
+    return sortedArtists.take(5).map((e) => {
+      'name': e.key,
+      'trackCount': e.value,
+    }).toList();
+  }
+
+  // Local device scanning
+  Future<int> scanLocalFiles() async {
+    _isScanning = true;
+    _scanProgress = 'Requesting storage permission...';
+    _scanCount = 0;
+    notifyListeners();
+
+    if (kIsWeb) {
+      _scanProgress = 'Scanning not available on Web.';
+      _isScanning = false;
+      notifyListeners();
+      return 0;
+    }
+
+    try {
+      // Request permissions
+      bool hasPermission = await _requestStoragePermission();
+      if (!hasPermission) {
+        _scanProgress = 'Permission denied.';
+        _isScanning = false;
+        notifyListeners();
+        return 0;
+      }
+
+      _scanProgress = 'Scanning local files...';
+      notifyListeners();
+
+      // Query audio files
+      final List<app.SongModel> localAudios = await _queryAudioFiles();
+      
+      _localSongs = localAudios;
+      
+      // Save to SQLite for persistence across restarts
+      await DatabaseHelper.instance.insertSongs(_localSongs);
+      
+      _scanCount = _localSongs.length;
+      _scanProgress = 'Found $_scanCount tracks.';
+      _buildGenreMap();
+    } catch (e) {
+      appLogger.e('Local scan error: $e');
+      _scanProgress = 'Error scanning local files.';
+    } finally {
+      _isScanning = false;
+      notifyListeners();
+    }
+    return _scanCount;
+  }
+
+  Future<bool> _requestStoragePermission() async {
+    var status = await Permission.audio.status;
+    if (status.isDenied) {
+      status = await Permission.audio.request();
+    }
+    
+    var storageStatus = await Permission.storage.status;
+    if (storageStatus.isDenied) {
+      storageStatus = await Permission.storage.request();
+    }
+    
+    return status.isGranted || storageStatus.isGranted;
+  }
+
+  Future<List<app.SongModel>> _queryAudioFiles() async {
+    final List<app.SongModel> songs = [];
+    final queriedSongs = await _audioQuery.querySongs(
+      sortType: null,
+      orderType: OrderType.ASC_OR_SMALLER,
+      uriType: UriType.EXTERNAL,
+      ignoreCase: true,
+    );
+
+    for (var song in queriedSongs) {
+      // Filter out tracks < 60000ms (1 minute) if duration exists
+      if (song.duration != null && song.duration! < 60000) {
+        continue;
+      }
+
+      final songId = song.id.toString();
+      String title = song.title;
+      String artist = song.artist ?? 'Unknown Artist';
+      String? genre = song.genre;
+
+      if (_metadataOverrides.containsKey(songId)) {
+        final override = _metadataOverrides[songId]!;
+        title = override['title'] ?? title;
+        artist = override['artist'] ?? artist;
+        genre = override['genre'] ?? genre;
+      }
+
+      songs.add(
+        app.SongModel(
+          id: songId,
+          title: title,
+          artist: artist,
+          album: song.album,
+          durationMs: song.duration,
+          filePath: song.data,
+          fileSize: song.size,
+          genre: genre,
+          source: app.SongSource.local,
+          isDownloaded: true,
+        ),
+      );
+    }
+    return songs;
+  }
+
+  // Google Drive scanning
+  Future<int> scanGoogleDrive({bool silent = false}) async {
+    if (!silent) {
+      _isScanning = true;
+      _scanProgress = 'Connecting to Google Drive...';
+      _scanCount = 0;
+      notifyListeners();
+    }
+
+    try {
+      final token = await _authService.getDriveToken();
+      if (token == null) {
+        if (!silent) {
+          _scanProgress = 'Please log in with Google to sync Drive.';
+          _isScanning = false;
+          notifyListeners();
+        }
+        return 0;
+      }
+
+      if (!silent) {
+        _scanProgress = 'Scanning Drive for audio files...';
+        notifyListeners();
+      }
+
+      final driveFiles = await _fetchDriveAudioFiles(token);
+      
+      _driveSongs = driveFiles.map((file) {
+        final songId = file['id'];
+        String title = file['name'];
+        String artist = 'Google Drive';
+        String genre = 'Unknown';
+        
+        if (_metadataOverrides.containsKey(songId)) {
+          final override = _metadataOverrides[songId]!;
+          title = override['title'] ?? title;
+          artist = override['artist'] ?? artist;
+          genre = override['genre'] ?? genre;
+        }
+
+        return app.SongModel(
+          id: songId,
+          title: title,
+          artist: artist,
+          fileSize: int.tryParse(file['size'] ?? '0'),
+          source: app.SongSource.googleDrive,
+          driveFileId: file['id'],
+          isDownloaded: false,
+          genre: genre,
+        );
+      }).toList();
+
+      // Save to SQLite
+      await DatabaseHelper.instance.insertSongs(_driveSongs);
+
+      if (!silent) {
+        _scanCount = _driveSongs.length;
+        _scanProgress = 'Synced $_scanCount tracks from Drive.';
+      }
+      _buildGenreMap();
+    } catch (e) {
+      appLogger.e('Drive scan error: $e');
+      if (!silent) {
+        _scanProgress = 'Error syncing with Google Drive.';
+      }
+    } finally {
+      if (!silent) {
+        _isScanning = false;
+        notifyListeners();
+      }
+    }
+    return _scanCount;
+  }
+
+  Future<Map<String, dynamic>> fetchDriveStorage() async {
+    final token = await _authService.getDriveToken(promptLogin: false);
+    if (token == null) return {'usage': '0', 'limit': '0'};
+
+    final uri = Uri.https('www.googleapis.com', '/drive/v3/about', {'fields': 'storageQuota'});
+    final response = await http.get(uri, headers: {
+      'Authorization': 'Bearer $token',
+      'Accept': 'application/json',
+    });
+
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body);
+      return data['storageQuota'] as Map<String, dynamic>;
+    } else {
+      throw Exception('Failed to fetch storage info: ${response.body}');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchDriveAudioFiles(String token) async {
+    final List<Map<String, dynamic>> allFiles = [];
+    String? pageToken;
+
+    do {
+      final queryParams = {
+        'q': "mimeType contains 'audio/' and trashed = false",
+        'fields': 'nextPageToken, files(id, name, mimeType, size)',
+        'spaces': 'drive',
+      };
+      
+      if (pageToken != null) {
+        queryParams['pageToken'] = pageToken;
+      }
+
+      final uri = Uri.https('www.googleapis.com', '/drive/v3/files', queryParams);
+
+      final response = await http.get(
+        uri,
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Accept': 'application/json',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        final files = List<Map<String, dynamic>>.from(data['files'] ?? []);
+        allFiles.addAll(files);
+        pageToken = data['nextPageToken'];
+      } else {
+        throw Exception('Failed to load Drive files: ${response.body}');
+      }
+    } while (pageToken != null);
+
+    return allFiles;
+  }
+
+  Future<void> downloadDriveSong(app.SongModel song) async {
+    final index = _driveSongs.indexWhere((s) => s.id == song.id);
+    if (index == -1) return;
+
+    _downloadingSongIds.add(song.id);
+    notifyListeners();
+
+    final token = await _authService.getDriveToken();
+    if (token == null) {
+      _downloadingSongIds.remove(song.id);
+      notifyListeners();
+      throw Exception('Not logged in to Google Drive');
+    }
+
+    final uri = Uri.https('www.googleapis.com', '/drive/v3/files/${song.driveFileId}', {'alt': 'media'});
+
+    try {
+      final response = await http.get(uri, headers: {
+        'Authorization': 'Bearer $token',
+      });
+
+      if (response.statusCode == 200) {
+        final bytes = response.bodyBytes;
+        
+        final downloadedSong = _driveSongs.removeAt(index);
+        downloadedSong.isDownloaded = true;
+        downloadedSong.audioBytes = bytes;
+        downloadedSong.playableUrl = Uri.dataFromBytes(bytes, mimeType: 'audio/mpeg').toString();
+        
+        // Save file to persistent storage
+        final appDocs = await getApplicationDocumentsDirectory();
+        final downloadsDir = Directory(p.join(appDocs.path, 'wavvy_downloads'));
+        if (!await downloadsDir.exists()) {
+          await downloadsDir.create(recursive: true);
+        }
+        final filePath = p.join(downloadsDir.path, '${downloadedSong.id}.mp3');
+        final file = File(filePath);
+        await file.writeAsBytes(bytes);
+
+        // Ensure any metadata overrides are applied
+        String title = downloadedSong.title;
+        String artist = downloadedSong.artist;
+        String? genre = downloadedSong.genre;
+        if (_metadataOverrides.containsKey(downloadedSong.id)) {
+          final override = _metadataOverrides[downloadedSong.id]!;
+          title = override['title'] ?? title;
+          artist = override['artist'] ?? artist;
+          genre = override['genre'] ?? genre;
+        }
+
+        final updatedSong = downloadedSong.copyWith(
+          title: title,
+          artist: artist,
+          genre: genre,
+          filePath: filePath,
+          playableUrl: filePath,
+          isDownloaded: true,
+          source: app.SongSource.local,
+        );
+        updatedSong.audioBytes = bytes; // keep in memory for immediate playback if needed
+        
+        _localSongs.add(updatedSong);
+        await DatabaseHelper.instance.insertOrUpdateSong(updatedSong);
+      } else {
+        throw Exception('Download failed: ${response.statusCode}');
+      }
+    } catch (e) {
+      appLogger.e('Download error: $e');
+      rethrow;
+    } finally {
+      _downloadingSongIds.remove(song.id);
+      notifyListeners();
+    }
+  }
+
+  Future<String?> shareDriveFile(String fileId) async {
+    final token = await _authService.getDriveToken();
+    if (token == null) throw Exception('Not logged in to Google Drive');
+
+    final uri = Uri.https('www.googleapis.com', '/drive/v3/files/$fileId/permissions');
+    
+    final response = await http.post(
+      uri,
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: json.encode({
+        'role': 'reader',
+        'type': 'anyone',
+      }),
+    );
+
+    if (response.statusCode == 200) {
+      final data = json.decode(response.body);
+      return data['id']; // Permission ID, needed to revoke
+    } else {
+      appLogger.e('Failed to share Drive file: ${response.body}');
+      return null;
+    }
+  }
+
+  Future<void> unshareDriveFile(String fileId, String permissionId) async {
+    final token = await _authService.getDriveToken();
+    if (token == null) return;
+
+    final uri = Uri.https('www.googleapis.com', '/drive/v3/files/$fileId/permissions/$permissionId');
+    
+    await http.delete(
+      uri,
+      headers: {
+        'Authorization': 'Bearer $token',
+      },
+    );
+  }
+}

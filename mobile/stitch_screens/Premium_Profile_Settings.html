@@ -1,0 +1,351 @@
+<!DOCTYPE html><html class="dark" lang="en" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Profile Settings - Wavvy</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+                "on-tertiary": "#512313",
+                "on-primary": "#5c1900",
+                "outline": "#aa897f",
+                "tertiary-fixed": "#ffdbd0",
+                "surface": "#131313",
+                "tertiary": "#ffb59d",
+                "surface-bright": "#3a3939",
+                "on-tertiary-fixed-variant": "#6c3927",
+                "on-secondary-fixed-variant": "#474747",
+                "surface-container-lowest": "#0e0e0e",
+                "secondary-fixed": "#e4e2e1",
+                "drive-blue": "#2196F3",
+                "secondary-fixed-dim": "#c8c6c5",
+                "inverse-primary": "#ab3600",
+                "primary-container": "#ff5f1f",
+                "secondary": "#c8c6c5",
+                "on-tertiary-container": "#4c2010",
+                "primary-fixed": "#ffdbcf",
+                "on-secondary": "#303030",
+                "success-green": "#4CAF50",
+                "tertiary-container": "#c6846e",
+                "on-surface-variant": "#E3BFB3",
+                "on-tertiary-fixed": "#360f03",
+                "surface-tint": "#ffb59c",
+                "primary": "#ffb59c",
+                "background": "#131313",
+                "error-container": "#93000a",
+                "on-secondary-container": "#b6b5b4",
+                "on-background": "#e5e2e1",
+                "surface-dim": "#131313",
+                "surface-container": "#201f1f",
+                "on-primary-fixed-variant": "#832700",
+                "on-secondary-fixed": "#1b1c1c",
+                "surface-card": "#1E1E1E",
+                "surface-variant": "#353534",
+                "outline-variant": "#5B4138",
+                "primary-fixed-dim": "#ffb59c",
+                "inverse-on-surface": "#313030",
+                "surface-container-highest": "#353534",
+                "on-error": "#690005",
+                "on-error-container": "#ffdad6",
+                "tertiary-fixed-dim": "#ffb59d",
+                "drive-yellow": "#FFC107",
+                "surface-container-high": "#2a2a2a",
+                "error": "#ffb4ab",
+                "on-primary-container": "#561700",
+                "on-surface": "#e5e2e1",
+                "surface-container-low": "#1c1b1b",
+                "secondary-container": "#474747",
+                "on-primary-fixed": "#390c00",
+                "inverse-surface": "#e5e2e1"
+        },
+        "borderRadius": {
+                "DEFAULT": "0.25rem",
+                "lg": "0.5rem",
+                "xl": "0.75rem",
+                "2xl": "1rem",
+                "3xl": "1.5rem",
+                "full": "9999px"
+        },
+        "spacing": {
+                "stack-sm": "8px",
+                "gutter": "12px",
+                "stack-md": "16px",
+                "stack-lg": "32px",
+                "stack-xl": "48px",
+                "margin-mobile": "20px",
+                "base": "4px",
+                "margin-tablet": "24px"
+        },
+        "fontFamily": {
+                "body-md": ["Manrope"],
+                "headline-lg": ["Manrope"],
+                "body-lg": ["Manrope"],
+                "headline-lg-mobile": ["Manrope"],
+                "title-md": ["Manrope"],
+                "label-sm": ["Manrope"],
+                "display-lg": ["Manrope"]
+        },
+        "fontSize": {
+                "body-md": ["14px", {"lineHeight": "22px", "fontWeight": "400"}],
+                "headline-lg": ["32px", {"lineHeight": "40px", "fontWeight": "700"}],
+                "body-lg": ["16px", {"lineHeight": "24px", "fontWeight": "400"}],
+                "headline-lg-mobile": ["28px", {"lineHeight": "36px", "fontWeight": "800"}],
+                "title-md": ["18px", {"lineHeight": "24px", "fontWeight": "600"}],
+                "label-sm": ["12px", {"lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "600"}],
+                "display-lg": ["48px", {"lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "800"}]
+        }
+},
+    },
+  }
+</script>
+<style>
+        body {
+            font-family: 'Manrope', sans-serif;
+            background-color: #080808; /* Deepest ink black */
+            color: #e5e2e1;
+            min-height: max(884px, 100dvh);
+        }
+        .surface-card {
+            background-color: #121212;
+            border: 1px solid rgba(255, 255, 255, 0.03);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+        .input-field {
+            background-color: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            transition: all 0.2s ease;
+        }
+        .input-field:focus {
+            background-color: rgba(255, 255, 255, 0.04);
+            border-color: #FF5F1F;
+            outline: none;
+            box-shadow: 0 0 0 1px #FF5F1F;
+        }
+        
+        /* Custom Switch */
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #FF5F1F;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #FF5F1F;
+            box-shadow: 0 0 12px rgba(255, 95, 31, 0.4);
+        }
+        .toggle-checkbox:checked + .toggle-label:after {
+            transform: translateX(24px);
+            border-color: white;
+        }
+        .toggle-label {
+            width: 52px;
+            height: 28px;
+            background-color: #2a2a2a;
+            border-radius: 9999px;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .toggle-label:after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 24px;
+            height: 24px;
+            background-color: white;
+            border-radius: 50%;
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        /* Hide scrollbar for clean UI */
+        ::-webkit-scrollbar {
+            display: none;
+        }
+    </style>
+</head>
+<body class="flex flex-col antialiased selection:bg-primary-container selection:text-white" style="font-family: Manrope, sans-serif; background-color: rgb(19, 19, 19); color: rgb(229, 226, 225); min-height: max(884px, 100dvh);">
+<!-- TopAppBar -->
+<header class="flex justify-between items-center px-margin-mobile w-full py-6 backdrop-blur-md top-0 z-50 sticky transition-colors duration-200 bg-[#131313]/90">
+<button class="text-on-surface hover:text-white transition-colors">
+<span class="material-symbols-outlined text-2xl">arrow_back</span>
+</button>
+<div class="flex items-center gap-2">
+<span class="font-headline-lg-mobile text-headline-lg-mobile text-primary-container font-extrabold tracking-tight">Profile</span>
+</div>
+<button class="text-on-surface hover:text-white transition-colors">
+<span class="material-symbols-outlined text-2xl">more_vert</span>
+</button>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 px-margin-mobile pb-[120px] flex flex-col gap-stack-xl overflow-y-auto max-w-3xl mx-auto w-full">
+<!-- Header / Intro -->
+<div class="mt-2 text-center md:text-left">
+<p class="font-label-sm text-label-sm text-primary-container tracking-[0.2em] uppercase mb-3">Profile Settings</p>
+<p class="font-body-lg text-body-lg text-on-surface-variant max-w-md">Manage your public presence and listening preferences.</p>
+</div>
+<!-- User Info Section -->
+<section class="surface-card rounded-3xl p-6 md:p-8 flex flex-col gap-8">
+<div class="flex flex-col md:flex-row items-center md:items-start gap-8">
+<div class="flex flex-col items-center gap-4">
+<div class="w-32 h-32 md:w-40 md:h-40 rounded-full bg-surface-variant overflow-hidden border border-outline-variant/30 relative group cursor-pointer shadow-2xl">
+<img alt="Moosa Ali Profile Picture" class="w-full h-full object-cover" data-alt="A close-up portrait of a young adult male with dark hair and a beard, wearing a casual shirt, standing outdoors in a natural setting. The image is cropped in a perfect circle, serving as an avatar placeholder. The lighting is natural and bright, conveying a friendly and approachable mood within a modern digital interface context." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDr-8_QP-Xq1UUoGKAm_NwmbE9zRF8y8ykH590grZreeDM1aoq1o6E1NvYy52bU1CaHB-cb8yS1lXP1CyfLqIVkv977vfLMeJ4rv-cTF3Y_cazOQtWm82YiH0f1ELBMKHOE1d_2zWss9X57F0QzRmC8ZVY47xjXU5gBbUkNvt3rF8r9sY05EU2B19BflgviCxHi8x4QLjGfiX-ujw29TYRfVkkz84EwSHPqA9xivhmaXajRzPlotARxG6Wye3IXoiDSLob9fnaoWnzW">
+<div class="absolute inset-0 bg-black/60 backdrop-blur-sm flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300">
+<span class="material-symbols-outlined text-white text-3xl mb-1">photo_camera</span>
+</div>
+</div>
+<button class="font-label-sm text-label-sm text-primary-container hover:text-white transition-colors tracking-widest uppercase">Change Photo</button>
+</div>
+<div class="flex flex-col gap-6 w-full flex-1">
+<div class="flex flex-col gap-2">
+<label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-[0.15em]">Username</label>
+<input class="input-field rounded-xl px-5 py-4 font-body-lg text-body-lg text-white w-full bg-surface-container-low" type="text" value="@moosaali">
+<span class="font-label-sm text-label-sm text-on-surface-variant/50 mt-1">Can change on 6/7/2026</span>
+</div>
+<div class="flex flex-col gap-2">
+<label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-[0.15em]">Display Name</label>
+<input class="input-field rounded-xl px-5 py-4 font-body-lg text-body-lg text-white w-full bg-surface-container-low" type="text" value="Moosa Ali">
+</div>
+<div class="flex flex-col gap-2">
+<label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-[0.15em]">Bio</label>
+<textarea class="input-field rounded-xl px-5 py-4 font-body-lg text-body-lg text-white w-full resize-none" rows="3">Ki hal e theek oo na</textarea>
+</div>
+</div>
+</div>
+</section>
+<!-- Cloud Storage -->
+<section class="flex flex-col gap-4">
+<div class="px-2">
+<h2 class="font-title-md text-xl text-white mb-2 font-bold tracking-tight">Cloud Storage</h2>
+<p class="font-body-md text-body-md text-on-surface-variant">Manage your Google Drive connection and sync status.</p>
+</div>
+<div class="surface-card rounded-3xl p-6 md:p-8 flex flex-col gap-6">
+<div class="flex items-center gap-5">
+<div class="w-14 h-14 rounded-2xl bg-[#1A1A1A] border border-white/5 flex items-center justify-center shadow-inner">
+<svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+<path d="M7 19L12 10L17 19H7Z" fill="#FFC107"></path>
+<path d="M12 10L7 1L2 10L7 19L12 10Z" fill="#4CAF50"></path>
+<path d="M12 10L17 1L22 10L17 19L12 10Z" fill="#2196F3"></path>
+</svg>
+</div>
+<div class="flex-1">
+<p class="font-title-md text-lg text-white font-bold mb-1">moosali2367@gmail.com</p>
+<p class="font-body-md text-on-surface-variant text-sm">Connected via Google Drive</p>
+</div>
+</div>
+<div class="w-full h-[1px] bg-white/5 my-2"></div>
+<div class="flex flex-col gap-3">
+<div class="flex justify-between font-label-sm text-label-sm text-on-surface-variant tracking-[0.1em] uppercase">
+<span class="">Storage Usage</span>
+<span class="text-white font-bold">14.61 GB / 15.00 GB</span>
+</div>
+<div class="h-2.5 w-full bg-[#1A1A1A] rounded-full overflow-hidden border border-white/5">
+<div class="h-full bg-gradient-to-r from-primary-container to-[#ff8c61] rounded-full" style="width: 97%;"></div>
+</div>
+</div>
+<div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 mt-2">
+<div class="flex items-center gap-2 text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[18px]">schedule</span>
+<span class="">Last synced: Jun 6, 9:00 PM</span>
+</div>
+<div class="flex gap-3 w-full sm:w-auto">
+<button class="flex-1 sm:flex-none bg-primary-container/10 text-primary-container border border-primary-container/30 px-6 py-3 rounded-full font-label-sm text-label-sm font-bold hover:bg-primary-container hover:text-white transition-all duration-300 tracking-wider uppercase">Sync Now</button>
+<button class="flex-1 sm:flex-none bg-transparent border border-white/10 text-on-surface px-6 py-3 rounded-full font-label-sm text-label-sm hover:bg-white/5 transition-all duration-300 tracking-wider uppercase">Disconnect</button>
+</div>
+</div>
+</div>
+</section>
+<!-- Privacy -->
+<section class="flex flex-col gap-4">
+<div class="px-2">
+<h2 class="font-title-md text-xl text-white mb-2 font-bold tracking-tight">Privacy</h2>
+<p class="font-body-md text-body-md text-on-surface-variant">Control what others can see on your profile.</p>
+</div>
+<div class="surface-card rounded-3xl flex flex-col overflow-hidden">
+<div class="p-6 md:p-8 flex justify-between items-center border-b border-white/5 hover:bg-white/[0.02] transition-colors">
+<div class="flex-1 pr-6">
+<p class="font-title-md text-lg text-white font-bold mb-2">Public Listening Activity</p>
+<p class="font-body-md text-on-surface-variant text-sm leading-relaxed">Allow friends to see what you're currently listening to.</p>
+</div>
+<div>
+<input checked="" class="hidden toggle-checkbox" id="toggle-public" type="checkbox">
+<label class="toggle-label block" for="toggle-public"></label>
+</div>
+</div>
+<div class="p-6 md:p-8 flex justify-between items-center hover:bg-white/[0.02] transition-colors">
+<div class="flex-1 pr-6">
+<p class="font-title-md text-lg text-white font-bold mb-2">Recently Played</p>
+<p class="font-body-md text-on-surface-variant text-sm leading-relaxed">Show your recently played tracks on your public profile.</p>
+</div>
+<div>
+<input checked="" class="hidden toggle-checkbox" id="toggle-recent" type="checkbox">
+<label class="toggle-label block" for="toggle-recent"></label>
+</div>
+</div>
+</div>
+</section>
+<!-- Active Sessions -->
+<section class="flex flex-col gap-4">
+<div class="px-2">
+<h2 class="font-title-md text-xl text-white mb-2 font-bold tracking-tight">Active Sessions</h2>
+<p class="font-body-md text-body-md text-on-surface-variant">Devices currently logged into your Wavvy account.</p>
+</div>
+<div class="surface-card rounded-3xl p-6 md:p-8 flex items-center justify-between">
+<div class="flex items-center gap-5">
+<div class="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center">
+<span class="material-symbols-outlined text-white">computer</span>
+</div>
+<div>
+<div class="flex items-center gap-3 mb-1">
+<p class="font-title-md text-lg text-white font-bold">Windows Workstation</p>
+<span class="bg-primary-container/20 text-primary-container border border-primary-container/30 font-label-sm text-label-sm px-2.5 py-1 rounded-md text-[10px] tracking-wider uppercase">Current</span>
+</div>
+<p class="font-body-md text-on-surface-variant text-sm">moosali2367@gmail.com</p>
+</div>
+</div>
+<button class="bg-transparent border border-primary-container/30 text-primary-container px-6 py-2.5 rounded-full font-label-sm text-label-sm font-bold hover:bg-primary-container/10 transition-all tracking-widest uppercase ml-4 whitespace-nowrap">Log Out</button>
+</div>
+</section>
+<!-- Share Anonymous Stats -->
+<section class="flex flex-col gap-4">
+<div class="px-2">
+<h2 class="font-title-md text-xl text-white mb-2 font-bold tracking-tight">Share Anonymous Stats</h2>
+<p class="font-body-md text-body-md text-on-surface-variant">Share aggregate listening statistics without revealing specific tracks.</p>
+</div>
+<div class="surface-card rounded-3xl p-6 md:p-8 flex justify-between items-center hover:bg-white/[0.02] transition-colors">
+<div class="flex-1 pr-6">
+<p class="font-title-md text-lg text-white font-bold mb-2">Share Anonymous Stats</p>
+<p class="font-body-md text-primary-container text-sm font-semibold tracking-wide uppercase">Enabled</p>
+</div>
+<div>
+<input checked="" class="hidden toggle-checkbox" id="toggle-stats" type="checkbox">
+<label class="toggle-label block" for="toggle-stats"></label>
+</div>
+</div>
+</section>
+<!-- Logo Branding -->
+<div class="flex justify-center mt-8 mb-4 opacity-50">
+<div class="flex items-center gap-2">
+<svg fill="none" height="24" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+<path d="M2.5 12C2.5 12 5.5 4 12 4C18.5 4 21.5 12 21.5 12C21.5 12 18.5 20 12 20C5.5 20 2.5 12 2.5 12Z" stroke="#FF5F1F" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+<path d="M12 15C13.6569 15 15 13.6569 15 12C15 10.3431 13.6569 9 12 9C10.3431 9 9 10.3431 9 12C9 13.6569 10.3431 15 12 15Z" stroke="#FF5F1F" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+</svg>
+<span class="font-headline-lg font-bold text-white text-xl tracking-tight">Wavvy</span>
+</div>
+</div>
+</main>
+<!-- Floating Action / Save Button Container -->
+<div class="fixed bottom-0 left-0 w-full p-6 md:p-8 bg-gradient-to-t to-transparent pb-8 from-[#131313] via-[#131313]/90">
+<div class="max-w-3xl mx-auto">
+<button class="w-full bg-primary-container text-white py-5 rounded-full font-title-md text-lg font-bold shadow-[0_8px_32px_rgba(255,95,31,0.3)] hover:shadow-[0_12px_40px_rgba(255,95,31,0.4)] hover:bg-[#ff733d] hover:scale-[1.01] active:scale-[0.99] transition-all duration-300">
+            Save Changes
+        </button>
+</div>
+</div>
+
+
+</body></html>

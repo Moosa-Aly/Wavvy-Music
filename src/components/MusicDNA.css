@@ -1,0 +1,211 @@
+.music-dna {
+  background: linear-gradient(145deg, rgba(24, 24, 24, 0.95) 0%, rgba(36, 34, 32, 0.95) 100%);
+  border: 1px solid rgba(255, 181, 156, 0.12);
+  border-radius: 20px;
+  padding: 24px;
+  margin-bottom: 24px;
+  position: relative;
+  overflow: hidden;
+}
+
+.music-dna::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 181, 156, 0.3) 50%, transparent 100%);
+}
+
+.music-dna h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-on-surface);
+  margin: 0 0 20px;
+}
+
+.music-dna h3 .material-symbols-outlined {
+  font-size: 22px;
+  color: var(--color-primary);
+}
+
+.loading-state,
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  text-align: center;
+}
+
+.loading-state .material-symbols-outlined,
+.empty-state .material-symbols-outlined {
+  font-size: 48px;
+  color: var(--color-primary);
+  opacity: 0.5;
+  margin-bottom: 12px;
+  animation: spin 2s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.empty-state .material-symbols-outlined {
+  animation: none;
+}
+
+.loading-state p,
+.empty-state p {
+  color: var(--color-on-surface-variant);
+  font-size: 14px;
+  margin: 0;
+}
+
+.dna-container {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 20px;
+}
+
+.dna-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+  width: 200px;
+  height: 200px;
+  flex-shrink: 0;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 16px;
+  border: 1px solid rgba(255, 181, 156, 0.15);
+}
+
+.dna-cell {
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  transition: all 0.3s ease;
+  animation: cellFadeIn 0.5s ease forwards;
+  opacity: 0;
+}
+
+.dna-cell:hover {
+  transform: scale(1.2);
+  z-index: 10;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+@keyframes cellFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.dna-legend {
+  flex: 1;
+}
+
+.dna-legend h4 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-on-surface-variant);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 0 0 12px;
+}
+
+.legend-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: rgba(255, 181, 156, 0.05);
+  border-radius: 10px;
+  transition: all 0.2s ease;
+}
+
+.legend-item:hover {
+  background: rgba(255, 181, 156, 0.1);
+  transform: translateX(4px);
+}
+
+.legend-color {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.legend-name {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-on-surface);
+}
+
+.legend-percentage {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-primary);
+  min-width: 40px;
+  text-align: right;
+}
+
+.dna-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background: linear-gradient(135deg, rgba(255, 181, 156, 0.08) 0%, rgba(255, 181, 156, 0.03) 100%);
+  border: 1px solid rgba(255, 181, 156, 0.15);
+  border-radius: 12px;
+}
+
+.dna-info p {
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dna-info .material-symbols-outlined {
+  font-size: 18px;
+  color: var(--color-primary);
+}
+
+@media (max-width: 720px) {
+  .dna-container {
+    flex-direction: column;
+    align-items: center;
+  }
+  
+  .dna-grid {
+    width: 180px;
+    height: 180px;
+  }
+  
+  .dna-legend {
+    width: 100%;
+  }
+}

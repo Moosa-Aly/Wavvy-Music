@@ -1,0 +1,227 @@
+import 'utils/logger.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:provider/provider.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_displaymode/flutter_displaymode.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'theme/app_theme.dart';
+import 'theme/app_colors.dart';
+import 'theme/app_typography.dart';
+import 'services/auth_service.dart';
+import 'services/music_service.dart';
+import 'services/settings_service.dart';
+import 'services/room_service.dart';
+import 'services/friends_service.dart';
+import 'screens/login_screen.dart';
+import 'screens/onboarding_screen.dart';
+import 'screens/main_shell.dart';
+import 'services/audio_player_service.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await dotenv.load(fileName: ".env");
+
+  // Initialize Supabase
+  await Supabase.initialize(
+    url: dotenv.env['SUPABASE_URL']!,
+    publishableKey: dotenv.env['SUPABASE_ANON_KEY']!,
+  );
+
+  // Initialize Firebase (supports both native android google-services.json and web config)
+  await Firebase.initializeApp(
+    options: kIsWeb
+        ? FirebaseOptions(
+            apiKey: dotenv.env['FIREBASE_API_KEY'] ?? '',
+            authDomain: dotenv.env['FIREBASE_AUTH_DOMAIN'] ?? '',
+            projectId: dotenv.env['FIREBASE_PROJECT_ID'] ?? '',
+            storageBucket: dotenv.env['FIREBASE_STORAGE_BUCKET'] ?? '',
+            messagingSenderId: dotenv.env['FIREBASE_MESSAGING_SENDER_ID'] ?? '',
+            appId: dotenv.env['FIREBASE_APP_ID'] ?? '',
+          )
+        : null,
+  );
+
+  // Activate Firebase App Check — blocks unauthorized API calls
+  if (!kIsWeb) {
+    await FirebaseAppCheck.instance.activate(
+      // Use Play Integrity on Android, Device Check on iOS for production
+      androidProvider: kReleaseMode
+          ? AndroidProvider.playIntegrity
+          : AndroidProvider.debug,
+      appleProvider: kReleaseMode
+          ? AppleProvider.deviceCheck
+          : AppleProvider.debug,
+    );
+  }
+
+  // Force dark status bar + navigation bar
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    systemNavigationBarColor: Color(0xFF131313),
+    systemNavigationBarIconBrightness: Brightness.light,
+  ));
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  
+  // Lock app to portrait mode only
+  SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+  ]);
+
+  // Enable high refresh rate (90Hz/120Hz) on Android
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    try {
+      await FlutterDisplayMode.setHighRefreshRate();
+    } catch (e) {
+      appLogger.e('Failed to set high refresh rate: $e');
+    }
+  }
+
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AuthService()),
+        ChangeNotifierProxyProvider<AuthService, MusicService>(
+          create: (context) => MusicService(Provider.of<AuthService>(context, listen: false)),
+          update: (context, auth, previous) => previous ?? MusicService(auth),
+        ),
+        ChangeNotifierProvider(create: (_) => SettingsService()),
+        ChangeNotifierProxyProvider<MusicService, RoomService>(
+          create: (context) => RoomService(Provider.of<MusicService>(context, listen: false)),
+          update: (context, musicService, previous) => previous ?? RoomService(musicService),
+        ),
+        ChangeNotifierProvider(create: (_) => FriendsService()),
+        ChangeNotifierProxyProvider2<SettingsService, RoomService, AudioPlayerService>(
+          create: (context) => AudioPlayerService(),
+          update: (context, settings, room, player) {
+            final p = player ?? AudioPlayerService();
+            if (settings.isInitialized) {
+              p.setVolume(settings.defaultVolume / 100.0);
+            }
+            p.attachRoomService(room);
+            return p;
+          },
+        ),
+      ],
+      child: const WavvyMusicApp(),
+    ),
+  );
+}
+
+class WavvyMusicApp extends StatelessWidget {
+  const WavvyMusicApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Wavvy Music',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.darkTheme,
+      home: const AuthGate(),
+    );
+  }
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final authService = Provider.of<AuthService>(context);
+
+    if (authService.isLoading) {
+      return const SplashLoadingScreen();
+    }
+
+    if (authService.hasSkippedAuth || authService.firebaseUser != null) {
+      if (authService.onboardingCompleted) {
+        return const MainShell();
+      } else {
+        return const OnboardingScreen();
+      }
+    }
+
+    return const LoginScreen();
+  }
+}
+
+class SplashLoadingScreen extends StatefulWidget {
+  const SplashLoadingScreen({super.key});
+
+  @override
+  State<SplashLoadingScreen> createState() => _SplashLoadingScreenState();
+}
+
+class _SplashLoadingScreenState extends State<SplashLoadingScreen>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _scaleAnimation;
+  late Animation<double> _opacityAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+    )..repeat(reverse: true);
+
+    _scaleAnimation = Tween<double>(begin: 0.92, end: 1.05).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+    );
+
+    _opacityAnimation = Tween<double>(begin: 0.6, end: 1.0).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: Center(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, child) {
+            return Transform.scale(
+              scale: _scaleAnimation.value,
+              child: Opacity(
+                opacity: _opacityAnimation.value,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Image.asset(
+                      'assets/images/logo.png',
+                      width: 80,
+                      height: 80,
+                    ),
+                    const SizedBox(height: 24),
+                    Text(
+                      'Wavvy',
+                      style: AppTypography.displayLg.copyWith(
+                        color: AppColors.primaryContainer,
+                        fontSize: 48,
+                        letterSpacing: -1.0,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
