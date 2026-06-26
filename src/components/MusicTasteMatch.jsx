@@ -3,8 +3,7 @@ import { useAudio } from '../store/AudioContext';
 import { useFriends } from '../store/FriendsContext';
 import { AuthContext } from '../store/AuthContext';
 import { useContext } from 'react';
-import { collection, getDocs, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { supabase } from '../utils/supabase';
 import './MusicTasteMatch.css';
 
 const MusicTasteMatch = ({ friend }) => {
@@ -28,17 +27,20 @@ const MusicTasteMatch = ({ friend }) => {
     setLoading(true);
 
     try {
-      // Get friend's playCounts from Firestore
-      const playCountsRef = collection(db, 'users', friend.friendUid, 'playCounts');
-      const playCountsSnapshot = await getDocs(playCountsRef);
+      // Get friend's playCounts from Supabase
+      const { data: playCountsData, error } = await supabase
+        .from('play_counts')
+        .select('*')
+        .eq('user_uid', friend.friendUid);
+        
+      if (error) throw error;
       
       const playData = [];
       const artistCounts = {};
 
-      playCountsSnapshot.forEach(doc => {
-        const data = doc.data();
-        const title = doc.id;
-        let artist = data.artist || 'Unknown Artist';
+      (playCountsData || []).forEach(row => {
+        const title = row.song_title;
+        let artist = row.artist || 'Unknown Artist';
 
         // Fallback: If artist is unknown, try to find it in the local library by title
         if (artist === 'Unknown Artist' && categorizedLibrary?.all) {
@@ -52,13 +54,13 @@ const MusicTasteMatch = ({ friend }) => {
 
         playData.push({
           title,
-          count: data.count || 0,
+          count: row.count || 0,
           artist
         });
 
         // Aggregate artist counts
         if (artist !== 'Unknown Artist') {
-          artistCounts[artist] = (artistCounts[artist] || 0) + (data.count || 1);
+          artistCounts[artist] = (artistCounts[artist] || 0) + (row.count || 1);
         }
       });
 

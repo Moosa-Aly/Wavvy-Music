@@ -7,6 +7,7 @@ import '../services/audio_player_service.dart';
 import '../services/lyrics_service.dart';
 import '../models/lyric_line.dart';
 import '../models/song_model.dart';
+import '../widgets/shimmer_loading.dart';
 
 class LyricsScreen extends StatefulWidget {
   const LyricsScreen({super.key});
@@ -151,8 +152,12 @@ class _LyricsScreenState extends State<LyricsScreen> {
 
   Widget _buildBody() {
     if (_isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primaryContainer),
+      return const Padding(
+        padding: EdgeInsets.only(top: 64.0),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ShimmerLyricsBlock(),
+        ),
       );
     }
 
@@ -181,8 +186,9 @@ class _LyricsScreenState extends State<LyricsScreen> {
 
     return SingleChildScrollView(
       controller: _scrollController,
-      padding: EdgeInsets.symmetric(horizontal: 24, vertical: halfHeight - 60),
+      padding: EdgeInsets.symmetric(horizontal: 40, vertical: halfHeight - 60),
       physics: const BouncingScrollPhysics(),
+      clipBehavior: Clip.hardEdge,
       child: Column(
         children: List.generate(_lyrics.length, (index) {
           final isActive = isSynced ? index == _currentIndex : false;
@@ -201,38 +207,40 @@ class _LyricsScreenState extends State<LyricsScreen> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(vertical: 18),
               color: Colors.transparent, // Makes the full width tappable
-              child: AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 300),
-                style: isActive
-                    ? AppTypography.displayLg.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 34,
-                        height: 1.3,
-                        letterSpacing: -0.5,
-                        shadows: [
-                          Shadow(
-                            color: AppColors.primaryContainer.withValues(alpha: 0.5),
-                            blurRadius: 24,
-                          ),
-                          Shadow(
-                            color: AppColors.primaryContainer.withValues(alpha: 0.2),
-                            blurRadius: 48,
-                          ),
-                        ],
-                      )
-                    : AppTypography.displayLg.copyWith(
-                        color: isPassed
+              child: AnimatedScale(
+                scale: isActive ? 1.2 : 1.0,
+                duration: const Duration(milliseconds: 400),
+                curve: Curves.easeOutCubic,
+                child: AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 400),
+                  curve: Curves.easeOutCubic,
+                  style: AppTypography.displayLg.copyWith(
+                    color: isActive
+                        ? AppColors.primary
+                        : (isPassed
                             ? AppColors.onSurfaceVariant.withValues(alpha: 0.25)
-                            : (isSynced ? AppColors.onSurfaceVariant.withValues(alpha: 0.5) : AppColors.onSurface),
-                        fontWeight: isSynced ? FontWeight.w700 : FontWeight.w600,
-                        fontSize: isSynced ? 28 : 24,
-                        height: 1.3,
-                        letterSpacing: -0.5,
-                      ),
-                child: Text(
-                  lyric.text,
-                  textAlign: TextAlign.center,
+                            : (isSynced ? AppColors.onSurfaceVariant.withValues(alpha: 0.5) : AppColors.onSurface)),
+                    fontWeight: isActive ? FontWeight.w800 : (isSynced ? FontWeight.w700 : FontWeight.w600),
+                    fontSize: isSynced ? 28 : 24,
+                    height: 1.3,
+                    letterSpacing: -0.5,
+                    shadows: isActive
+                        ? [
+                            Shadow(
+                              color: AppColors.primaryContainer.withValues(alpha: 0.5),
+                              blurRadius: 24,
+                            ),
+                            Shadow(
+                              color: AppColors.primaryContainer.withValues(alpha: 0.2),
+                              blurRadius: 48,
+                            ),
+                          ]
+                        : [],
+                  ),
+                  child: Text(
+                    lyric.text,
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
             ),
@@ -256,26 +264,35 @@ class _LyricsScreenState extends State<LyricsScreen> {
               size: 32,
             ),
           ),
-          Column(
-            children: [
-              Text(
-                'LYRICS',
-                style: AppTypography.labelSm.copyWith(
-                  color: AppColors.primaryContainer,
-                  letterSpacing: 2.5,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 10,
+          Expanded(
+            child: Column(
+              children: [
+                Text(
+                  'LYRICS',
+                  style: AppTypography.labelSm.copyWith(
+                    color: AppColors.primaryContainer,
+                    letterSpacing: 2.5,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 10,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                _currentTrack?.title ?? 'Unknown',
-                style: AppTypography.labelSm.copyWith(
-                  color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
-                  fontSize: 10,
+                const SizedBox(height: 2),
+                SizedBox(
+                  height: 16,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    child: Text(
+                      _currentTrack?.title ?? 'Unknown',
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           IconButton(
             onPressed: () {},

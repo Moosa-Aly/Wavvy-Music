@@ -2,25 +2,28 @@ import 'dart:math' as math;
 import 'dart:io' show File;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../theme/app_colors.dart';
 
 class DesktopVinylDisc extends StatelessWidget {
   final String? imageUrl;
   final String? songTitle;
   final bool isPlaying;
+  final double angle;
 
   const DesktopVinylDisc({
     super.key,
     this.imageUrl,
     this.songTitle,
     this.isPlaying = false,
+    this.angle = 0.0,
   });
 
   @override
   Widget build(BuildContext context) {
-    const double shellSize = 220.0;
-    const double recordSize = 212.0;
-    const double labelSize = 120.0;
+    const double shellSize = 280.0;
+    const double recordSize = 270.0;
+    const double labelSize = 160.0;
 
     return SizedBox(
       width: shellSize,
@@ -92,11 +95,14 @@ class DesktopVinylDisc extends StatelessWidget {
           ),
 
           // 2. playlist-vinyl-cover
-          Container(
-            width: recordSize,
-            height: recordSize,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
+          RepaintBoundary(
+            child: Transform.rotate(
+              angle: angle,
+              child: Container(
+              width: recordSize,
+              height: recordSize,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
               color: const Color(0xFF070707),
               border: Border.all(
                 color: const Color.fromRGBO(255, 181, 156, 0.22),
@@ -230,9 +236,9 @@ class DesktopVinylDisc extends StatelessWidget {
                           imageUrl!.startsWith('assets/')
                               ? Image.asset(imageUrl!, fit: BoxFit.cover)
                               : (imageUrl!.startsWith('http://') || imageUrl!.startsWith('https://')
-                                  ? Image.network(imageUrl!, fit: BoxFit.cover)
+                                  ? CachedNetworkImage(imageUrl: imageUrl!, fit: BoxFit.cover)
                                   : kIsWeb
-                                      ? Image.network(imageUrl!, fit: BoxFit.cover)
+                                      ? CachedNetworkImage(imageUrl: imageUrl!, fit: BoxFit.cover)
                                       : Image.file(File(imageUrl!), fit: BoxFit.cover))
                         else
                           const Icon(
@@ -255,7 +261,7 @@ class DesktopVinylDisc extends StatelessWidget {
                 ),
               ],
             ),
-          ),
+          ))),
 
           // 4. vinyl-reader
           Positioned(

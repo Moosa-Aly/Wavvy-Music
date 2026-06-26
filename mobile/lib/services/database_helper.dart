@@ -92,6 +92,12 @@ CREATE TABLE songs (
     );
   }
 
+  Future<void> deleteSong(String id) async {
+    if (kIsWeb) return;
+    final db = await instance.database;
+    await db.delete('songs', where: 'id = ?', whereArgs: [id]);
+  }
+
   Future<void> clearDatabase() async {
     if (kIsWeb) return;
     final db = await instance.database;

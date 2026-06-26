@@ -1,91 +1,14 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // Helper functions for validation
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isOwner(userId) {
-      return request.auth.uid == userId;
-    }
-
-    function isValidString(text, min, max) {
-      return text is string && text.size() >= min && text.size() <= max;
-    }
-
-    function isValidHandle(handle) {
-      // Must be 3-20 chars, lowercase letters, numbers, and underscores only
-      return handle.matches('^[a-z0-9_]{3,20}$');
-    }
-
     match /users/{userId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn() 
-                            && isOwner(userId)
-                            && (
-                              !request.resource.data.keys().hasAll(['displayName']) 
-                              || isValidString(request.resource.data.displayName, 1, 50)
-                            )
-                            && (
-                              !request.resource.data.keys().hasAll(['bio']) 
-                              || isValidString(request.resource.data.bio, 0, 160)
-                            )
-                            && (
-                              !request.resource.data.keys().hasAll(['handle']) 
-                              || request.resource.data.handle == '' 
-                              || isValidHandle(request.resource.data.handle)
-                            );
-      allow delete: if false; // Only allow deletion via Cloud Function for cleanup
+      // Anyone authenticated can read any profile (needed for username uniqueness lookups)
+      allow read: if request.auth != null;
+      // Users can only create/update their own profile
+      allow create: if request.auth != null && request.auth.uid == userId;
+      allow update: if request.auth != null && request.auth.uid == userId;
+      // No deletes allowed
+      allow delete: if false;
     }
-
-    match /rooms/{roomId} {
-      // Anyone logged in can read a room to join it
-      allow read: if isSignedIn();
-      // Only logged in users can create a room, and they must be the host
-      allow create: if isSignedIn() && isOwner(request.resource.data.hostId);
-      // Only the host can update the room (to pause, skip, or close it)
-      allow update: if isSignedIn() && isOwner(resource.data.hostId);
-      // Only the host can delete it when they close the session
-      allow delete: if isSignedIn() && isOwner(resource.data.hostId);
-    }
-
-    // Friends list — bidirectional friendship docs
-    match /friends/{friendId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn();
-      allow delete: if isSignedIn();
-    }
-
-    // Friend requests
-    match /friendRequests/{requestId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn();
-      allow update: if isSignedIn();
-      allow delete: if isSignedIn();
-    }
-
-    // Notifications
-    match /notifications/{notifId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn();
-      allow update: if isSignedIn();
-      allow delete: if isSignedIn();
-    }
-
-    // Activity feed
-    match /activities/{activityId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn();
-    }
-
-    // Per-user play counts (subcollection under users)
-    match /users/{userId}/playCounts/{trackId} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn() && isOwner(userId);
-    }
-
   }
 }

@@ -15,26 +15,28 @@ class WavvyBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        // Full screen container with a radial gradient
-        Container(
-          decoration: BoxDecoration(
-            color: AppColors.background,
-            gradient: RadialGradient(
-              center: glowAlignment,
-              radius: 1.8, // Larger radius for ambient spread
-              colors: [
-                AppColors.primaryContainer.withValues(alpha: 0.12),
-                Colors.transparent,
-              ],
-              stops: const [0.0, 0.7],
+    return RepaintBoundary(
+      child: Stack(
+        children: [
+          // Full screen container with a radial gradient
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.background,
+              gradient: RadialGradient(
+                center: glowAlignment,
+                radius: 1.8, // Larger radius for ambient spread
+                colors: [
+                  AppColors.primaryContainer.withValues(alpha: 0.12),
+                  Colors.transparent,
+                ],
+                stops: const [0.0, 0.7],
+              ),
             ),
           ),
-        ),
-        // Content
-        child,
-      ],
+          // Content
+          child,
+        ],
+      ),
     );
   }
 }

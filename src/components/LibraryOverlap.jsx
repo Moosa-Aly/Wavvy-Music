@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useFriends } from '../store/FriendsContext';
 import { useAudio } from '../store/AudioContext';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { supabase } from '../utils/supabase';
 import './LibraryOverlap.css';
 
 const LibraryOverlap = ({ friend }) => {
@@ -16,9 +15,20 @@ const LibraryOverlap = ({ friend }) => {
     const fetchFriendLibrary = async () => {
       setLoading(true);
       try {
-        const statsDoc = await getDoc(doc(db, 'users', friend.friendUid, 'library', 'stats'));
-        if (statsDoc.exists()) {
-          setFriendLibrary(statsDoc.data());
+        const { data, error } = await supabase
+          .from('user_library_stats')
+          .select('*')
+          .eq('user_id', friend.friendUid)
+          .maybeSingle();
+
+        if (error) {
+          console.error('Error fetching friend library:', error);
+        } else if (data) {
+          setFriendLibrary({
+            artists: data.artists || [],
+            genres: data.genres || [],
+            totalTracks: data.total_tracks || 0
+          });
         } else {
           setFriendLibrary(null);
         }
@@ -31,16 +41,19 @@ const LibraryOverlap = ({ friend }) => {
 
     fetchFriendLibrary();
 
-    const unsubscribe = onSnapshot(doc(db, 'users', friend.friendUid, 'library', 'stats'), (doc) => {
-      if (doc.exists()) {
-        setFriendLibrary(doc.data());
-      } else {
-        setFriendLibrary(null);
-      }
-      setLoading(false);
-    });
+    const channel = supabase
+      .channel('friend-library-stats')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'user_library_stats',
+        filter: `user_id=eq.${friend.friendUid}`
+      }, () => {
+        fetchFriendLibrary();
+      })
+      .subscribe();
 
-    return () => unsubscribe();
+    return () => supabase.removeChannel(channel);
   }, [friend]);
 
   const localArtists = categorizedLibrary?.artists ? Object.keys(categorizedLibrary.artists) : [];

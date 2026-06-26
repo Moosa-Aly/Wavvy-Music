@@ -1,53 +1,76 @@
 import 'dart:async';
 import '../utils/logger.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:firebase_auth/firebase_auth.dart' hide OAuthProvider;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../models/user_profile.dart';
+import 'profile_service.dart';
 
-class AuthService extends ChangeNotifier {
+class AuthService extends ChangeNotifier with WidgetsBindingObserver {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final SupabaseClient _supabase = Supabase.instance.client;
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
+  final ProfileService _profileService;
 
-  // Configure Google Sign-In with Drive scopes
+  // FIX: On Android, do NOT pass clientId — let google-services.json handle it.
+  // Passing clientId forces a slow web-based OAuth flow instead of the fast native GIS flow.
+  // Only pass clientId on web/desktop where google-services.json isn't available.
   final GoogleSignIn _googleSignIn = GoogleSignIn(
-    clientId: '421681742261-k2d74jhghstrpqjf2h9a896gjukid8ve.apps.googleusercontent.com',
+    clientId: (kIsWeb || defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.linux)
+        ? '421681742261-k2d74jhghstrpqjf2h9a896gjukid8ve.apps.googleusercontent.com'
+        : null,
     scopes: [
       'email',
-      'https://www.googleapis.com/auth/drive.file',
+      // Drive scope removed to fix slow login times (requested lazily when needed)
     ],
   );
 
   User? _firebaseUser;
-  Map<String, dynamic>? _userProfile;
+  UserProfile? _userProfileModel;
   bool _hasSkippedAuth = false;
   bool _isLoading = true;
   bool _loginInProgress = false;
   bool _onboardingCompleted = false;
+  bool _needsProfileSetup = false;
+  bool _profileFetched = false;
+  bool _isGoogleConnected = false;
   StreamSubscription? _authStateSub;
+
+  // FIX: Cache SharedPreferences to avoid repeated disk I/O
+  SharedPreferences? _prefs;
 
   // Getters
   User? get firebaseUser => _firebaseUser;
-  Map<String, dynamic>? get userProfile => _userProfile;
+  UserProfile? get userProfileModel => _userProfileModel;
   bool get hasSkippedAuth => _hasSkippedAuth;
   bool get isLoading => _isLoading;
   bool get loginInProgress => _loginInProgress;
   bool get onboardingCompleted => _onboardingCompleted;
+  bool get needsProfileSetup => _needsProfileSetup;
+  bool get isGoogleConnected => _isGoogleConnected;
 
-  String? get uid => _supabase.auth.currentUser?.id ?? _firebaseUser?.uid;
+  String? get uid => _firebaseUser?.uid;
 
-  // Constructor
-  AuthService() {
+  AuthService(this._profileService) {
+    WidgetsBinding.instance.addObserver(this);
     _initialize();
   }
 
+  Future<SharedPreferences> _getPrefs() async {
+    _prefs ??= await SharedPreferences.getInstance();
+    return _prefs!;
+  }
+
   Future<void> _initialize() async {
+    final stopwatch = Stopwatch()..start();
     try {
-      final prefs = await SharedPreferences.getInstance();
-      
+      final prefs = await _getPrefs();
+      appLogger.i('[Auth] SharedPreferences loaded in ${stopwatch.elapsedMilliseconds}ms');
+
       final oldToken = prefs.getString('wavvy_drive_token');
       if (oldToken != null) {
         await _secureStorage.write(key: 'wavvy_drive_token', value: oldToken);
@@ -59,22 +82,79 @@ class AuthService extends ChangeNotifier {
         _hasSkippedAuth = true;
       }
 
+      // Check if drive token exists to set initial Google connection state
+      final hasDriveToken = await _secureStorage.read(key: 'wavvy_drive_token') != null;
+      _isGoogleConnected = hasDriveToken;
+
       final onboarding = prefs.getBool('wavvy_onboarding_completed') ?? false;
       _onboardingCompleted = onboarding;
 
       _authStateSub = _auth.authStateChanges().listen((User? user) async {
         _firebaseUser = user;
         if (user != null) {
-          await _ensureSupabaseAuth();
-          _fetchAndSyncProfile();
-          _hasSkippedAuth = true;
-          await prefs.setBool('wavvy_skip_auth', true);
+          // FIX: If loginWithGoogle() already fetched the profile, skip all redundant work
+          if (_profileFetched) {
+            _isLoading = false;
+            notifyListeners();
+            return;
+          }
+
+          // Attempt fast cache load
+          final cacheStopwatch = Stopwatch()..start();
+          final cachedProfile = await _profileService.getCachedProfile(user.uid);
+          appLogger.i('[Auth] Cache lookup took ${cacheStopwatch.elapsedMilliseconds}ms');
+          if (cachedProfile != null) {
+            _userProfileModel = cachedProfile;
+            _isLoading = false;
+            _needsProfileSetup = cachedProfile.username.isEmpty;
+            notifyListeners();
+          }
+
+          // FIX: Only run Supabase auth if loginWithGoogle() didn't already do it
+          _ensureSupabaseAuth(); // Fire and forget
+          
+          try {
+            // Add a timeout to prevent indefinite splash screen hang if offline
+            await _fetchAndSyncProfile(user).timeout(const Duration(seconds: 3));
+          } catch (e) {
+            appLogger.w('Profile fetch timed out or failed (likely offline): $e');
+          }
+          
+          if (_hasSkippedAuth) {
+            _hasSkippedAuth = false;
+            await prefs.remove('wavvy_skip_auth');
+          }
         } else {
-          _userProfile = null;
+          if (!_hasSkippedAuth) {
+            try {
+              final silentStopwatch = Stopwatch()..start();
+              final googleUser = await _googleSignIn.signInSilently();
+              appLogger.i('[Auth] signInSilently took ${silentStopwatch.elapsedMilliseconds}ms');
+              if (googleUser != null) {
+                final googleAuth = await googleUser.authentication;
+                if (googleAuth.accessToken != null) {
+                  _secureStorage.write(key: 'wavvy_drive_token', value: googleAuth.accessToken!);
+                }
+                final credential = GoogleAuthProvider.credential(
+                  accessToken: googleAuth.accessToken,
+                  idToken: googleAuth.idToken,
+                );
+                await _auth.signInWithCredential(credential);
+                return; // Let the next stream event handle the successful login
+              }
+            } catch (e) {
+              appLogger.w('Silent sign-in failed: $e');
+            }
+          }
+          _userProfileModel = null;
+          _needsProfileSetup = false;
+          _profileFetched = false;
         }
         _isLoading = false;
         notifyListeners();
       });
+
+      appLogger.i('[Auth] _initialize completed in ${stopwatch.elapsedMilliseconds}ms');
     } catch (e) {
       appLogger.e('Error initializing AuthService: $e');
       _isLoading = false;
@@ -100,150 +180,144 @@ class AuthService extends ChangeNotifier {
       );
       appLogger.i('Supabase Auth session restored');
     } catch (e) {
-      appLogger.e('Supabase Auth restore failed: $e');
+      appLogger.e('Supabase Auth restore failed (expected if down): $e');
     }
   }
 
-  Future<void> _fetchAndSyncProfile() async {
-    final user = _firebaseUser;
-    final sbUserId = uid;
-    if (user == null || sbUserId == null) return;
-
+  Future<void> _fetchAndSyncProfile(User user) async {
     try {
-      _userProfile ??= {
-        'display_name': user.displayName ?? 'Guest',
-        'email': user.email,
-        'photo_url': user.photoURL,
-        'handle': '',
-      };
-      notifyListeners();
-
-      final docSnap = await _supabase
-          .from('profiles')
-          .select()
-          .eq('id', sbUserId)
-          .maybeSingle();
-
-      if (docSnap == null) {
-        final profileData = {
-          'id': sbUserId,
-          'display_name': user.displayName ?? 'Guest',
-          'email': user.email,
-          'photo_url': user.photoURL,
-          'handle': '',
-          'created_at': DateTime.now().toIso8601String(),
-          'username_last_changed': null,
-          'profile_photo_last_changed': null,
-        };
-        await _supabase.from('profiles').upsert(profileData, onConflict: 'id');
-        _userProfile = profileData;
+      final stopwatch = Stopwatch()..start();
+      final profile = await _profileService.fetchProfile(user.uid);
+      appLogger.i('[Auth] Firestore profile fetch took ${stopwatch.elapsedMilliseconds}ms');
+      if (profile != null) {
+        _userProfileModel = profile;
+        _needsProfileSetup = profile.username.isEmpty;
       } else {
-        final data = Map<String, dynamic>.from(docSnap);
-        bool needsUpdate = false;
-        final updates = <String, dynamic>{};
-
-        if (user.photoURL != null && data['photo_url'] != user.photoURL) {
-          updates['photo_url'] = user.photoURL;
-          data['photo_url'] = user.photoURL;
-          needsUpdate = true;
-        }
-
-        if (user.displayName != null &&
-            (data['display_name'] == null || data['display_name'] == 'Guest')) {
-          updates['display_name'] = user.displayName;
-          data['display_name'] = user.displayName;
-          needsUpdate = true;
-        }
-
-        if (needsUpdate) {
-          await _supabase.from('profiles').update(updates).eq('id', sbUserId);
-        }
-        _userProfile = data;
-        notifyListeners();
+        _needsProfileSetup = true;
       }
+      notifyListeners();
     } catch (e) {
       appLogger.e('Error fetching/syncing user profile: $e');
-      _userProfile = {
-        'display_name': _firebaseUser?.displayName ?? 'Guest',
-        'email': _firebaseUser?.email,
-        'photo_url': _firebaseUser?.photoURL,
-        'handle': '',
-      };
     }
   }
 
-  // Google Sign-In -> Firebase Auth + Supabase Auth
+  // Google Sign-In
   Future<void> loginWithGoogle() async {
     if (_loginInProgress) return;
     _loginInProgress = true;
-    _isLoading = true;
     notifyListeners();
 
+    final totalStopwatch = Stopwatch()..start();
+
     try {
-      final prefs = await SharedPreferences.getInstance();
-      
+      // FIX: Set _profileFetched BEFORE signInWithCredential so the authStateChanges
+      // listener knows to skip redundant work when it fires
+      _profileFetched = true;
+
+      // Phase 1: Google Sign-In (user interaction)
+      final phase1 = Stopwatch()..start();
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
       if (googleUser == null) {
-        throw Exception('Google Sign-In was cancelled or failed due to a missing SHA-1 signature. Please check your Firebase configuration.');
+        _profileFetched = false;
+        throw Exception('Login Cancelled');
       }
+      appLogger.i('[Auth] Phase 1 - Google Sign-In dialog: ${phase1.elapsedMilliseconds}ms');
 
+      // Phase 2: Get auth tokens
+      final phase2 = Stopwatch()..start();
       final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+      appLogger.i('[Auth] Phase 2 - Token exchange: ${phase2.elapsedMilliseconds}ms');
       
+      // Store Drive token (non-blocking)
       if (googleAuth.accessToken != null) {
-        await _secureStorage.write(key: 'wavvy_drive_token', value: googleAuth.accessToken!);
+        _secureStorage.write(key: 'wavvy_drive_token', value: googleAuth.accessToken!);
       }
 
+      // Phase 3: Firebase credential sign-in
+      final phase3 = Stopwatch()..start();
       final AuthCredential credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
-
       final UserCredential userCred = await _auth.signInWithCredential(credential);
       final User? user = userCred.user;
+      appLogger.i('[Auth] Phase 3 - Firebase signInWithCredential: ${phase3.elapsedMilliseconds}ms');
 
       if (user != null) {
+        // FIX: Supabase auth is truly fire-and-forget — don't block login on it
         if (googleAuth.idToken != null) {
-          try {
-            await _supabase.auth.signInWithIdToken(
-              provider: OAuthProvider.google,
-              idToken: googleAuth.idToken!,
-              accessToken: googleAuth.accessToken,
-            );
-            appLogger.i('Supabase Auth sign-in successful');
-          } catch (e) {
-            appLogger.e('Supabase Auth sign-in failed: $e');
-          }
+          _supabase.auth.signInWithIdToken(
+            provider: OAuthProvider.google,
+            idToken: googleAuth.idToken!,
+            accessToken: googleAuth.accessToken,
+          ).then((_) => appLogger.i('Supabase Auth sign-in successful'))
+           .catchError((e) => appLogger.e('Supabase Auth sign-in failed (expected if down): $e'));
         }
-        _fetchAndSyncProfile();
-        _hasSkippedAuth = true;
-        await prefs.setBool('wavvy_skip_auth', true);
+
+        // Phase 4: Fetch profile from Firestore
+        final phase4 = Stopwatch()..start();
+        await _fetchAndSyncProfile(user);
+        appLogger.i('[Auth] Phase 4 - Profile fetch: ${phase4.elapsedMilliseconds}ms');
+        
+        // Remove skip auth state if user logs in
+        _hasSkippedAuth = false;
+        final prefs = await _getPrefs();
+        await prefs.remove('wavvy_skip_auth');
+
+        // Request Drive scope automatically in background
+        // If already granted, this finishes silently. If not, prompts user.
+        Future.microtask(() async {
+          try {
+            bool isAuthorized = await _googleSignIn.requestScopes(['https://www.googleapis.com/auth/drive.file']);
+            if (isAuthorized) {
+              final googleAuth = await googleUser.authentication;
+              if (googleAuth.accessToken != null) {
+                await _secureStorage.write(key: 'wavvy_drive_token', value: googleAuth.accessToken!);
+                _isGoogleConnected = true;
+                notifyListeners();
+              }
+            }
+          } catch (e) {
+            appLogger.w('Background drive scope request failed: $e');
+          }
+        });
       }
+
+      appLogger.i('[Auth] ✅ TOTAL loginWithGoogle: ${totalStopwatch.elapsedMilliseconds}ms');
     } catch (e) {
+      _profileFetched = false;
       appLogger.e('Google Sign-In failed: $e');
       rethrow;
     } finally {
       _loginInProgress = false;
-      _isLoading = false;
       notifyListeners();
     }
   }
 
   Future<String?> getDriveToken({bool promptLogin = true}) async {
     try {
-      final cachedToken = await _secureStorage.read(key: 'wavvy_drive_token');
-      if (cachedToken != null) {
-        return cachedToken;
-      }
-
+      // FIX: Always get a fresh token instead of relying on cached token in secure storage
+      // Google tokens expire after 1 hour. Using signInSilently refreshes it automatically.
       final GoogleSignInAccount? googleUser = promptLogin
           ? (await _googleSignIn.signInSilently() ?? await _googleSignIn.signIn())
           : await _googleSignIn.signInSilently();
 
       if (googleUser != null) {
-        final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
-        if (googleAuth.accessToken != null) {
-          await _secureStorage.write(key: 'wavvy_drive_token', value: googleAuth.accessToken!);
-          return googleAuth.accessToken;
+        // Request Drive scope lazily so it doesn't slow down the main login
+        bool isAuthorized = await _googleSignIn.requestScopes(['https://www.googleapis.com/auth/drive.file']);
+        
+        if (isAuthorized) {
+          final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+          if (googleAuth.accessToken != null) {
+            await _secureStorage.write(key: 'wavvy_drive_token', value: googleAuth.accessToken!);
+            if (!_isGoogleConnected) {
+              _isGoogleConnected = true;
+              notifyListeners();
+            }
+            return googleAuth.accessToken;
+          }
+        } else {
+          appLogger.w('Google Drive permission denied by user');
         }
       }
     } catch (e) {
@@ -252,13 +326,26 @@ class AuthService extends ChangeNotifier {
     return null;
   }
 
+  Future<void> disconnectDrive() async {
+    try {
+      await _secureStorage.delete(key: 'wavvy_drive_token');
+      await _googleSignIn.disconnect();
+      _isGoogleConnected = false;
+      notifyListeners();
+      appLogger.i('Disconnected Google Drive');
+    } catch (e) {
+      appLogger.e('Failed to disconnect Google Drive: $e');
+    }
+  }
+
   Future<void> skipAuth() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _getPrefs();
       await _auth.signOut();
       _firebaseUser = null;
-      _userProfile = null;
+      _userProfileModel = null;
       _hasSkippedAuth = true;
+      _needsProfileSetup = false;
       await prefs.setBool('wavvy_skip_auth', true);
       notifyListeners();
     } catch (e) {
@@ -268,66 +355,25 @@ class AuthService extends ChangeNotifier {
 
   Future<void> completeOnboarding() async {
     _onboardingCompleted = true;
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _getPrefs();
     await prefs.setBool('wavvy_onboarding_completed', true);
     notifyListeners();
   }
 
-  Future<void> updateProfile({required String handle, required String displayName, required String bio}) async {
-    final sbUserId = uid;
-    if (sbUserId == null || _userProfile == null) throw Exception('User not logged in');
+  void markProfileSetupComplete(UserProfile profile) {
+    _userProfileModel = profile;
+    _needsProfileSetup = false;
+    notifyListeners();
+  }
 
-    final cleanHandle = handle.trim().toLowerCase();
-    final cleanDisplayName = displayName.trim();
-    final cleanBio = bio.trim();
-
-    if (cleanDisplayName.isEmpty) throw Exception('Display name cannot be empty.');
-    if (cleanDisplayName.length > 50) throw Exception('Display name is too long (max 50 chars).');
-    
-    if (cleanBio.length > 160) throw Exception('Bio is too long (max 160 chars).');
-
-    if (cleanHandle.isNotEmpty) {
-      if (cleanHandle.length < 3) throw Exception('Username must be at least 3 characters.');
-      if (cleanHandle.length > 20) throw Exception('Username is too long (max 20 chars).');
-      final validCharacters = RegExp(r'^[a-z0-9_]+$');
-      if (!validCharacters.hasMatch(cleanHandle)) {
-        throw Exception('Username can only contain lowercase letters, numbers, and underscores.');
-      }
-    }
-
-    Map<String, dynamic> updates = {};
-
-    if (cleanDisplayName != _userProfile!['display_name']) {
-      updates['display_name'] = cleanDisplayName;
-    }
-
-    if (cleanBio != (_userProfile!['bio'] ?? '')) {
-      updates['bio'] = cleanBio;
-    }
-
-    if (cleanHandle != _userProfile!['handle']) {
-      final lastChangedStr = _userProfile!['username_last_changed'];
-      if (lastChangedStr != null) {
-        final lastChanged = DateTime.parse(lastChangedStr);
-        final difference = DateTime.now().difference(lastChanged);
-        if (difference.inDays < 7) {
-          throw Exception('Username can only be changed once every 7 days. Try again later.');
-        }
-      }
-      updates['handle'] = cleanHandle;
-      updates['username_last_changed'] = DateTime.now().toIso8601String();
-    }
-
-    if (updates.isNotEmpty) {
-      await _supabase.from('profiles').update(updates).eq('id', sbUserId);
-      _userProfile!.addAll(updates);
-      notifyListeners();
-    }
+  void updateLocalProfile(UserProfile profile) {
+    _userProfileModel = profile;
+    notifyListeners();
   }
 
   Future<void> logout() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _getPrefs();
       
       try {
         await _googleSignIn.signOut();
@@ -338,12 +384,15 @@ class AuthService extends ChangeNotifier {
       await _supabase.auth.signOut();
       await _auth.signOut();
       _firebaseUser = null;
-      _userProfile = null;
+      _userProfileModel = null;
       _hasSkippedAuth = false;
       _onboardingCompleted = false;
+      _needsProfileSetup = false;
+      _profileFetched = false;
       await prefs.remove('wavvy_skip_auth');
       await _secureStorage.delete(key: 'wavvy_drive_token');
       await prefs.remove('wavvy_onboarding_completed');
+      await _profileService.clearCachedProfile();
       notifyListeners();
     } catch (e) {
       appLogger.e('Logout failed: $e');
@@ -353,6 +402,18 @@ class AuthService extends ChangeNotifier {
   @override
   void dispose() {
     _authStateSub?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_userProfileModel == null) return;
+    
+    if (state == AppLifecycleState.resumed || state == AppLifecycleState.paused) {
+      final updated = _userProfileModel!.copyWith(lastActive: DateTime.now());
+      updateLocalProfile(updated);
+      _profileService.updateProfile(updated, immediate: false);
+    }
   }
 }

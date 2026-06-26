@@ -1,9 +1,11 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/music_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../models/song_model.dart';
+import '../models/playlist_model.dart';
 import '../utils/app_haptics.dart';
 
 class PlaylistSelectionSheet extends StatelessWidget {
@@ -13,15 +15,22 @@ class PlaylistSelectionSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<MusicService>(
-      builder: (context, musicService, child) {
-        final playlists = musicService.playlists;
+    return Selector<MusicService, List<PlaylistModel>>(
+      selector: (context, music) => music.playlists,
+      builder: (context, playlists, child) {
 
-        return Container(
-          decoration: const BoxDecoration(
-            color: AppColors.surfaceCard,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
+        return ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFF131110).withValues(alpha: 0.65), // Dark luxurious translucent
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+                border: Border(
+                  top: BorderSide(color: Colors.white.withValues(alpha: 0.08), width: 1),
+                ),
+              ),
           child: Column(
             children: [
               // Handle
@@ -51,7 +60,8 @@ class PlaylistSelectionSheet extends StatelessWidget {
                         ),
                       )
                     : ListView.builder(
-                        physics: const BouncingScrollPhysics(),
+                        physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
+                        cacheExtent: 500,
                         itemCount: playlists.length,
                         itemBuilder: (context, index) {
                           final playlist = playlists[index];
@@ -86,7 +96,7 @@ class PlaylistSelectionSheet extends StatelessWidget {
                               if (!isAlreadyIn) {
                                 final updatedIds = List<String>.from(playlist.songIds)..add(song.id);
                                 final updated = playlist.copyWith(songIds: updatedIds);
-                                musicService.updatePlaylist(updated);
+                                Provider.of<MusicService>(context, listen: false).updatePlaylist(updated);
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(content: Text('Added to ${playlist.name}')),
                                 );
@@ -102,6 +112,8 @@ class PlaylistSelectionSheet extends StatelessWidget {
                       ),
               ),
             ],
+          ),
+            ),
           ),
         );
       },

@@ -23,6 +23,11 @@ class MusicService extends ChangeNotifier {
   bool _isScanning = false;
   String _scanProgress = '';
   int _scanCount = 0;
+  
+  // Upload State
+  bool _isUploadingToDrive = false;
+  double _uploadProgress = 0.0;
+  String _uploadStatusText = '';
   Timer? _syncTimer;
 
   // Metadata overrides and download status tracking
@@ -32,6 +37,15 @@ class MusicService extends ChangeNotifier {
   List<PlaylistModel> _playlists = [];
   Map<String, List<app.SongModel>> _genreMap = {};
 
+  bool _isInitialized = false;
+  bool get isInitialized => _isInitialized;
+
+  List<MapEntry<String, int>> _cachedTopGenres = [];
+  List<Map<String, dynamic>> _cachedTopArtists = [];
+
+  List<MapEntry<String, int>> get topGenres => _cachedTopGenres;
+  List<Map<String, dynamic>> get topOfflineArtists => _cachedTopArtists;
+
   MusicService(this._authService) {
     _init();
   }
@@ -40,6 +54,8 @@ class MusicService extends ChangeNotifier {
     await _loadSongsFromDb();
     await _loadMetadataOverrides();
     await _loadLikedSongsAndPlaylists();
+    _isInitialized = true;
+    notifyListeners();
     _startBackgroundSync();
   }
 
@@ -48,7 +64,7 @@ class MusicService extends ChangeNotifier {
       final songs = await DatabaseHelper.instance.getAllSongs();
       _localSongs = songs.where((s) => s.source == app.SongSource.local).toList();
       _driveSongs = songs.where((s) => s.source == app.SongSource.googleDrive).toList();
-      _buildGenreMap();
+      _recalculateCaches();
       notifyListeners();
     } catch (e) {
       appLogger.e('Error loading songs from database: $e');
@@ -62,12 +78,36 @@ class MusicService extends ChangeNotifier {
     });
   }
 
-  void _buildGenreMap() {
+  void _recalculateCaches() {
     _genreMap = {};
+    final tempGenreCounts = <String, int>{};
+    
     for (var song in allSongs) {
       final genre = song.genre ?? 'Unknown';
       _genreMap.putIfAbsent(genre, () => []).add(song);
     }
+    
+    for (final song in _localSongs) {
+      final genre = song.genre ?? 'Unknown';
+      if (genre.isNotEmpty && genre != 'Unknown') {
+        tempGenreCounts[genre] = (tempGenreCounts[genre] ?? 0) + 1;
+      }
+    }
+    _cachedTopGenres = tempGenreCounts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+      
+    final artistCounts = <String, int>{};
+    for (var song in _localSongs) {
+      if (song.artist.isNotEmpty && song.artist != '<unknown>' && song.artist != 'Unknown Artist') {
+        artistCounts[song.artist] = (artistCounts[song.artist] ?? 0) + 1;
+      }
+    }
+    var sortedArtists = artistCounts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    _cachedTopArtists = sortedArtists.take(5).map((e) => {
+      'name': e.key,
+      'trackCount': e.value,
+    }).toList();
   }
 
   @override
@@ -80,13 +120,56 @@ class MusicService extends ChangeNotifier {
   List<app.SongModel> get driveSongs => _driveSongs;
   List<app.SongModel> get allSongs => [..._localSongs, ..._driveSongs];
   bool get isScanning => _isScanning;
-  String get scanProgress => _scanProgress;
   int get scanCount => _scanCount;
+  String get scanProgress => _scanProgress;
+
+  bool get isUploadingToDrive => _isUploadingToDrive;
+  double get uploadProgress => _uploadProgress;
+  String get uploadStatusText => _uploadStatusText;
 
   Set<String> get downloadingSongIds => _downloadingSongIds;
   Map<String, Map<String, String>> get metadataOverrides => _metadataOverrides;
 
-  List<app.SongModel> getSongsByGenre(String genre) => _genreMap[genre] ?? [];
+  /// Total size in bytes of all local songs that have a known fileSize.
+  int get localLibrarySizeBytes {
+    int total = 0;
+    for (final song in _localSongs) {
+      total += song.fileSize ?? 0;
+    }
+    return total;
+  }
+
+  /// Clears temporary cached files (e.g. downloaded Drive songs, temp audio).
+  Future<void> clearCache() async {
+    try {
+      final cacheDir = await getTemporaryDirectory();
+      if (cacheDir.existsSync()) {
+        final contents = cacheDir.listSync();
+        for (final entity in contents) {
+          try {
+            if (entity is File) {
+              await entity.delete();
+            } else if (entity is Directory) {
+              await entity.delete(recursive: true);
+            }
+          } catch (_) {
+            // Skip files that can't be deleted
+          }
+        }
+      }
+      appLogger.i('Cache cleared successfully');
+    } catch (e) {
+      appLogger.e('Error clearing cache: $e');
+    }
+  }
+
+  List<app.SongModel> getSongsByGenre(String genre) {
+    final searchName = genre.toLowerCase().replaceAll(RegExp(r'[-\s]'), '');
+    return localSongs.where((song) {
+      final songGenre = song.genre?.toLowerCase().replaceAll(RegExp(r'[-\s]'), '') ?? '';
+      return songGenre == searchName || songGenre.contains(searchName);
+    }).toList();
+  }
 
   Future<void> _loadMetadataOverrides() async {
     try {
@@ -120,7 +203,7 @@ class MusicService extends ChangeNotifier {
       }
     }
     
-    _buildGenreMap();
+    _recalculateCaches();
     notifyListeners();
 
     try {
@@ -238,23 +321,6 @@ class MusicService extends ChangeNotifier {
     return count;
   }
 
-  List<Map<String, dynamic>> getTopOfflineArtists() {
-    final artistCounts = <String, int>{};
-    for (var song in _localSongs) {
-      if (song.artist.isNotEmpty && song.artist != '<unknown>' && song.artist != 'Unknown Artist') {
-        artistCounts[song.artist] = (artistCounts[song.artist] ?? 0) + 1;
-      }
-    }
-    
-    var sortedArtists = artistCounts.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-      
-    return sortedArtists.take(5).map((e) => {
-      'name': e.key,
-      'trackCount': e.value,
-    }).toList();
-  }
-
   // Local device scanning
   Future<int> scanLocalFiles() async {
     _isScanning = true;
@@ -292,7 +358,7 @@ class MusicService extends ChangeNotifier {
       
       _scanCount = _localSongs.length;
       _scanProgress = 'Found $_scanCount tracks.';
-      _buildGenreMap();
+      _recalculateCaches();
     } catch (e) {
       appLogger.e('Local scan error: $e');
       _scanProgress = 'Error scanning local files.';
@@ -391,9 +457,11 @@ class MusicService extends ChangeNotifier {
       
       _driveSongs = driveFiles.map((file) {
         final songId = file['id'];
-        String title = file['name'];
-        String artist = 'Google Drive';
-        String genre = 'Unknown';
+        final appProps = file['appProperties'] as Map<String, dynamic>?;
+        
+        String title = appProps?['title'] ?? file['name'];
+        String artist = appProps?['artist'] ?? 'Google Drive';
+        String genre = appProps?['genre'] ?? 'Unknown';
         
         if (_metadataOverrides.containsKey(songId)) {
           final override = _metadataOverrides[songId]!;
@@ -421,7 +489,7 @@ class MusicService extends ChangeNotifier {
         _scanCount = _driveSongs.length;
         _scanProgress = 'Synced $_scanCount tracks from Drive.';
       }
-      _buildGenreMap();
+      _recalculateCaches();
     } catch (e) {
       appLogger.e('Drive scan error: $e');
       if (!silent) {
@@ -461,7 +529,7 @@ class MusicService extends ChangeNotifier {
     do {
       final queryParams = {
         'q': "mimeType contains 'audio/' and trashed = false",
-        'fields': 'nextPageToken, files(id, name, mimeType, size)',
+        'fields': 'nextPageToken, files(id, name, mimeType, size, appProperties)',
         'spaces': 'drive',
       };
       
@@ -495,6 +563,15 @@ class MusicService extends ChangeNotifier {
   Future<void> downloadDriveSong(app.SongModel song) async {
     final index = _driveSongs.indexWhere((s) => s.id == song.id);
     if (index == -1) return;
+
+    // Check if the song already exists locally
+    final localMatch = _localSongs.firstWhere(
+      (s) => s.title.toLowerCase() == song.title.toLowerCase() && s.artist.toLowerCase() == song.artist.toLowerCase(),
+      orElse: () => app.SongModel(id: '', title: '', artist: '', source: app.SongSource.googleDrive),
+    );
+    if (localMatch.id.isNotEmpty && localMatch.source == app.SongSource.local) {
+      throw Exception('Song already existing in your local device');
+    }
 
     _downloadingSongIds.add(song.id);
     notifyListeners();
@@ -606,5 +683,158 @@ class MusicService extends ChangeNotifier {
         'Authorization': 'Bearer $token',
       },
     );
+  }
+
+  /// Deletes a local song from the library, database, and optionally from disk.
+  Future<void> deleteLocalSong(String songId) async {
+    final index = _localSongs.indexWhere((s) => s.id == songId);
+    if (index == -1) return;
+
+    final song = _localSongs[index];
+
+    // Delete from disk if file exists
+    if (song.filePath != null && !kIsWeb) {
+      try {
+        final file = File(song.filePath!);
+        if (await file.exists()) {
+          await file.delete();
+        }
+      } catch (e) {
+        appLogger.e('Failed to delete file: $e');
+      }
+    }
+
+    // Remove from in-memory list
+    _localSongs.removeAt(index);
+
+    // Remove from database
+    await DatabaseHelper.instance.deleteSong(songId);
+
+    _recalculateCaches();
+    notifyListeners();
+  }
+
+  /// Uploads local songs that are not already present in Google Drive.
+  Future<void> uploadLocalSongsToDrive() async {
+    final token = await _authService.getDriveToken();
+    if (token == null) throw Exception('Not logged in to Google Drive');
+
+    // Get the set of existing drive file names to avoid re-uploading
+    final existingDriveNames = _driveSongs.map((s) => s.title.toLowerCase()).toSet();
+
+    final songsToUpload = _localSongs.where((s) {
+      return s.filePath != null && !existingDriveNames.contains(s.title.toLowerCase());
+    }).toList();
+
+    if (songsToUpload.isEmpty) {
+      throw Exception('Song already on Google Drive');
+    }
+
+    // Calculate total size for progress tracking
+    int totalBytes = 0;
+    for (final song in songsToUpload) {
+      final file = File(song.filePath!);
+      if (await file.exists()) {
+        totalBytes += await file.length();
+      }
+    }
+
+    _isUploadingToDrive = true;
+    _uploadProgress = 0.0;
+    _uploadStatusText = 'Preparing upload...';
+    int uploadedBytes = 0;
+    notifyListeners();
+
+    for (final song in songsToUpload) {
+      try {
+        final file = File(song.filePath!);
+        if (!await file.exists()) continue;
+
+        final fileLength = await file.length();
+        final simpleUri = Uri.https('www.googleapis.com', '/upload/drive/v3/files', {
+          'uploadType': 'media',
+        });
+
+        final request = http.StreamedRequest('POST', simpleUri);
+        request.headers.addAll({
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'audio/mpeg',
+          'Content-Length': fileLength.toString(),
+        });
+
+        DateTime lastUpdate = DateTime.now();
+
+        final stream = file.openRead();
+        stream.listen((chunk) {
+          request.sink.add(chunk);
+          uploadedBytes += chunk.length;
+          _uploadProgress = uploadedBytes / totalBytes;
+
+          final now = DateTime.now();
+          if (now.difference(lastUpdate).inMilliseconds > 100) {
+            lastUpdate = now;
+            final uploadedMb = (uploadedBytes / (1024 * 1024)).toStringAsFixed(1);
+            final totalMb = (totalBytes / (1024 * 1024)).toStringAsFixed(1);
+            _uploadStatusText = 'Uploading... $uploadedMb MB / $totalMb MB';
+            notifyListeners();
+          }
+        }, onDone: () {
+          request.sink.close();
+        }, onError: (e) {
+          request.sink.addError(e);
+        });
+
+        final streamedResponse = await request.send();
+        final uploadResponse = await http.Response.fromStream(streamedResponse);
+
+        if (uploadResponse.statusCode == 200) {
+          final data = json.decode(uploadResponse.body);
+          final fileId = data['id'];
+          
+          // PATCH the metadata properties to Google Drive
+          final patchUri = Uri.https('www.googleapis.com', '/drive/v3/files/$fileId');
+          final patchBody = json.encode({
+            'name': '${song.title} - ${song.artist}.mp3',
+            'appProperties': {
+              'title': song.title,
+              'artist': song.artist,
+              'genre': song.genre ?? '',
+            }
+          });
+          
+          final patchResponse = await http.patch(
+            patchUri,
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: patchBody,
+          );
+          
+          if (patchResponse.statusCode == 200) {
+            appLogger.i('Uploaded and synced metadata for ${song.title} to Drive: $fileId');
+          } else {
+            appLogger.w('Uploaded ${song.title} but failed to sync metadata: ${patchResponse.body}');
+          }
+        } else {
+          appLogger.e('Failed to upload ${song.title}: ${uploadResponse.body}');
+        }
+      } catch (e) {
+        appLogger.e('Error uploading ${song.title}: $e');
+      }
+    }
+
+    _uploadProgress = 1.0;
+    _uploadStatusText = 'Completed';
+    notifyListeners();
+    
+    // Give user a moment to see "Completed"
+    await Future.delayed(const Duration(seconds: 2));
+    
+    _isUploadingToDrive = false;
+    notifyListeners();
+
+    // Refresh Drive songs list after upload
+    await scanGoogleDrive(silent: true);
   }
 }

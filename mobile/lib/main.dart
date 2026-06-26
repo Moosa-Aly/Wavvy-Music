@@ -17,19 +17,16 @@ import 'services/settings_service.dart';
 import 'services/room_service.dart';
 import 'services/friends_service.dart';
 import 'screens/login_screen.dart';
+import 'screens/profile_setup_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/main_shell.dart';
 import 'services/audio_player_service.dart';
+import 'services/profile_service.dart';
+import 'utils/system_ui_helper.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await dotenv.load(fileName: ".env");
-
-  // Initialize Supabase
-  await Supabase.initialize(
-    url: dotenv.env['SUPABASE_URL']!,
-    publishableKey: dotenv.env['SUPABASE_ANON_KEY']!,
-  );
 
   // Initialize Firebase (supports both native android google-services.json and web config)
   await Firebase.initializeApp(
@@ -45,27 +42,41 @@ void main() async {
         : null,
   );
 
-  // Activate Firebase App Check — blocks unauthorized API calls
+  // Initialize Supabase — await with timeout to prevent race conditions
+  try {
+    await Supabase.initialize(
+      url: dotenv.env['SUPABASE_URL']!,
+      publishableKey: dotenv.env['SUPABASE_ANON_KEY']!,
+    ).timeout(const Duration(seconds: 3));
+  } catch (e) {
+    appLogger.e('Supabase init failed or timed out: $e');
+  }
+
+  // Activate Firebase App Check in background (non-blocking to avoid 2-10s startup delay)
   if (!kIsWeb) {
-    await FirebaseAppCheck.instance.activate(
-      // Use Play Integrity on Android, Device Check on iOS for production
+    FirebaseAppCheck.instance.activate(
       androidProvider: kReleaseMode
           ? AndroidProvider.playIntegrity
           : AndroidProvider.debug,
       appleProvider: kReleaseMode
           ? AppleProvider.deviceCheck
           : AppleProvider.debug,
-    );
+    ).catchError((e) {
+      appLogger.e('Firebase App Check activation failed: $e');
+    });
   }
 
-  // Force dark status bar + navigation bar
+  // Force dark status bar + hide system navigation bar completely
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: Color(0xFF131313),
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
     systemNavigationBarIconBrightness: Brightness.light,
+    systemNavigationBarContrastEnforced: false,
   ));
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  // Show top status bar permanently, hide bottom navigation bar with sticky auto-hide
+  await SystemUiHelper.setCustomImmersiveMode();
   
   // Lock app to portrait mode only
   SystemChrome.setPreferredOrientations([
@@ -73,19 +84,25 @@ void main() async {
     DeviceOrientation.portraitDown,
   ]);
 
-  // Enable high refresh rate (90Hz/120Hz) on Android
+  // Enable high refresh rate (90Hz/120Hz) on Android after binding is fully initialized
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-    try {
-      await FlutterDisplayMode.setHighRefreshRate();
-    } catch (e) {
-      appLogger.e('Failed to set high refresh rate: $e');
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        await FlutterDisplayMode.setHighRefreshRate();
+      } catch (e) {
+        appLogger.e('Failed to set high refresh rate: $e');
+      }
+    });
   }
 
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AuthService()),
+        ChangeNotifierProvider(create: (_) => ProfileService()),
+        ChangeNotifierProxyProvider<ProfileService, AuthService>(
+          create: (context) => AuthService(Provider.of<ProfileService>(context, listen: false)),
+          update: (context, profile, previous) => previous ?? AuthService(profile),
+        ),
         ChangeNotifierProxyProvider<AuthService, MusicService>(
           create: (context) => MusicService(Provider.of<AuthService>(context, listen: false)),
           update: (context, auth, previous) => previous ?? MusicService(auth),
@@ -96,14 +113,16 @@ void main() async {
           update: (context, musicService, previous) => previous ?? RoomService(musicService),
         ),
         ChangeNotifierProvider(create: (_) => FriendsService()),
-        ChangeNotifierProxyProvider2<SettingsService, RoomService, AudioPlayerService>(
+        ChangeNotifierProxyProvider3<SettingsService, RoomService, AuthService, AudioPlayerService>(
           create: (context) => AudioPlayerService(),
-          update: (context, settings, room, player) {
+          update: (context, settings, room, auth, player) {
             final p = player ?? AudioPlayerService();
             if (settings.isInitialized) {
               p.setVolume(settings.defaultVolume / 100.0);
+              p.setAudioQuality(settings.audioQuality);
             }
             p.attachRoomService(room);
+            p.attachAuthService(auth);
             return p;
           },
         ),
@@ -139,6 +158,10 @@ class AuthGate extends StatelessWidget {
     }
 
     if (authService.hasSkippedAuth || authService.firebaseUser != null) {
+      if (!authService.hasSkippedAuth && authService.firebaseUser != null && authService.needsProfileSetup) {
+        return const ProfileSetupScreen();
+      }
+
       if (authService.onboardingCompleted) {
         return const MainShell();
       } else {

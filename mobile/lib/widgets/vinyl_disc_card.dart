@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 
-class VinylDiscCard extends StatelessWidget {
+class VinylDiscCard extends StatefulWidget {
   final String title;
   final String subtitle;
   final String labelText;
@@ -20,6 +20,49 @@ class VinylDiscCard extends StatelessWidget {
   });
 
   @override
+  State<VinylDiscCard> createState() => _VinylDiscCardState();
+}
+
+class _VinylDiscCardState extends State<VinylDiscCard> with SingleTickerProviderStateMixin {
+  late AnimationController _rotationController;
+
+  @override
+  void initState() {
+    super.initState();
+    _rotationController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 4),
+    );
+    if (widget.isPlaying) {
+      _rotationController.repeat();
+    }
+  }
+
+  @override
+  void didUpdateWidget(VinylDiscCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isPlaying && !oldWidget.isPlaying) {
+      _rotationController.repeat();
+    } else if (!widget.isPlaying && oldWidget.isPlaying) {
+      _rotationController.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _rotationController.dispose();
+    super.dispose();
+  }
+
+  String get _safeLabelText {
+    String t = widget.labelText.toUpperCase();
+    if (t.length > 35) {
+      return '${t.substring(0, 32)}...';
+    }
+    return t;
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Container(
       width: 160,
@@ -28,10 +71,10 @@ class VinylDiscCard extends StatelessWidget {
         color: AppColors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isActive ? AppColors.primaryContainer.withValues(alpha: 0.3) : Colors.white.withValues(alpha: 0.05),
+          color: widget.isActive ? AppColors.primaryContainer.withValues(alpha: 0.3) : Colors.white.withValues(alpha: 0.05),
           width: 1,
         ),
-        boxShadow: isActive ? [
+        boxShadow: widget.isActive ? [
           BoxShadow(
             color: AppColors.primaryContainer.withValues(alpha: 0.1),
             blurRadius: 16,
@@ -51,72 +94,78 @@ class VinylDiscCard extends StatelessWidget {
               alignment: Alignment.center,
               children: [
                 // The Disc
-                Container(
-                  width: 120,
-                  height: 120,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const SweepGradient(
-                      colors: [
-                        Color(0xFF1A1A1A),
-                        Color(0xFF2A2A2A),
-                        Color(0xFF1A1A1A),
-                        Color(0xFF333333),
-                        Color(0xFF1A1A1A),
-                        Color(0xFF222222),
-                        Color(0xFF1A1A1A),
+                RepaintBoundary(
+                  child: RotationTransition(
+                    turns: _rotationController,
+                  child: Container(
+                    width: 120,
+                    height: 120,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const SweepGradient(
+                        colors: [
+                          Color(0xFF1A1A1A),
+                          Color(0xFF2A2A2A),
+                          Color(0xFF1A1A1A),
+                          Color(0xFF333333),
+                          Color(0xFF1A1A1A),
+                          Color(0xFF222222),
+                          Color(0xFF1A1A1A),
+                        ],
+                      ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Colors.black54,
+                          blurRadius: 10,
+                          offset: Offset(0, 5),
+                        ),
                       ],
                     ),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Colors.black54,
-                        blurRadius: 10,
-                        offset: Offset(0, 5),
-                      ),
-                    ],
-                  ),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      // Grooves
-                      for (double s = 1.0; s <= 3.0; s++)
-                        Container(
-                          width: 120 - (s * 16),
-                          height: 120 - (s * 16),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.05),
-                              width: 0.5,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // Grooves
+                        for (double s = 1.0; s <= 3.0; s++)
+                          Container(
+                            width: 120 - (s * 16),
+                            height: 120 - (s * 16),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.05),
+                                width: 0.5,
+                              ),
                             ),
                           ),
-                        ),
-                      // Orange Label
-                      Container(
-                        width: 50,
-                        height: 50,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppColors.primaryContainer,
-                          gradient: RadialGradient(
-                            center: Alignment(-0.3, -0.3),
-                            radius: 0.8,
-                            colors: [
-                              AppColors.primary,
-                              AppColors.primaryContainer,
-                            ],
-                          ),
-                        ),
-                        child: CustomPaint(
+                        // Text on Black Vinyl (Centered between label and outer edge)
+                        CustomPaint(
+                          size: const Size(120, 120),
                           painter: CurvedTextPainter(
-                            text: labelText.toUpperCase(),
+                            text: _safeLabelText,
                             textStyle: AppTypography.labelSm.copyWith(
-                              color: Colors.black87,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 7,
-                              letterSpacing: 1,
+                              color: Colors.white.withValues(alpha: 0.3),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 8,
+                              letterSpacing: 2,
                             ),
-                            radius: 18,
+                            radius: 40,
+                          ),
+                        ),
+                        // Orange Label (Empty)
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppColors.primaryContainer,
+                            gradient: RadialGradient(
+                              center: Alignment(-0.3, -0.3),
+                              radius: 0.8,
+                              colors: [
+                                AppColors.primary,
+                                AppColors.primaryContainer,
+                              ],
+                            ),
                           ),
                           child: Center(
                             child: Container(
@@ -129,10 +178,10 @@ class VinylDiscCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                )),
                 // Play Button
                 Positioned(
                   bottom: -4,
@@ -152,7 +201,7 @@ class VinylDiscCard extends StatelessWidget {
                       radius: 18,
                       backgroundColor: AppColors.primaryContainer,
                       child: Icon(
-                        (isActive && isPlaying) ? Icons.graphic_eq_rounded : Icons.play_arrow_rounded,
+                        (widget.isActive && widget.isPlaying) ? Icons.graphic_eq_rounded : Icons.play_arrow_rounded,
                         color: Colors.white,
                         size: 24,
                       ),
@@ -165,7 +214,7 @@ class VinylDiscCard extends StatelessWidget {
           const SizedBox(height: 24),
           // Title
           Text(
-            title,
+            widget.title,
             style: AppTypography.titleMd.copyWith(
               color: Colors.white,
               fontWeight: FontWeight.bold,
@@ -177,7 +226,7 @@ class VinylDiscCard extends StatelessWidget {
           const SizedBox(height: 6),
           // Subtitle
           Text(
-            subtitle.toUpperCase(),
+            widget.subtitle.toUpperCase(),
             style: AppTypography.labelSm.copyWith(
               color: AppColors.onSurfaceVariant,
               letterSpacing: 1.5,

@@ -25,6 +25,13 @@ class LyricsService {
           time: Duration(milliseconds: e['timeMs']),
           text: e['text'],
         )).toList();
+        
+        // Handle cached empty state
+        if (cachedLyrics.isNotEmpty && cachedLyrics.first.time.inMilliseconds == -2) {
+          _cache[cacheKey] = [];
+          return [];
+        }
+        
         _cache[cacheKey] = cachedLyrics;
         return cachedLyrics;
       }
@@ -34,15 +41,19 @@ class LyricsService {
 
     // 3. Fetch from Network
     try {
-      final uri = Uri.parse(
-          'https://lrclib.net/api/search?track_name=${Uri.encodeComponent(title)}&artist_name=${Uri.encodeComponent(artist)}');
+      final cleanTitle = _scrub(title);
+      final cleanArtist = (artist.toLowerCase() == 'unknown' || artist.isEmpty) ? '' : _scrub(artist);
+      final query = '$cleanTitle $cleanArtist'.trim();
+
+      final uri = Uri.parse('https://lrclib.net/api/search?q=${Uri.encodeComponent(query)}');
       final response = await SecureHttpClient.get(uri);
 
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
+        List<LyricLine> newLyrics = [];
+        
         if (data.isNotEmpty) {
           final trackMatch = data[0];
-          List<LyricLine> newLyrics = [];
           
           if (trackMatch['syncedLyrics'] != null && trackMatch['syncedLyrics'].toString().isNotEmpty) {
             newLyrics = _parseLRC(trackMatch['syncedLyrics']);
@@ -54,23 +65,28 @@ class LyricsService {
                 .map((text) => LyricLine(time: const Duration(milliseconds: -1), text: text))
                 .toList();
           }
-
-          if (newLyrics.isNotEmpty) {
-            _cache[cacheKey] = newLyrics;
-            // Save to disk
-            try {
-              final prefs = await SharedPreferences.getInstance();
-              final jsonToSave = json.encode(newLyrics.map((l) => {
-                'timeMs': l.time.inMilliseconds,
-                'text': l.text,
-              }).toList());
-              await prefs.setString(cacheKey, jsonToSave);
-            } catch (e) {
-              appLogger.d('Failed to save lyrics to disk cache: $e');
-            }
-            return newLyrics;
-          }
         }
+
+        // Cache the result even if it's empty (in RAM for this session)
+        _cache[cacheKey] = newLyrics;
+        
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          if (newLyrics.isEmpty) {
+            // Do not save empty lyrics to disk so it retries in the next session.
+            // Remove any previously saved dummy marker if it exists.
+            await prefs.remove(cacheKey);
+          } else {
+            final jsonToSave = json.encode(newLyrics.map((l) => {
+              'timeMs': l.time.inMilliseconds,
+              'text': l.text,
+            }).toList());
+            await prefs.setString(cacheKey, jsonToSave);
+          }
+        } catch (e) {
+          appLogger.d('Failed to save lyrics to disk cache: $e');
+        }
+        return newLyrics;
       }
     } catch (e) {
       appLogger.d('Failed to fetch lyrics from network: $e');
@@ -100,5 +116,12 @@ class LyricsService {
       }
     }
     return parsedLines;
+  }
+
+  String _scrub(String s) {
+    s = s.replaceAll(RegExp(r'\([^)]*\)'), ''); // Remove ( )
+    s = s.replaceAll(RegExp(r'\[[^\]]*\]'), ''); // Remove [ ]
+    s = s.replaceAll(RegExp(r'\.mp3|\.flac|\.m4a|\.wav', caseSensitive: false), ''); // Remove extensions
+    return s.trim();
   }
 }

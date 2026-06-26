@@ -31,18 +31,18 @@ const FriendProfileModal = ({ isOpen, onClose, friend, onInviteTogether, onRemov
   if (!isOpen) return null;
 
   const getListeningStatus = (friend) => {
-    if (!friend.profile?.isListening || !friend.profile?.currentTrack) return null;
+    if (!friend.profile?.is_listening || !friend.profile?.current_track) return null;
     
     // Check if the last update was more than 5 minutes ago
-    if (friend.profile.lastUpdated) {
-      const lastUpdated = new Date(friend.profile.lastUpdated).getTime();
+    if (friend.profile.last_updated) {
+      const lastUpdated = new Date(friend.profile.last_updated).getTime();
       const now = Date.now();
       if (now - lastUpdated > 5 * 60 * 1000) {
         return null;
       }
     }
     
-    return friend.profile.currentTrack;
+    return friend.profile.current_track;
   };
 
   return createPortal(
@@ -60,14 +60,14 @@ const FriendProfileModal = ({ isOpen, onClose, friend, onInviteTogether, onRemov
         <div className="modal-header">
           <div className="modal-avatar-wrapper">
             <img 
-              src={friend.profile?.photoURL || '/stitch-profile-avatar-small.png'} 
-              alt={friend.profile?.displayName}
+              src={friend.profile?.avatar_url || '/stitch-profile-avatar-small.png'} 
+              alt={friend.profile?.display_name}
               referrerPolicy="no-referrer"
             />
           </div>
           <div className="modal-header-info">
             <h2>@{friend.profile?.handle}</h2>
-            <span className="modal-display-name">{friend.profile?.displayName}</span>
+            <span className="modal-display-name">{friend.profile?.display_name}</span>
             <div className="friend-since-badge">
               <span className="material-symbols-outlined">auto_awesome</span>
               Friends since {new Date(friend.since?.toDate?.() || friend.since).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}

@@ -10,7 +10,7 @@ import 'package:provider/provider.dart';
 import '../services/music_service.dart';
 import '../services/audio_player_service.dart';
 
-class PlaylistDetailScreen extends StatelessWidget {
+class PlaylistDetailScreen extends StatefulWidget {
   final String playlistId;
   final String playlistName;
   final String? coverPath;
@@ -27,14 +27,46 @@ class PlaylistDetailScreen extends StatelessWidget {
   });
 
   @override
+  State<PlaylistDetailScreen> createState() => _PlaylistDetailScreenState();
+}
+
+class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> with SingleTickerProviderStateMixin {
+  late AnimationController _animController;
+
+  @override
+  void initState() {
+    super.initState();
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 8),
+    );
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final int trackCount = tracks.length;
+    final int trackCount = widget.tracks.length;
     final int estMinutes = (trackCount * 3.5).ceil();
     final musicService = Provider.of<MusicService>(context, listen: false);
-    final audioService = Provider.of<AudioPlayerService>(context, listen: false);
+    final audioService = Provider.of<AudioPlayerService>(context);
+
+    final currentTrackId = audioService.currentTrack?.id;
+    final isThisPlaylistPlaying = widget.tracks.any((t) => t.id == currentTrackId);
+    final isPlaying = audioService.isPlaying && isThisPlaylistPlaying;
+
+    if (isPlaying) {
+      if (!_animController.isAnimating) _animController.repeat();
+    } else {
+      if (_animController.isAnimating) _animController.stop();
+    }
     
     final screenWidth = MediaQuery.of(context).size.width;
-    final discSize = math.min(screenWidth * 0.32, 140.0);
+    final discSize = math.min(screenWidth * 0.35, 145.0);
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -71,11 +103,13 @@ class PlaylistDetailScreen extends StatelessWidget {
             // Content
             Expanded(
               child: CustomScrollView(
+                physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
+                cacheExtent: 800,
                 slivers: [
                   // Hero section
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
@@ -88,7 +122,7 @@ class PlaylistDetailScreen extends StatelessWidget {
                               child: _buildVinylDisc(),
                             ),
                           ),
-                          const SizedBox(width: 16),
+                          const SizedBox(width: 12),
                           // Info
                           Expanded(
                             child: Column(
@@ -98,33 +132,34 @@ class PlaylistDetailScreen extends StatelessWidget {
                                   'PLAYLIST',
                                   style: AppTypography.labelSm.copyWith(
                                     color: AppColors.primaryContainer,
-                                    letterSpacing: 2.0,
+                                    letterSpacing: 1.5,
+                                    fontSize: 10,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: 2),
                                 Text(
-                                  playlistName,
+                                  widget.playlistName,
                                   style: AppTypography.displayLg.copyWith(
                                     color: AppColors.onSurface,
                                     fontWeight: FontWeight.w800,
-                                    fontSize: 32,
-                                    letterSpacing: -1.0,
+                                    fontSize: 24,
+                                    letterSpacing: -0.5,
                                   ),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: 2),
                                 Text(
                                   '$trackCount ${trackCount == 1 ? 'track' : 'tracks'} · $estMinutes min est.',
-                                  style: AppTypography.bodyLg.copyWith(
+                                  style: AppTypography.bodyMd.copyWith(
                                     color: AppColors.onSurfaceVariant,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                                const SizedBox(height: 16),
+                                const SizedBox(height: 12),
                                 // Buttons row
                                 Row(
                                   children: [
@@ -141,31 +176,43 @@ class PlaylistDetailScreen extends StatelessWidget {
                                         ],
                                       ),
                                       child: ElevatedButton.icon(
-                                        onPressed: tracks.isEmpty ? null : () {
-                                          audioService.playTrack(tracks[0], tracks, 0);
+                                        onPressed: widget.tracks.isEmpty ? null : () {
+                                          if (isThisPlaylistPlaying) {
+                                            audioService.togglePlayPause();
+                                          } else {
+                                            audioService.playTrack(widget.tracks[0], widget.tracks, 0);
+                                          }
                                         },
-                                        icon: const Icon(Icons.play_arrow_rounded, color: AppColors.onPrimaryContainer),
+                                        icon: Icon(
+                                          isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded, 
+                                          color: AppColors.onPrimaryContainer,
+                                          size: 20,
+                                        ),
                                         label: Text(
-                                          'Play All',
+                                          isThisPlaylistPlaying ? (isPlaying ? 'Pause' : 'Resume') : 'Play All',
                                           style: AppTypography.labelLg.copyWith(
                                             color: AppColors.onPrimaryContainer,
                                             fontWeight: FontWeight.w600,
-                                            fontSize: 15,
+                                            fontSize: 14,
                                             letterSpacing: 0,
                                           ),
                                         ),
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor: AppColors.primary,
-                                          disabledBackgroundColor: AppColors.surfaceContainerHigh,
+                                          disabledBackgroundColor: Colors.transparent,
+                                          disabledForegroundColor: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
                                           elevation: 0,
-                                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                                           shape: RoundedRectangleBorder(
                                             borderRadius: BorderRadius.circular(999),
+                                            side: BorderSide(
+                                              color: widget.tracks.isEmpty ? AppColors.surfaceContainerHigh : Colors.transparent,
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                    if (!isLikedPlaylist) ...[
+                                    if (!widget.isLikedPlaylist) ...[
                                       const SizedBox(width: 12),
                                       // Delete button (only for non-liked playlists)
                                       InkWell(
@@ -189,7 +236,7 @@ class PlaylistDetailScreen extends StatelessWidget {
                                             ),
                                           );
                                           if (confirm == true) {
-                                            await musicService.deletePlaylist(playlistId);
+                                            await musicService.deletePlaylist(widget.playlistId);
                                             if (context.mounted) {
                                               Navigator.pop(context);
                                             }
@@ -197,8 +244,8 @@ class PlaylistDetailScreen extends StatelessWidget {
                                         },
                                         borderRadius: BorderRadius.circular(999),
                                         child: Container(
-                                          width: 40,
-                                          height: 40,
+                                          width: 36,
+                                          height: 36,
                                           decoration: BoxDecoration(
                                             shape: BoxShape.circle,
                                             color: AppColors.surfaceContainerHigh,
@@ -230,26 +277,26 @@ class PlaylistDetailScreen extends StatelessWidget {
                     child: Divider(
                       color: Color(0xFF2A2A2A),
                       height: 1,
-                      indent: 24,
-                      endIndent: 24,
+                      indent: 16,
+                      endIndent: 16,
                     ),
                   ),
 
                   // Track list
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
-                    sliver: tracks.isEmpty
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 120),
+                    sliver: widget.tracks.isEmpty
                         ? SliverToBoxAdapter(
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 60),
+                              padding: const EdgeInsets.symmetric(vertical: 40),
                               child: Column(
                                 children: [
                                   Icon(
                                     Icons.queue_music_rounded,
-                                    size: 48,
+                                    size: 40,
                                     color: AppColors.tertiary.withValues(alpha: 0.5),
                                   ),
-                                  const SizedBox(height: 16),
+                                  const SizedBox(height: 12),
                                   Text(
                                     'No tracks yet',
                                     style: AppTypography.titleMd.copyWith(
@@ -271,87 +318,117 @@ class PlaylistDetailScreen extends StatelessWidget {
                         : SliverList(
                             delegate: SliverChildBuilderDelegate(
                               (context, index) {
-                                final track = tracks[index];
+                                final track = widget.tracks[index];
                                 final isActive = Provider.of<AudioPlayerService>(context).currentTrack?.id == track.id;
-                                return Container(
-                                  margin: const EdgeInsets.only(bottom: 4),
-                                  decoration: BoxDecoration(
-                                    color: isActive
-                                        ? AppColors.primaryContainer.withValues(alpha: 0.08)
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: ListTile(
+                                return Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
                                     onTap: () {
-                                      audioService.playTrack(tracks[index], tracks, index);
+                                      audioService.playTrack(widget.tracks[index], widget.tracks, index);
                                     },
-                                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                                    leading: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        SizedBox(
-                                          width: 28,
-                                          child: Text(
-                                            '${index + 1}',
-                                            style: AppTypography.labelLg.copyWith(
-                                              color: AppColors.tertiary,
-                                              fontWeight: FontWeight.w500,
-                                              fontSize: 14,
+                                    borderRadius: BorderRadius.circular(12),
+                                    splashColor: AppColors.primaryContainer.withValues(alpha: 0.1),
+                                    highlightColor: AppColors.primaryContainer.withValues(alpha: 0.05),
+                                    child: Container(
+                                      margin: const EdgeInsets.only(bottom: 2),
+                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                                      decoration: BoxDecoration(
+                                        color: isActive
+                                            ? AppColors.primaryContainer.withValues(alpha: 0.08)
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          SizedBox(
+                                            width: 24,
+                                            child: Text(
+                                              '${index + 1}',
+                                              style: AppTypography.labelLg.copyWith(
+                                                color: AppColors.tertiary,
+                                                fontWeight: FontWeight.w500,
+                                                fontSize: 13,
+                                              ),
+                                              textAlign: TextAlign.center,
                                             ),
-                                            textAlign: TextAlign.center,
                                           ),
-                                        ),
-                                        const SizedBox(width: 16),
-                                        Container(
-                                          width: 40,
-                                          height: 40,
-                                          decoration: BoxDecoration(
-                                            color: AppColors.primaryContainer.withValues(alpha: 0.08),
-                                            borderRadius: BorderRadius.circular(8),
+                                          const SizedBox(width: 12),
+                                          Container(
+                                            width: 36,
+                                            height: 36,
+                                            decoration: BoxDecoration(
+                                              color: AppColors.primaryContainer.withValues(alpha: 0.08),
+                                              borderRadius: BorderRadius.circular(8),
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: AnimatedSwitcher(
+                                              duration: const Duration(milliseconds: 300),
+                                              child: isActive && isPlaying
+                                                  ? SizedBox(
+                                                      key: const ValueKey('playing'),
+                                                      width: 20,
+                                                      height: 20,
+                                                      child: _buildAnimatedEqBars(),
+                                                    )
+                                                  : Icon(
+                                                      isActive ? Icons.pause_rounded : Icons.music_note_rounded,
+                                                      key: ValueKey<bool>(isActive),
+                                                      color: AppColors.primaryContainer,
+                                                      size: isActive ? 22 : 18,
+                                                    ),
+                                            ),
                                           ),
-                                          child: Icon(
-                                            isActive ? Icons.bar_chart_rounded : Icons.music_note_rounded,
-                                            color: AppColors.primaryContainer,
-                                            size: isActive ? 24 : 20,
+                                          const SizedBox(width: 16),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                Text(
+                                                  track.title,
+                                                  style: AppTypography.bodyLg.copyWith(
+                                                    color: isActive ? AppColors.primary : AppColors.onSurface.withValues(alpha: 0.9),
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  track.artist,
+                                                  style: AppTypography.labelLg.copyWith(
+                                                    color: AppColors.tertiary.withValues(alpha: 0.7),
+                                                    fontSize: 12,
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ],
+                                            ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                    title: Padding(
-                                      padding: const EdgeInsets.only(bottom: 2.0),
-                                      child: Text(
-                                        track.title,
-                                        style: AppTypography.bodyLg.copyWith(
-                                          color: isActive ? AppColors.primary : AppColors.onSurface,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                          const SizedBox(width: 8),
+                                          IconButton(
+                                            icon: AnimatedSwitcher(
+                                              duration: const Duration(milliseconds: 300),
+                                              transitionBuilder: (child, animation) => ScaleTransition(scale: animation, child: child),
+                                              child: Icon(
+                                                musicService.isSongLiked(track.id) ? Icons.favorite : Icons.favorite_border,
+                                                key: ValueKey<bool>(musicService.isSongLiked(track.id)),
+                                                color: musicService.isSongLiked(track.id) ? AppColors.primaryContainer : AppColors.onSurfaceVariant,
+                                                size: 22,
+                                              ),
+                                            ),
+                                            onPressed: () {
+                                              musicService.toggleLikeSong(track.id);
+                                            },
+                                          ),
+                                        ],
                                       ),
-                                    ),
-                                    subtitle: Text(
-                                      track.artist,
-                                      style: AppTypography.labelLg.copyWith(
-                                        color: AppColors.tertiary,
-                                        fontSize: 12,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    trailing: IconButton(
-                                      icon: Icon(
-                                        musicService.isSongLiked(track.id) ? Icons.favorite : Icons.favorite_border,
-                                        color: musicService.isSongLiked(track.id) ? AppColors.primaryContainer : AppColors.onSurfaceVariant,
-                                        size: 20,
-                                      ),
-                                      onPressed: () {
-                                        musicService.toggleLikeSong(track.id);
-                                      },
                                     ),
                                   ),
                                 );
                               },
-                              childCount: tracks.length,
+                              childCount: widget.tracks.length,
                             ),
                           ),
                   ),
@@ -365,25 +442,43 @@ class PlaylistDetailScreen extends StatelessWidget {
     );
   }
 
+  Widget _buildAnimatedEqBars() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: List.generate(3, (index) {
+        return _EqBar(index: index, animController: _animController);
+      }),
+    );
+  }
+
   Widget _buildVinylDisc() {
-    if (isLikedPlaylist) {
-      // Custom vinyl with heart icon in the label (like desktop Liked Songs)
-      return _LikedSongsVinylDisc();
-    }
-    return DesktopVinylDisc(
-      imageUrl: coverPath,
-      isPlaying: false,
+    return AnimatedBuilder(
+      animation: _animController,
+      builder: (context, child) {
+        return widget.isLikedPlaylist
+            ? _LikedSongsVinylDisc(angle: _animController.value * 2 * math.pi)
+            : DesktopVinylDisc(
+                imageUrl: widget.coverPath,
+                isPlaying: false,
+                angle: _animController.value * 2 * math.pi,
+              );
+      },
     );
   }
 }
 
 /// Custom vinyl disc for Liked Songs with a heart icon in the center label
 class _LikedSongsVinylDisc extends StatelessWidget {
+  final double angle;
+  
+  const _LikedSongsVinylDisc({this.angle = 0.0});
+
   @override
   Widget build(BuildContext context) {
-    const double shellSize = 220.0;
-    const double recordSize = 212.0;
-    const double labelSize = 120.0;
+    const double shellSize = 280.0;
+    const double recordSize = 270.0;
+    const double labelSize = 160.0;
 
     return SizedBox(
       width: shellSize,
@@ -413,7 +508,13 @@ class _LikedSongsVinylDisc extends StatelessWidget {
             ),
           ),
 
-          // Record disc
+          // Record disc, grooves, and label wrapped together for rotation
+          Transform.rotate(
+            angle: angle,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Record disc
           Container(
             width: recordSize,
             height: recordSize,
@@ -453,7 +554,7 @@ class _LikedSongsVinylDisc extends StatelessWidget {
           Container(
             width: labelSize,
             height: labelSize,
-            decoration: BoxDecoration(
+              decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: const RadialGradient(
                 center: Alignment(-0.3, -0.3),
@@ -479,6 +580,9 @@ class _LikedSongsVinylDisc extends StatelessWidget {
               ),
             ),
           ),
+        ],
+      ),
+    ),
 
           // Tonearm
           Positioned(
@@ -535,6 +639,36 @@ class _LikedSongsVinylDisc extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _EqBar extends StatelessWidget {
+  final int index;
+  final AnimationController animController;
+
+  const _EqBar({required this.index, required this.animController});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: animController,
+      builder: (context, child) {
+        // Create a bouncy, staggered animation effect based on the index and time
+        final time = animController.value * math.pi * 10;
+        final phaseOffset = index * (math.pi / 2);
+        // Map sine wave from [-1, 1] to [0.4, 1.0] for height scale
+        final scale = 0.4 + (math.sin(time + phaseOffset) + 1) / 2 * 0.6;
+        
+        return Container(
+          width: 4,
+          height: 16 * scale,
+          decoration: BoxDecoration(
+            color: AppColors.primaryContainer,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        );
+      },
     );
   }
 }

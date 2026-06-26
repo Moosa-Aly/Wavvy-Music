@@ -1,3 +1,5 @@
+import 'dart:ui';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../theme/app_colors.dart';
@@ -10,6 +12,10 @@ import '../widgets/wavvy_background.dart';
 import '../widgets/main_header.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/friend_profile_sheet.dart';
+import '../widgets/cached_avatar.dart';
+import '../widgets/shimmer_loading.dart';
+import '../widgets/smart_playlist_card.dart';
+import '../utils/app_haptics.dart';
 
 class SocialScreen extends StatefulWidget {
   const SocialScreen({super.key});
@@ -285,88 +291,135 @@ class _SocialScreenState extends State<SocialScreen> {
   // ═══════════════════════════════════════════════════════════
 
   Widget _buildFriendsTab() {
-    return Consumer<FriendsService>(
-      builder: (context, friendsService, _) {
-        return ListView(
-          physics: const BouncingScrollPhysics(),
-          children: [
-            const SizedBox(height: 16),
-            Text('Friends', style: AppTypography.headlineLgMobile.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w800,
-            )),
-            const SizedBox(height: 8),
-            Text(
-              'Connect with friends and listen together.',
-              style: AppTypography.bodyLg.copyWith(color: AppColors.onSurfaceVariant),
-            ),
-            const SizedBox(height: 24),
-
-            // Add Friend card
-            _buildAddFriendCard(friendsService),
-            const SizedBox(height: 24),
-
-            // Activity Feed
-            if (_activities.isNotEmpty) ...[
-              _buildActivityFeed(),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Friends', style: AppTypography.headlineLgMobile.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+              )),
+              const SizedBox(height: 8),
+              Text(
+                'Connect with friends and listen together.',
+                style: AppTypography.bodyLg.copyWith(color: AppColors.onSurfaceVariant),
+              ),
               const SizedBox(height: 24),
+
+              // Add Friend card
+              _buildAddFriendCard(Provider.of<FriendsService>(context, listen: false)),
+              const SizedBox(height: 24),
+
+              // Activity Feed
+              if (_activities.isNotEmpty) ...[
+                _buildActivityFeed(),
+                const SizedBox(height: 24),
+              ],
+
+              // Sub-tabs
+              Selector<FriendsService, (int, int, int)>(
+                selector: (context, fs) => (fs.friends.length, fs.pendingRequests.length, fs.sentRequests.length),
+                builder: (context, counts, child) {
+                  return _buildFriendsSubTabs(Provider.of<FriendsService>(context, listen: false));
+                },
+              ),
+              const SizedBox(height: 16),
             ],
+          ),
+        ),
 
-            // Sub-tabs
-            _buildFriendsSubTabs(friendsService),
-            const SizedBox(height: 16),
-
-            // Tab content
-            if (_friendsSubTab == 0) _buildFriendsList(friendsService),
-            if (_friendsSubTab == 1) _buildRequestsList(friendsService),
-            if (_friendsSubTab == 2) _buildSentList(friendsService),
-
-            const SizedBox(height: 120), // padding for miniplayer
-          ],
-        );
-      },
+        // Tab content (Scrollable list)
+        Expanded(
+          child: Builder(
+            builder: (context) {
+              if (_friendsSubTab == 0) {
+                return Selector<FriendsService, (bool, int)>(
+                  selector: (context, fs) => (fs.loading, fs.friends.length),
+                  builder: (context, data, child) => _buildFriendsList(Provider.of<FriendsService>(context, listen: false)),
+                );
+              }
+              if (_friendsSubTab == 1) {
+                return Selector<FriendsService, int>(
+                  selector: (context, fs) => fs.pendingRequests.length,
+                  builder: (context, count, child) => _buildRequestsList(Provider.of<FriendsService>(context, listen: false)),
+                );
+              }
+              if (_friendsSubTab == 2) {
+                return Selector<FriendsService, int>(
+                  selector: (context, fs) => fs.sentRequests.length,
+                  builder: (context, count, child) => _buildSentList(Provider.of<FriendsService>(context, listen: false)),
+                );
+              }
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ],
     );
   }
 
   // ─── ADD FRIEND CARD ───
 
   Widget _buildAddFriendCard(FriendsService friendsService) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.surfaceVariant.withOpacity(0.3)),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 20, offset: const Offset(0, 8)),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Add Friend', style: AppTypography.titleLg.copyWith(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 16),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Add Friend', style: AppTypography.titleLg.copyWith(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 16),
           // Search input
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.background,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(left: 16),
-                  child: Text('@', style: AppTypography.titleLg.copyWith(color: AppColors.primary)),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Container(
+                height: 52,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceContainerHigh.withOpacity(0.3),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: Colors.white.withOpacity(0.05),
+                    width: 1.5,
+                  ),
                 ),
+                child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
                 Expanded(
                   child: TextField(
                     controller: _searchController,
-                    style: AppTypography.bodyLg.copyWith(color: AppColors.onSurface),
+                    onTapOutside: (event) => FocusManager.instance.primaryFocus?.unfocus(),
+                    style: AppTypography.bodyLg.copyWith(color: const Color(0xFF888482)),
+                    textAlignVertical: TextAlignVertical.center,
                     decoration: InputDecoration(
+                      prefixIcon: Padding(
+                        padding: const EdgeInsets.only(left: 16, right: 8),
+                        child: Text(
+                          '@',
+                          style: AppTypography.titleLg.copyWith(
+                            color: AppColors.primaryContainer,
+                            fontWeight: FontWeight.bold,
+                            shadows: [
+                              BoxShadow(
+                                color: AppColors.primaryContainer.withValues(alpha: 0.6),
+                                blurRadius: 12,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
                       hintText: 'username',
-                      hintStyle: AppTypography.bodyLg.copyWith(color: AppColors.onSurfaceVariant.withOpacity(0.4)),
+                      hintStyle: AppTypography.bodyLg.copyWith(color: const Color(0xFF888482).withValues(alpha: 0.4)),
                       border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+                      focusedBorder: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      filled: false,
+                      contentPadding: const EdgeInsets.only(top: 15, bottom: 15, right: 16),
+                      isDense: true,
                     ),
                     maxLength: 20,
                     buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
@@ -374,15 +427,23 @@ class _SocialScreenState extends State<SocialScreen> {
                     textInputAction: TextInputAction.search,
                   ),
                 ),
-                IconButton(
-                  onPressed: _isSearching ? null : _handleSearch,
-                  icon: _isSearching
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary))
-                      : const Icon(Icons.search, color: AppColors.primary),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: IconButton(
+                    onPressed: _isSearching ? null : _handleSearch,
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+                    ),
+                    icon: _isSearching
+                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary))
+                        : const Icon(Icons.search, color: AppColors.primary),
+                  ),
                 ),
               ],
             ),
           ),
+        ),
+      ),
 
           // Error / success message
           if (_searchError.isNotEmpty) ...[
@@ -401,8 +462,7 @@ class _SocialScreenState extends State<SocialScreen> {
             _buildSearchResultCard(),
           ],
         ],
-      ),
-    );
+      );
   }
 
   Widget _buildSearchResultCard() {
@@ -422,18 +482,16 @@ class _SocialScreenState extends State<SocialScreen> {
       ),
       child: Row(
         children: [
-          CircleAvatar(
+          CachedAvatar(
             radius: 22,
-            backgroundColor: AppColors.surfaceVariant,
-            backgroundImage: photoURL != null ? NetworkImage(photoURL) : null,
-            child: photoURL == null ? const Icon(Icons.person, color: AppColors.onSurfaceVariant) : null,
+            photoUrl: photoURL,
           ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('@$handle', style: AppTypography.labelLg.copyWith(fontWeight: FontWeight.w700)),
+                Text(handle, style: AppTypography.labelLg.copyWith(fontWeight: FontWeight.w700)),
                 Text(displayName, style: AppTypography.bodyMd.copyWith(color: AppColors.onSurfaceVariant)),
               ],
             ),
@@ -497,7 +555,7 @@ class _SocialScreenState extends State<SocialScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          ...(_activities.take(5).map((activity) => _buildActivityItem(activity))),
+          ...(_activities.take(3).map((activity) => _buildActivityItem(activity))),
         ],
       ),
     );
@@ -536,11 +594,10 @@ class _SocialScreenState extends State<SocialScreen> {
       padding: const EdgeInsets.only(bottom: 14),
       child: Row(
         children: [
-          CircleAvatar(
+          CachedAvatar(
             radius: 18,
-            backgroundColor: AppColors.surfaceVariant,
-            backgroundImage: photoURL != null ? NetworkImage(photoURL) : null,
-            child: photoURL == null ? const Icon(Icons.person, size: 18, color: AppColors.onSurfaceVariant) : null,
+            photoUrl: photoURL,
+            iconSize: 18,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -600,15 +657,15 @@ class _SocialScreenState extends State<SocialScreen> {
       ),
       child: Row(
         children: [
-          _buildSubTab('Friends', fs.friends.length, 0),
-          _buildSubTab('Requests', fs.pendingRequests.length, 1),
-          _buildSubTab('Sent', fs.sentRequests.length, 2),
+          _buildSubTab(Icons.group, fs.friends.length, 0),
+          _buildSubTab(Icons.person_add, fs.pendingRequests.length, 1),
+          _buildSubTab(Icons.send, fs.sentRequests.length, 2),
         ],
       ),
     );
   }
 
-  Widget _buildSubTab(String label, int count, int index) {
+  Widget _buildSubTab(IconData icon, int count, int index) {
     final isActive = _friendsSubTab == index;
     return Expanded(
       child: GestureDetector(
@@ -624,18 +681,28 @@ class _SocialScreenState extends State<SocialScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
-                index == 0 ? Icons.group : (index == 1 ? Icons.person_add : Icons.send),
-                size: 16,
+                icon,
+                size: 20,
                 color: isActive ? AppColors.primary : AppColors.onSurfaceVariant,
               ),
-              const SizedBox(width: 6),
-              Text(
-                '$label ($count)',
-                style: AppTypography.labelMd.copyWith(
-                  color: isActive ? AppColors.primary : AppColors.onSurfaceVariant,
-                  fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
+              if (count > 0) ...[
+                const SizedBox(width: 4),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: const BoxDecoration(
+                    color: AppColors.primary,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '$count',
+                    style: AppTypography.labelSm.copyWith(
+                      color: Colors.black,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 10,
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -646,12 +713,28 @@ class _SocialScreenState extends State<SocialScreen> {
   // ─── FRIENDS LIST ───
 
   Widget _buildFriendsList(FriendsService fs) {
+    if (fs.loading) {
+      return const ShimmerListBuilder(
+        itemCount: 6,
+        isSliver: false,
+        child: ShimmerFriendCard(),
+      );
+    }
+
     if (fs.friends.isEmpty) {
       return _buildEmptyState(Icons.group_add, 'No friends yet. Add friends by username to get started!');
     }
 
-    return Column(
-      children: fs.friends.map((friend) => _buildFriendCard(friend, fs)).toList(),
+    return ListView.builder(
+      physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
+      cacheExtent: 800,
+      padding: const EdgeInsets.only(bottom: 120),
+      itemCount: fs.friends.length,
+      itemBuilder: (context, index) {
+        return RepaintBoundary(
+          child: _buildFriendCard(fs.friends[index], fs),
+        );
+      },
     );
   }
 
@@ -661,7 +744,7 @@ class _SocialScreenState extends State<SocialScreen> {
     final handle = profile?['handle'] as String? ?? 'unknown';
     final displayName = profile?['display_name'] as String? ?? 'Unknown User';
     final listeningStatus = fs.getListeningStatus(friend);
-    final friendUid = friend['friendUid'] as String;
+    final friendUid = friend['friend_uid']?.toString() ?? '';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -682,11 +765,34 @@ class _SocialScreenState extends State<SocialScreen> {
               onInviteTogether: () => _handleTogetherInvite(friendUid),
               onRemoveFriend: () => _handleRemoveFriend(friendUid),
             ),
-            child: CircleAvatar(
-              radius: 24,
-              backgroundColor: AppColors.surfaceVariant,
-              backgroundImage: photoURL != null ? NetworkImage(photoURL) : null,
-              child: photoURL == null ? const Icon(Icons.person, color: AppColors.onSurfaceVariant) : null,
+            child: Stack(
+              children: [
+                CachedAvatar(
+                  radius: 24,
+                  photoUrl: photoURL,
+                ),
+                if (listeningStatus != null)
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: Colors.greenAccent,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.surface, width: 2),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.greenAccent.withOpacity(0.5),
+                            blurRadius: 4,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
           const SizedBox(width: 14),
@@ -757,8 +863,16 @@ class _SocialScreenState extends State<SocialScreen> {
       return _buildEmptyState(Icons.inbox, 'No pending friend requests.');
     }
 
-    return Column(
-      children: fs.pendingRequests.map((request) => _buildRequestCard(request, fs)).toList(),
+    return ListView.builder(
+      physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
+      cacheExtent: 800,
+      padding: const EdgeInsets.only(bottom: 120),
+      itemCount: fs.pendingRequests.length,
+      itemBuilder: (context, index) {
+        return RepaintBoundary(
+          child: _buildRequestCard(fs.pendingRequests[index], fs),
+        );
+      },
     );
   }
 
@@ -767,8 +881,9 @@ class _SocialScreenState extends State<SocialScreen> {
     final photoURL = profile?['photo_url'] as String?;
     final handle = profile?['handle'] as String? ?? 'Unknown';
     final displayName = profile?['display_name'] as String? ?? 'Unknown User';
-    final requestId = request['id'] as String;
-    final fromUid = request['fromUid'] as String;
+    final requestId = request['id']?.toString() ?? '';
+    final fromUid = request['from_uid']?.toString() ?? '';
+    final toUid = request['to_uid']?.toString() ?? '';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -782,11 +897,9 @@ class _SocialScreenState extends State<SocialScreen> {
         children: [
           Row(
             children: [
-              CircleAvatar(
+              CachedAvatar(
                 radius: 22,
-                backgroundColor: AppColors.surfaceVariant,
-                backgroundImage: photoURL != null ? NetworkImage(photoURL) : null,
-                child: photoURL == null ? const Icon(Icons.person, color: AppColors.onSurfaceVariant) : null,
+                photoUrl: photoURL,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -810,7 +923,7 @@ class _SocialScreenState extends State<SocialScreen> {
             children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () => fs.acceptFriendRequest(requestId, fromUid),
+                  onPressed: () => fs.acceptFriendRequest(fromUid, toUid),
                   icon: const Icon(Icons.check, size: 18),
                   label: const Text('Accept'),
                   style: ElevatedButton.styleFrom(
@@ -825,7 +938,7 @@ class _SocialScreenState extends State<SocialScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () => fs.declineFriendRequest(requestId),
+                  onPressed: () => fs.declineFriendRequest(fromUid, toUid),
                   icon: const Icon(Icons.close, size: 18),
                   label: const Text('Decline'),
                   style: OutlinedButton.styleFrom(
@@ -850,8 +963,16 @@ class _SocialScreenState extends State<SocialScreen> {
       return _buildEmptyState(Icons.send, 'No sent friend requests.');
     }
 
-    return Column(
-      children: fs.sentRequests.map((request) => _buildSentCard(request, fs)).toList(),
+    return ListView.builder(
+      physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
+      cacheExtent: 800,
+      padding: const EdgeInsets.only(bottom: 120),
+      itemCount: fs.sentRequests.length,
+      itemBuilder: (context, index) {
+        return RepaintBoundary(
+          child: _buildSentCard(fs.sentRequests[index], fs),
+        );
+      },
     );
   }
 
@@ -860,7 +981,9 @@ class _SocialScreenState extends State<SocialScreen> {
     final photoURL = profile?['photo_url'] as String?;
     final handle = profile?['handle'] as String? ?? 'Unknown';
     final displayName = profile?['display_name'] as String? ?? 'Unknown User';
-    final requestId = request['id'] as String;
+    final requestId = request['id']?.toString() ?? '';
+    final fromUid = request['from_uid']?.toString() ?? '';
+    final toUid = request['to_uid']?.toString() ?? '';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -872,11 +995,9 @@ class _SocialScreenState extends State<SocialScreen> {
       ),
       child: Row(
         children: [
-          CircleAvatar(
+          CachedAvatar(
             radius: 22,
-            backgroundColor: AppColors.surfaceVariant,
-            backgroundImage: photoURL != null ? NetworkImage(photoURL) : null,
-            child: photoURL == null ? const Icon(Icons.person, color: AppColors.onSurfaceVariant) : null,
+            photoUrl: photoURL,
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -894,7 +1015,7 @@ class _SocialScreenState extends State<SocialScreen> {
             ),
           ),
           OutlinedButton.icon(
-            onPressed: () => fs.declineFriendRequest(requestId),
+            onPressed: () => fs.declineFriendRequest(fromUid, toUid),
             icon: const Icon(Icons.close, size: 16),
             label: const Text('Cancel'),
             style: OutlinedButton.styleFrom(
@@ -913,17 +1034,23 @@ class _SocialScreenState extends State<SocialScreen> {
 
   Widget _buildEmptyState(IconData icon, String message) {
     return Container(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        children: [
-          Icon(icon, size: 48, color: AppColors.onSurfaceVariant.withOpacity(0.3)),
-          const SizedBox(height: 16),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: AppTypography.bodyLg.copyWith(color: AppColors.onSurfaceVariant),
-          ),
-        ],
+      padding: const EdgeInsets.only(left: 32, right: 32, top: 32, bottom: 120),
+      alignment: Alignment.center,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Icon(icon, size: 48, color: AppColors.onSurfaceVariant.withOpacity(0.3)),
+            const SizedBox(height: 16),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: AppTypography.bodyLg.copyWith(color: AppColors.onSurfaceVariant),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -940,31 +1067,33 @@ class _SocialScreenState extends State<SocialScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
             Text('Listen Together', style: AppTypography.headlineLgMobile),
             const SizedBox(height: 8),
             Text(
               'Create a room or join a friend\'s session to listen in sync.',
               style: AppTypography.bodyLg.copyWith(color: AppColors.onSurfaceVariant),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
 
             if (isWide)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(child: _buildHostCard()),
-                  const SizedBox(width: 24),
+                  const SizedBox(width: 16),
                   Expanded(child: _buildJoinCard()),
                 ],
               )
             else
               Expanded(
-                child: Column(
+                child: ListView(
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.only(bottom: 140),
                   children: [
-                    Expanded(child: _buildHostCard()),
-                    SizedBox(height: ResponsiveUtils.scale(context, 16.0)),
-                    Expanded(child: _buildJoinCard()),
+                    _buildHostCard(),
+                    SizedBox(height: ResponsiveUtils.scale(context, 12.0)),
+                    _buildJoinCard(),
                   ],
                 ),
               ),
@@ -976,117 +1105,166 @@ class _SocialScreenState extends State<SocialScreen> {
 
   Widget _buildHostCard() {
     return Container(
-      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.surface,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.surfaceVariant.withOpacity(0.3)),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 20, offset: const Offset(0, 8))],
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 20, offset: const Offset(0, 8))],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.1), shape: BoxShape.circle),
-                child: const Icon(Icons.podcasts, color: AppColors.primary, size: 28),
-              ),
-              const SizedBox(width: 16),
-              Text('Host a Room', style: AppTypography.titleLg),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text('Start a session and share the 4-digit code with a friend.',
-            style: AppTypography.bodyMd.copyWith(color: AppColors.onSurfaceVariant)),
-          const Spacer(),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _isLoading ? null : _hostRoom,
-              icon: _isLoading
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
-                  : const Icon(Icons.add),
-              label: const Text('Create Room'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              ),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.7),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.1), width: 1),
+        ),
+        child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(color: AppColors.primary.withValues(alpha: 0.1), shape: BoxShape.circle),
+                      child: const Icon(Icons.podcasts, color: AppColors.primary, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Text('Host a Room', style: AppTypography.titleLg.copyWith(color: Colors.white, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text('Start a session and share the 4-digit code with a friend.',
+                  style: AppTypography.bodyMd.copyWith(color: Colors.white.withValues(alpha: 0.7))),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primary.withValues(alpha: 0.3),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: ElevatedButton.icon(
+                      onPressed: _isLoading ? null : _hostRoom,
+                      icon: _isLoading
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
+                          : const Icon(Icons.add, size: 20),
+                      label: const Text('Create Room', style: TextStyle(fontWeight: FontWeight.bold)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
       ),
     );
   }
 
   Widget _buildJoinCard() {
     return Container(
-      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.surface,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.surfaceVariant.withOpacity(0.3)),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 20, offset: const Offset(0, 8))],
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 20, offset: const Offset(0, 8))],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(color: AppColors.surfaceVariant, shape: BoxShape.circle),
-                child: const Icon(Icons.headphones, color: AppColors.onSurface, size: 28),
-              ),
-              const SizedBox(width: 16),
-              Text('Join a Room', style: AppTypography.titleLg),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text('Enter a friend\'s 4-digit room code to sync up.',
-            style: AppTypography.bodyMd.copyWith(color: AppColors.onSurfaceVariant)),
-          const Spacer(),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _codeController,
-                  keyboardType: TextInputType.number,
-                  maxLength: 4,
-                  textAlign: TextAlign.center,
-                  style: AppTypography.headlineLgMobile.copyWith(letterSpacing: 8),
-                  decoration: InputDecoration(
-                    counterText: '',
-                    hintText: '0000',
-                    hintStyle: AppTypography.headlineLgMobile.copyWith(letterSpacing: 8, color: AppColors.onSurfaceVariant.withValues(alpha: 0.3)),
-                    filled: true,
-                    fillColor: AppColors.background,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-                  ),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.7),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.1), width: 1),
+        ),
+        child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(color: AppColors.surfaceVariant.withValues(alpha: 0.5), shape: BoxShape.circle),
+                      child: const Icon(Icons.headphones, color: Colors.white, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Text('Join a Room', style: AppTypography.titleLg.copyWith(color: Colors.white, fontWeight: FontWeight.bold)),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 16),
-              ElevatedButton(
-                onPressed: _isLoading ? null : _joinRoom,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.black,
-                  padding: const EdgeInsets.all(18),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                const SizedBox(height: 8),
+                Text('Enter a friend\'s 4-digit room code to sync up.',
+                  style: AppTypography.bodyMd.copyWith(color: Colors.white.withValues(alpha: 0.7))),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.4),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.primaryContainer.withValues(alpha: 0.3), width: 1.5),
+                        ),
+                        child: TextField(
+                          controller: _codeController,
+                          onTapOutside: (event) => FocusManager.instance.primaryFocus?.unfocus(),
+                          keyboardType: TextInputType.number,
+                          maxLength: 4,
+                          textAlign: TextAlign.center,
+                          style: AppTypography.titleLg.copyWith(letterSpacing: 12, color: Colors.white, fontWeight: FontWeight.bold),
+                          decoration: InputDecoration(
+                            counterText: '',
+                            hintText: '0000',
+                            hintStyle: AppTypography.titleLg.copyWith(letterSpacing: 12, color: Colors.white.withValues(alpha: 0.2)),
+                            border: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            filled: false,
+                            contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Container(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.primary.withValues(alpha: 0.3),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: ElevatedButton(
+                        onPressed: _isLoading ? null : _joinRoom,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.all(14),
+                          shape: const CircleBorder(),
+                        ),
+                        child: const Icon(Icons.arrow_forward, size: 20),
+                      ),
+                    ),
+                  ],
                 ),
-                child: const Icon(Icons.arrow_forward),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
       ),
     );
   }
 
   Widget _buildActiveRoom(RoomService roomService) {
+    final audioService = Provider.of<AudioPlayerService>(context);
+    final currentTrack = audioService.currentTrack;
+    final isPlaying = audioService.isPlaying;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1096,13 +1274,13 @@ class _SocialScreenState extends State<SocialScreen> {
           padding: const EdgeInsets.all(32),
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [AppColors.surface, AppColors.surface.withOpacity(0.5)],
+              colors: [AppColors.surface, AppColors.surface.withValues(alpha: 0.5)],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
             borderRadius: BorderRadius.circular(32),
-            border: Border.all(color: AppColors.primary.withOpacity(0.2)),
-            boxShadow: [BoxShadow(color: AppColors.primary.withOpacity(0.05), blurRadius: 40, spreadRadius: 10)],
+            border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+            boxShadow: [BoxShadow(color: AppColors.primary.withValues(alpha: 0.05), blurRadius: 40, spreadRadius: 10)],
           ),
           child: Column(
             children: [
@@ -1135,13 +1313,13 @@ class _SocialScreenState extends State<SocialScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        roomService.roomState!['isPremiumSync'] ? Icons.sync : Icons.library_music,
+                        roomService.roomState!['is_premium_sync'] == true ? Icons.sync : Icons.library_music,
                         color: AppColors.primary,
                         size: 16,
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        roomService.roomState!['isPremiumSync'] ? 'Synced Playback' : 'Shared Stash',
+                        roomService.roomState!['is_premium_sync'] == true ? 'Synced Playback' : 'Shared Stash',
                         style: AppTypography.labelMd,
                       ),
                     ],
@@ -1151,17 +1329,171 @@ class _SocialScreenState extends State<SocialScreen> {
             ],
           ),
         ),
-        const Spacer(),
-        SizedBox(
-          width: double.infinity,
-          child: TextButton.icon(
-            onPressed: () => roomService.leaveRoom(),
-            icon: const Icon(Icons.logout, color: Colors.redAccent),
-            label: const Text('Leave Room', style: TextStyle(color: Colors.redAccent)),
-            style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 24)),
+
+        const SizedBox(height: 32),
+        
+        Text('Now Playing', style: AppTypography.titleLg.copyWith(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: AppColors.surfaceVariant.withValues(alpha: 0.2)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.primary.withValues(alpha: 0.1),
+                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                ),
+                child: isPlaying
+                    ? const Icon(Icons.graphic_eq, color: AppColors.primary)
+                    : const Icon(Icons.music_note, color: AppColors.primary),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      currentTrack?.title ?? 'Nothing playing',
+                      style: AppTypography.labelLg.copyWith(fontWeight: FontWeight.bold),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      currentTrack?.artist ?? 'Waiting for host...',
+                      style: AppTypography.bodyMd.copyWith(color: AppColors.onSurfaceVariant),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              if (roomService.isHosting)
+                Row(
+                  children: [
+                    IconButton(
+                      icon: Icon(isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill, size: 40, color: AppColors.primary),
+                      onPressed: () => audioService.togglePlayPause(),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.skip_next, size: 30, color: AppColors.onSurface),
+                      onPressed: () => audioService.skipNext(),
+                    ),
+                  ],
+                ),
+            ],
           ),
         ),
-        const SizedBox(height: 100),
+
+        const SizedBox(height: 24),
+        if (!roomService.isHosting)
+          Center(
+            child: Text(
+              'Listening along with host. You cannot control playback.',
+              style: AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant),
+            ),
+          ),
+
+        const SizedBox(height: 32),
+        SizedBox(
+          width: double.infinity,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.redAccent.withValues(alpha: 0.15),
+                  blurRadius: 20,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: ElevatedButton.icon(
+              onPressed: () {
+                AppHaptics.mediumImpact(context);
+                showDialog(
+                  context: context,
+                  builder: (context) => Dialog(
+                    backgroundColor: Colors.transparent,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF131110).withValues(alpha: 0.98),
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: Colors.redAccent.withValues(alpha: 0.1),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.logout, color: Colors.redAccent, size: 32),
+                              ),
+                              const SizedBox(height: 16),
+                              Text('Leave Room?', style: AppTypography.titleLg.copyWith(fontWeight: FontWeight.bold, color: Colors.white)),
+                              const SizedBox(height: 8),
+                              Text('Are you sure you want to leave this session?', style: AppTypography.bodyLg.copyWith(color: AppColors.onSurfaceVariant), textAlign: TextAlign.center),
+                              const SizedBox(height: 32),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextButton(
+                                      onPressed: () => Navigator.pop(context),
+                                      style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                                      child: Text('Cancel', style: AppTypography.labelLg.copyWith(color: Colors.white)),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: ElevatedButton(
+                                      onPressed: () {
+                                        Navigator.pop(context);
+                                        roomService.leaveRoom();
+                                      },
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: Colors.redAccent,
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(vertical: 16),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                      ),
+                                      child: const Text('Leave', style: TextStyle(fontWeight: FontWeight.bold)),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                );
+              },
+              icon: const Icon(Icons.logout, size: 20),
+              label: const Text('Leave Room', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF2A1515), // Dark red tint
+                foregroundColor: Colors.redAccent,
+                padding: const EdgeInsets.symmetric(vertical: 20),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                elevation: 0,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 180),
       ],
     );
   }

@@ -30,7 +30,7 @@ const uploadMediaWithProgress = (file, accessToken, onProgress) => (
   })
 );
 
-export const uploadFileToDrive = async (file, accessToken, onProgress) => {
+export const uploadFileToDrive = async (file, accessToken, onProgress, appProperties = null) => {
   // 1. Check if file with same name already exists on Drive
   const escapedName = file.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
   const query = encodeURIComponent(
@@ -58,13 +58,18 @@ export const uploadFileToDrive = async (file, accessToken, onProgress) => {
   const fileId = data.id;
 
   // 3. Update metadata to set correct file name
+  const bodyData = { name: file.name };
+  if (appProperties) {
+    bodyData.appProperties = appProperties;
+  }
+
   const metaRes = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}`, {
     method: 'PATCH',
     headers: {
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ name: file.name }),
+    body: JSON.stringify(bodyData),
   });
 
   if (!metaRes.ok) {
@@ -120,4 +125,32 @@ export const downloadFileFromDrive = async (fileId, fileName, mimeType, accessTo
 
   const blob = await res.blob();
   return new File([blob], fileName, { type: mimeType });
+};
+
+export const grantDriveFilePermission = async (fileId, accessToken) => {
+  try {
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}/permissions`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        role: 'reader',
+        type: 'anyone',
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to grant permissions: ${await res.text()}`);
+    }
+    return true;
+  } catch (err) {
+    console.error("Error granting drive permissions:", err);
+    return false;
+  }
+};
+
+export const getDriveStreamUrl = (fileId, accessToken) => {
+  if (!fileId) return null;
+  return `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&access_token=${accessToken}`;
 };

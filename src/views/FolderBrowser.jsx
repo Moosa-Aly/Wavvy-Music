@@ -14,7 +14,10 @@ let driveFilesCache = [];
 const UPLOADED_FILES_KEY = 'wavvy_drive_uploaded_files';
 const LAST_DRIVE_SYNC_KEY = 'wavvy_last_drive_sync';
 
-const getUploadKey = (file) => `${file.name}:${file.size || 0}:${file.lastModified || 0}`;
+const getUploadKey = (item) => {
+  const file = item.file || item;
+  return `${file.name}:${file.size || 0}:${file.lastModified || 0}`;
+};
 const formatBytes = (bytes = 0) => {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -205,12 +208,24 @@ const FolderBrowser = () => {
         return;
       }
 
-      const totalBytes = filesToUpload.reduce((sum, file) => sum + (file.size || 0), 0);
+      const totalBytes = filesToUpload.reduce((sum, item) => {
+        const f = item.file || item;
+        return sum + (f.size || 0);
+      }, 0);
       let uploadedBytes = 0;
       let skippedCount = 0;
 
       for (let fileIndex = 0; fileIndex < filesToUpload.length; fileIndex += 1) {
-        const file = filesToUpload[fileIndex];
+        const item = filesToUpload[fileIndex];
+        const file = item.file || item;
+        
+        const trackMeta = categorizedLibrary?.all?.find(t => (t.originalName === file.name || t.file?.name === file.name)) || item;
+
+        const appProperties = {};
+        if (trackMeta.title) appProperties.title = String(trackMeta.title);
+        if (trackMeta.artist) appProperties.artist = String(trackMeta.artist);
+        if (trackMeta.genre) appProperties.genre = String(trackMeta.genre);
+
         let previousLoaded = 0;
         const result = await uploadFileToDrive(file, token, ({ loadedBytes }) => {
           const delta = Math.max(0, loadedBytes - previousLoaded);
@@ -221,11 +236,14 @@ const FolderBrowser = () => {
             `Syncing ${fileIndex + 1}/${filesToUpload.length} (${progressPercent.toFixed(1)}%) • ` +
             `${formatBytes(uploadedBytes)} / ${formatBytes(totalBytes)}`
           );
-        });
+        }, Object.keys(appProperties).length > 0 ? appProperties : null);
         if (result?.skipped) {
           skippedCount += 1;
         }
-        uploadedBytes = Math.max(uploadedBytes, filesToUpload.slice(0, fileIndex + 1).reduce((sum, f) => sum + (f.size || 0), 0));
+        uploadedBytes = Math.max(uploadedBytes, filesToUpload.slice(0, fileIndex + 1).reduce((sum, it) => {
+          const f = it.file || it;
+          return sum + (f.size || 0);
+        }, 0));
         const progressPercent = totalBytes > 0 ? Math.min(100, (uploadedBytes / totalBytes) * 100) : 100;
         setSyncStatus(
           `Syncing ${fileIndex + 1}/${filesToUpload.length} (${progressPercent.toFixed(1)}%) • ` +
@@ -242,8 +260,14 @@ const FolderBrowser = () => {
       window.setTimeout(() => setSyncStatus(''), 2600);
     } catch (err) {
       console.error(err);
-      setSyncStatus("Drive sync failed");
-      if (!automatic) alert("Error syncing: " + err.message);
+      if (err.message && (err.message.includes('401') || err.message.includes('UNAUTHENTICATED'))) {
+        localStorage.removeItem('wavvy_drive_token');
+        setSyncStatus("Session expired. Click Sync again to reconnect.");
+        if (!automatic) alert("Your Google Drive session has expired. Please click 'Sync to Drive' again to re-authenticate.");
+      } else {
+        setSyncStatus("Drive sync failed");
+        if (!automatic) alert("Error syncing: " + err.message);
+      }
     } finally {
       setIsSyncing(false);
     }

@@ -2,8 +2,7 @@ import { useState, useEffect } from 'react';
 import { AuthContext } from '../store/AuthContext';
 import { useContext } from 'react';
 import { useAudio } from '../store/AudioContext';
-import { doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { supabase } from '../utils/supabase';
 import './ListeningGoals.css';
 
 const ListeningGoals = ({ friend }) => {
@@ -20,11 +19,16 @@ const ListeningGoals = ({ friend }) => {
     const fetchGoals = async () => {
       setLoading(true);
       try {
-        const goalsDoc = await getDoc(doc(db, 'users', user.uid, 'goals', 'listening'));
-        if (goalsDoc.exists()) {
-          setGoals(goalsDoc.data().goals || []);
-        } else {
-          setGoals([]);
+        const { data, error } = await supabase
+          .from('listening_goals')
+          .select('*')
+          .eq('user_id', user.uid)
+          .order('created_at', { ascending: true });
+          
+        if (error) {
+          console.error('Error fetching goals:', error);
+        } else if (data) {
+          setGoals(data);
         }
       } catch (error) {
         console.error('Error fetching goals:', error);
@@ -35,16 +39,19 @@ const ListeningGoals = ({ friend }) => {
 
     fetchGoals();
 
-    const unsubscribe = onSnapshot(doc(db, 'users', user.uid, 'goals', 'listening'), (doc) => {
-      if (doc.exists()) {
-        setGoals(doc.data().goals || []);
-      } else {
-        setGoals([]);
-      }
-      setLoading(false);
-    });
+    const channel = supabase
+      .channel('listening-goals-changes')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'listening_goals',
+        filter: `user_id=eq.${user.uid}`
+      }, () => {
+        fetchGoals();
+      })
+      .subscribe();
 
-    return () => unsubscribe();
+    return () => supabase.removeChannel(channel);
   }, [user]);
 
   useEffect(() => {
@@ -52,11 +59,16 @@ const ListeningGoals = ({ friend }) => {
 
     const fetchFriendGoals = async () => {
       try {
-        const goalsDoc = await getDoc(doc(db, 'users', friend.friendUid, 'goals', 'listening'));
-        if (goalsDoc.exists()) {
-          setFriendGoals(goalsDoc.data().goals || []);
-        } else {
-          setFriendGoals([]);
+        const { data, error } = await supabase
+          .from('listening_goals')
+          .select('*')
+          .eq('user_id', friend.friendUid)
+          .order('created_at', { ascending: true });
+          
+        if (error) {
+          console.error('Error fetching friend goals:', error);
+        } else if (data) {
+          setFriendGoals(data);
         }
       } catch (error) {
         console.error('Error fetching friend goals:', error);
@@ -65,15 +77,19 @@ const ListeningGoals = ({ friend }) => {
 
     fetchFriendGoals();
 
-    const unsubscribe = onSnapshot(doc(db, 'users', friend.friendUid, 'goals', 'listening'), (doc) => {
-      if (doc.exists()) {
-        setFriendGoals(doc.data().goals || []);
-      } else {
-        setFriendGoals([]);
-      }
-    });
+    const channel = supabase
+      .channel('friend-listening-goals')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'listening_goals',
+        filter: `user_id=eq.${friend.friendUid}`
+      }, () => {
+        fetchFriendGoals();
+      })
+      .subscribe();
 
-    return () => unsubscribe();
+    return () => supabase.removeChannel(channel);
   }, [friend]);
 
   const addGoal = async (e) => {
@@ -81,21 +97,21 @@ const ListeningGoals = ({ friend }) => {
     if (!user) return;
 
     try {
-      const goal = {
-        id: Date.now().toString(),
+      const { error } = await supabase.from('listening_goals').insert({
+        user_id: user.uid,
         target: parseInt(newGoal.target),
         period: newGoal.period,
         current: 0,
-        createdAt: serverTimestamp(),
-        completed: false
-      };
+        completed: false,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      });
 
-      await setDoc(doc(db, 'users', user.uid, 'goals', 'listening'), {
-        goals: [...goals, goal],
-        updatedAt: serverTimestamp()
-      }, { merge: true });
-
-      setNewGoal({ target: 50, period: 'month' });
+      if (error) {
+        console.error('Error adding goal:', error);
+      } else {
+        setNewGoal({ target: 50, period: 'month' });
+      }
     } catch (error) {
       console.error('Error adding goal:', error);
     }
@@ -105,11 +121,14 @@ const ListeningGoals = ({ friend }) => {
     if (!user) return;
 
     try {
-      const updatedGoals = goals.filter(goal => goal.id !== goalId);
-      await setDoc(doc(db, 'users', user.uid, 'goals', 'listening'), {
-        goals: updatedGoals,
-        updatedAt: serverTimestamp()
-      }, { merge: true });
+      const { error } = await supabase
+        .from('listening_goals')
+        .delete()
+        .eq('id', goalId);
+        
+      if (error) {
+        console.error('Error deleting goal:', error);
+      }
     } catch (error) {
       console.error('Error deleting goal:', error);
     }
@@ -207,7 +226,7 @@ const ListeningGoals = ({ friend }) => {
                       Friend Progress
                     </span>
                     {friendGoals.slice(0, 2).map((fGoal, index) => {
-                      const fProgress = Math.min((fGoal.current / fGoal.target) * 100, 100);
+                      const fProgress = Math.min(((fGoal.current || 0) / fGoal.target) * 100, 100);
                       return (
                         <div key={index} className="friend-progress">
                           <span className="friend-name">Friend {index + 1}</span>

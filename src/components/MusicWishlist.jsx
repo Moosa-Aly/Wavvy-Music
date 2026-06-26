@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import { AuthContext } from '../store/AuthContext';
 import { useContext } from 'react';
-import { doc, getDoc, setDoc, updateDoc, arrayUnion, arrayRemove, onSnapshot, serverTimestamp } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { supabase } from '../utils/supabase';
 import './MusicWishlist.css';
 
 const MusicWishlist = ({ friend }) => {
@@ -17,11 +16,16 @@ const MusicWishlist = ({ friend }) => {
     const fetchWishlist = async () => {
       setLoading(true);
       try {
-        const wishlistDoc = await getDoc(doc(db, 'users', user.uid, 'wishlist', 'items'));
-        if (wishlistDoc.exists()) {
-          setWishlist(wishlistDoc.data().items || []);
-        } else {
-          setWishlist([]);
+        const { data, error } = await supabase
+          .from('wishlist_items')
+          .select('*')
+          .eq('user_id', user.uid)
+          .order('created_at', { ascending: true });
+
+        if (error) {
+          console.error('Error fetching wishlist:', error);
+        } else if (data) {
+          setWishlist(data);
         }
       } catch (error) {
         console.error('Error fetching wishlist:', error);
@@ -33,16 +37,19 @@ const MusicWishlist = ({ friend }) => {
     fetchWishlist();
 
     // Set up real-time listener
-    const unsubscribe = onSnapshot(doc(db, 'users', user.uid, 'wishlist', 'items'), (doc) => {
-      if (doc.exists()) {
-        setWishlist(doc.data().items || []);
-      } else {
-        setWishlist([]);
-      }
-      setLoading(false);
-    });
+    const channel = supabase
+      .channel('wishlist-changes')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'wishlist_items',
+        filter: `user_id=eq.${user.uid}`
+      }, () => {
+        fetchWishlist();
+      })
+      .subscribe();
 
-    return () => unsubscribe();
+    return () => supabase.removeChannel(channel);
   }, [user]);
 
   const addItem = async (e) => {
@@ -50,20 +57,20 @@ const MusicWishlist = ({ friend }) => {
     if (!newItem.trim() || !user) return;
 
     try {
-      const newItemObj = {
-        id: Date.now().toString(),
+      const { error } = await supabase.from('wishlist_items').insert({
+        user_id: user.uid,
         name: newItem.trim(),
         type: 'song', // Could be 'song' or 'artist'
         added: false,
-        createdAt: serverTimestamp()
-      };
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      });
 
-      await setDoc(doc(db, 'users', user.uid, 'wishlist', 'items'), {
-        items: arrayUnion(newItemObj),
-        updatedAt: serverTimestamp()
-      }, { merge: true });
-
-      setNewItem('');
+      if (error) {
+        console.error('Error adding item to wishlist:', error);
+      } else {
+        setNewItem('');
+      }
     } catch (error) {
       console.error('Error adding item to wishlist:', error);
     }
@@ -73,12 +80,13 @@ const MusicWishlist = ({ friend }) => {
     if (!user) return;
 
     try {
-      const itemToRemove = wishlist.find(item => item.id === itemId);
-      if (itemToRemove) {
-        await updateDoc(doc(db, 'users', user.uid, 'wishlist', 'items'), {
-          items: arrayRemove(itemToRemove),
-          updatedAt: serverTimestamp()
-        });
+      const { error } = await supabase
+        .from('wishlist_items')
+        .delete()
+        .eq('id', itemId);
+
+      if (error) {
+        console.error('Error removing item from wishlist:', error);
       }
     } catch (error) {
       console.error('Error removing item from wishlist:', error);
@@ -89,14 +97,17 @@ const MusicWishlist = ({ friend }) => {
     if (!user) return;
 
     try {
-      const updatedWishlist = wishlist.map(item =>
-        item.id === itemId ? { ...item, added: true } : item
-      );
+      const { error } = await supabase
+        .from('wishlist_items')
+        .update({
+          added: true,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', itemId);
 
-      await setDoc(doc(db, 'users', user.uid, 'wishlist', 'items'), {
-        items: updatedWishlist,
-        updatedAt: serverTimestamp()
-      }, { merge: true });
+      if (error) {
+        console.error('Error marking item as added:', error);
+      }
     } catch (error) {
       console.error('Error marking item as added:', error);
     }
@@ -108,7 +119,7 @@ const MusicWishlist = ({ friend }) => {
     try {
       // In a real implementation, this would send the wishlist to the friend
       console.log('Sharing wishlist with friend:', friend.friendUid);
-      alert('Wishlist shared with ' + friend.profile?.displayName || 'friend');
+      alert('Wishlist shared with ' + (friend.profile?.displayName || 'friend'));
     } catch (error) {
       console.error('Error sharing wishlist:', error);
     }

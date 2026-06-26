@@ -1,11 +1,11 @@
 import { createContext, useState, useRef, useEffect, useContext } from 'react';
 import { AuthContext } from './AuthContext';
 import { useAppSettings } from './AppSettingsContext';
-import { db, auth } from '../utils/firebase';
-import { doc, getDoc, setDoc, onSnapshot, deleteDoc, updateDoc, increment, writeBatch } from 'firebase/firestore';
+import { supabase } from '../utils/supabase';
 
 import { get, set as idbSet, del as idbDel, keys as idbKeys, clear as idbClear } from 'idb-keyval';
 import { getTrackAudioUrl, isElectron, electronTrackToAppTrack } from '../utils/electronBridge';
+import { grantDriveFilePermission, getDriveStreamUrl } from '../utils/googleDrive';
 
 export const AudioContext = createContext();
 
@@ -179,7 +179,7 @@ const loadMetadataOverrides = () => {
 };
 
 export const AudioProvider = ({ children }) => {
-  const { user } = useContext(AuthContext);
+  const { user, getDriveToken } = useContext(AuthContext);
   const { settings } = useAppSettings();
   const [currentTrack, setCurrentTrack] = useState(null);
   const [currentContextName, setCurrentContextName] = useState("Local File");
@@ -338,14 +338,14 @@ export const AudioProvider = ({ children }) => {
 
     const file = track?.file || track;
     try {
-      await updateDoc(doc(db, 'rooms', roomCode), {
-        trackName: settings.showNowPlaying && file ? file.name : '',
-        isPlaying: playing,
-        progress: progressTime,
-        allowQueueControl: settings.allowRoomQueueControl,
-        showNowPlaying: settings.showNowPlaying,
-        updatedAt: new Date()
-      });
+      await supabase.from('rooms').update({
+        track_name: settings.showNowPlaying && file ? file.name : '',
+        is_playing: playing,
+        progress_ms: progressTime * 1000,
+        allow_queue_control: settings.allowRoomQueueControl,
+        show_now_playing: settings.showNowPlaying,
+        updated_at: new Date().toISOString()
+      }).eq('code', roomCode);
     } catch (e) {
       console.error(e);
     }
@@ -693,21 +693,36 @@ export const AudioProvider = ({ children }) => {
       if (!user || Object.keys(pendingPlayCountsRef.current).length === 0) return;
 
       try {
-        const batch = writeBatch(db);
         const updates = { ...pendingPlayCountsRef.current };
         pendingPlayCountsRef.current = {}; // clear pending
 
-        for (const [title, data] of Object.entries(updates)) {
-          const docRef = doc(db, 'users', user.uid, 'playCounts', title);
-          batch.set(docRef, {
-            count: increment(data.count),
-            lastPlayed: new Date(),
-            artist: data.artist
-          }, { merge: true });
-        }
+        const promises = Object.entries(updates).map(async ([title, data]) => {
+          const { data: existing } = await supabase
+            .from('play_counts')
+            .select('id, count')
+            .eq('user_uid', user.uid)
+            .eq('song_title', title)
+            .maybeSingle();
+            
+          if (existing) {
+            return supabase.from('play_counts').update({
+              count: existing.count + data.count,
+              last_played: new Date().toISOString(),
+              artist: data.artist
+            }).eq('id', existing.id);
+          } else {
+            return supabase.from('play_counts').insert({
+              user_uid: user.uid,
+              song_title: title,
+              count: data.count,
+              last_played: new Date().toISOString(),
+              artist: data.artist
+            });
+          }
+        });
 
-        await batch.commit();
-        console.log('Synced batched play counts to Firebase');
+        await Promise.all(promises);
+        console.log('Synced batched play counts to Supabase');
       } catch (error) {
         console.error('Error syncing play counts batch:', error);
       }
@@ -940,18 +955,18 @@ export const AudioProvider = ({ children }) => {
     }
   }, [isPlaying]);
 
-  // Fetch saved preset from Firestore when user logs in
+  // Fetch saved preset from Supabase when user logs in
   useEffect(() => {
     const fetchSettings = async () => {
       if (!user) return;
       try {
-        const docSnap = await getDoc(doc(db, 'users', user.uid));
-        if (docSnap.exists() && docSnap.data().eqPreset) {
-          const savedPreset = docSnap.data().eqPreset;
+        const { data } = await supabase.from('profiles').select('eq_preset, custom_eq').eq('id', user.uid).maybeSingle();
+        if (data && data.eq_preset) {
+          const savedPreset = data.eq_preset;
           setActivePreset(savedPreset);
-          const vals = EQ_PRESETS[savedPreset] || EQ_PRESETS.flat;
+          const vals = savedPreset === 'custom' && data.custom_eq ? data.custom_eq : (EQ_PRESETS[savedPreset] || EQ_PRESETS.flat);
           setEqVals(vals);
-          applyEqValues(vals);
+          applyEqValues(vals.vals ? vals.vals : vals);
         }
       } catch (err) {
         console.error("Error fetching settings:", err);
@@ -977,10 +992,10 @@ export const AudioProvider = ({ children }) => {
     setEqVals(preset);
     applyEqValues(preset.vals);
 
-    // Save to Firestore if logged in
+    // Save to Supabase if logged in
     if (user) {
       try {
-        await setDoc(doc(db, 'users', user.uid), { eqPreset: presetKey }, { merge: true });
+        await supabase.from('profiles').update({ eq_preset: presetKey }).eq('id', user.uid);
       } catch (err) {
         console.error("Error saving preset:", err);
       }
@@ -993,10 +1008,10 @@ export const AudioProvider = ({ children }) => {
     setEqVals(newEqObj);
     applyEqValues(newValsArray);
 
-    // Save to Firestore if logged in
+    // Save to Supabase if logged in
     if (user) {
       try {
-        await setDoc(doc(db, 'users', user.uid), { eqPreset: 'custom', customEq: newEqObj }, { merge: true });
+        await supabase.from('profiles').update({ eq_preset: 'custom', custom_eq: newEqObj }).eq('id', user.uid);
       } catch (err) {
         console.error("Error saving custom EQ:", err);
       }
@@ -1322,7 +1337,11 @@ export const AudioProvider = ({ children }) => {
       setIsPlaying(!isPlaying);
       // Sync to room
       if (isHosting && roomCode) {
-        updateDoc(doc(db, 'rooms', roomCode), { isPlaying: !isPlaying, progress: getActiveAudio().currentTime }).catch(console.error);
+        supabase.from('rooms').update({ 
+          is_playing: !isPlaying, 
+          progress_ms: Math.floor(getActiveAudio().currentTime * 1000),
+          last_update: new Date().toISOString()
+        }).eq('code', roomCode).catch(console.error);
       }
     }
   };
@@ -1337,7 +1356,10 @@ export const AudioProvider = ({ children }) => {
     getActiveAudio().currentTime = time;
     setProgress(time);
     if (isHosting && roomCode) {
-      updateDoc(doc(db, 'rooms', roomCode), { progress: time }).catch(console.error);
+      supabase.from('rooms').update({ 
+        progress_ms: Math.floor(time * 1000),
+        last_update: new Date().toISOString()
+      }).eq('code', roomCode).catch(console.error);
     }
   };
 
@@ -1352,19 +1374,47 @@ export const AudioProvider = ({ children }) => {
   };
 
   // --- Listen Together ---
+
+  const serializeQueue = () => {
+    return playQueue.map(track => {
+      const driveFileId = track.file?.id || track.driveFileId;
+      return {
+        id: track.musicBrainzId || track.name,
+        title: track.title,
+        artist: track.artist,
+        driveFileId: driveFileId || null,
+        duration: track.duration || 0,
+      };
+    });
+  };
+
   const hostRoom = async () => {
     const code = String(Math.floor(1000 + Math.random() * 9000));
-    await setDoc(doc(db, 'rooms', code), {
-      host: user?.uid || 'anon',
-      hostEmail: user?.email || '',
-      permission: settings.roomPermission,
-      allowQueueControl: settings.allowRoomQueueControl,
-      showNowPlaying: settings.showNowPlaying,
-      trackName: settings.showNowPlaying ? (currentTrack?.name || '') : '',
-      isPlaying,
-      progress: getActiveAudio().currentTime,
-      createdAt: new Date()
+    
+    // Grant Drive permissions for current track if it's a Drive file
+    const driveFileId = currentTrack?.file?.id || currentTrack?.driveFileId;
+    if (driveFileId) {
+      const token = await getDriveToken();
+      if (token) await grantDriveFilePermission(driveFileId, token);
+    }
+
+    const { error } = await supabase.from('rooms').insert({
+      code: code,
+      host_uid: user?.uid || 'anon',
+      queue: serializeQueue(),
+      current_track_index: queueIndex >= 0 ? queueIndex : 0,
+      is_playing: isPlaying,
+      progress_ms: Math.floor(getActiveAudio().currentTime * 1000),
+      listeners: user?.uid ? [user.uid] : [],
+      created_at: new Date().toISOString(),
+      last_update: new Date().toISOString()
     });
+
+    if (error) {
+      console.error("Error creating room in Supabase:", error);
+      throw new Error(error.message);
+    }
+
     setRoomSettings({
       permission: settings.roomPermission,
       allowQueueControl: settings.allowRoomQueueControl,
@@ -1376,74 +1426,144 @@ export const AudioProvider = ({ children }) => {
   };
 
   const joinRoom = async (code) => {
-    const roomRef = doc(db, 'rooms', code);
-    const roomSnap = await getDoc(roomRef);
-    if (!roomSnap.exists()) {
+    const { data: roomData } = await supabase.from('rooms').select().eq('code', code).maybeSingle();
+    if (!roomData) {
       throw new Error('Room not found');
-    }
-
-    const roomData = roomSnap.data();
-    if (roomData.permission === 'friends' && !user) {
-      throw new Error('This room only allows signed-in listeners');
     }
 
     setRoomCode(code);
     setIsHosting(false);
-    setRoomSettings({
-      permission: roomData.permission || 'code',
-      allowQueueControl: roomData.allowQueueControl !== false,
-      showNowPlaying: roomData.showNowPlaying !== false,
-    });
-    // Listen for real-time updates
-    if (roomUnsub.current) roomUnsub.current();
-    roomUnsub.current = onSnapshot(roomRef, (snap) => {
-      if (!snap.exists()) return;
-      const data = snap.data();
-      setRoomSettings({
-        permission: data.permission || 'code',
-        allowQueueControl: data.allowQueueControl !== false,
-        showNowPlaying: data.showNowPlaying !== false,
-      });
-      setIsPlaying(data.isPlaying);
-      // Sync progress if drift > 2s
-      if (Math.abs(getActiveAudio().currentTime - data.progress) > 2) {
-        getActiveAudio().currentTime = data.progress;
-        setProgress(data.progress);
+
+    // Initial load from room data
+    if (roomData.queue && Array.isArray(roomData.queue)) {
+      setPlayQueue(roomData.queue);
+      setQueueIndex(roomData.current_track_index || 0);
+      
+      const trackObj = roomData.queue[roomData.current_track_index || 0];
+      if (trackObj && trackObj.driveFileId) {
+        const token = await getDriveToken();
+        if (token) {
+          const streamUrl = getDriveStreamUrl(trackObj.driveFileId, token);
+          trackObj.file = streamUrl; // mock file as url
+          playTrack(trackObj, "Listen Together", code);
+        }
       }
-    });
+      
+      setIsPlaying(roomData.is_playing);
+      if (roomData.progress_ms) {
+        const sec = roomData.progress_ms / 1000;
+        getActiveAudio().currentTime = sec;
+        setProgress(sec);
+      }
+    }
+
+    if (roomUnsub.current) roomUnsub.current();
+    
+    const channel = supabase.channel(`room-${code}`).on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: 'rooms',
+      filter: `code=eq.${code}`
+    }, async (payload) => {
+      // If the host deleted the room, the payload will have eventType 'DELETE'
+      if (payload.eventType === 'DELETE') {
+        leaveRoom();
+        return;
+      }
+
+      const data = payload.new;
+      if (!data) return;
+      
+      setIsPlaying(data.is_playing);
+      
+      // Update queue and track if host changed it
+      let latestQueue = playQueue;
+      if (data.queue) {
+        setPlayQueue(data.queue);
+        latestQueue = data.queue;
+      }
+      
+      if (data.current_track_index !== undefined && data.current_track_index !== queueIndex) {
+        setQueueIndex(data.current_track_index);
+        
+        // Play the new track
+        const trackObj = latestQueue[data.current_track_index];
+        if (trackObj) {
+          if (trackObj.driveFileId) {
+            const token = await getDriveToken();
+            if (token) {
+              const streamUrl = getDriveStreamUrl(trackObj.driveFileId, token);
+              trackObj.file = streamUrl;
+              playTrack(trackObj, "Listen Together", code);
+            }
+          } else {
+            playTrack(trackObj, "Listen Together", code);
+          }
+        }
+      }
+
+      // If progress drift > 2s, resync
+      if (data.progress_ms !== undefined) {
+        const targetSec = data.progress_ms / 1000;
+        if (Math.abs(getActiveAudio().currentTime - targetSec) > 2) {
+          getActiveAudio().currentTime = targetSec;
+          setProgress(targetSec);
+        }
+      }
+    }).subscribe();
+    
+    roomUnsub.current = () => supabase.removeChannel(channel);
   };
 
   const leaveRoom = async () => {
     if (roomUnsub.current) roomUnsub.current();
     if (isHosting && roomCode) {
-      await deleteDoc(doc(db, 'rooms', roomCode)).catch(console.error);
+      try {
+        await supabase.from('rooms').delete().eq('code', roomCode);
+      } catch (err) {
+        console.error("Error deleting room:", err);
+      }
     }
+    // Always clean up state to ensure UI updates, even if delete fails
     setRoomCode(null);
     setIsHosting(false);
-    setRoomSettings({
-      permission: 'code',
-      allowQueueControl: true,
-      showNowPlaying: true,
-    });
   };
 
+  // Host heartbeat: Push progress and queue changes
   useEffect(() => {
     if (!isHosting || !roomCode) return;
 
-    updateDoc(doc(db, 'rooms', roomCode), {
-      permission: settings.roomPermission,
-      allowQueueControl: settings.allowRoomQueueControl,
-      showNowPlaying: settings.showNowPlaying,
-      trackName: settings.showNowPlaying ? (currentTrack?.name || '') : '',
-      updatedAt: new Date()
-    }).catch(console.error);
+    // We do an immediate update when queue or track changes
+    const updateRoomState = async () => {
+      const driveFileId = currentTrack?.file?.id || currentTrack?.driveFileId;
+      if (driveFileId) {
+        const token = await getDriveToken();
+        if (token) await grantDriveFilePermission(driveFileId, token);
+      }
 
-    setRoomSettings({
-      permission: settings.roomPermission,
-      allowQueueControl: settings.allowRoomQueueControl,
-      showNowPlaying: settings.showNowPlaying,
-    });
-  }, [isHosting, roomCode, settings.roomPermission, settings.allowQueueControl, settings.showNowPlaying, currentTrack?.name]);
+      supabase.from('rooms').update({
+        queue: serializeQueue(),
+        current_track_index: queueIndex,
+        is_playing: isPlaying,
+        progress_ms: Math.floor(getActiveAudio().currentTime * 1000),
+        last_update: new Date().toISOString()
+      }).eq('code', roomCode).catch(console.error);
+    };
+
+    updateRoomState();
+
+    // Periodic heartbeat for progress (every 5 seconds)
+    const interval = setInterval(() => {
+      if (isPlaying) {
+        supabase.from('rooms').update({
+          progress_ms: Math.floor(getActiveAudio().currentTime * 1000),
+          last_update: new Date().toISOString()
+        }).eq('code', roomCode).catch(console.error);
+      }
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [isHosting, roomCode, queueIndex, playQueue, isPlaying, currentTrack]);
 
   useEffect(() => {
     if (!currentTrack || !settings.desktopNotifications || !('Notification' in window)) return;
@@ -1472,17 +1592,17 @@ export const AudioProvider = ({ children }) => {
     return cleanup;
   });
 
-  // Update user activity in Firestore for friends to see
+  // Update user activity in Supabase for friends to see
   useEffect(() => {
     if (!user?.uid || !settings.showNowPlaying) return;
 
     const updateActivity = async () => {
       try {
-        await updateDoc(doc(db, 'users', user.uid), {
-          currentTrack: currentTrack ? `${currentTrack.title} - ${currentTrack.artist}` : null,
-          isListening: !!currentTrack && isPlaying,
-          lastUpdated: new Date().toISOString()
-        });
+        await supabase.from('profiles').update({
+          current_track: currentTrack ? `${currentTrack.title} - ${currentTrack.artist}` : null,
+          is_listening: !!currentTrack && isPlaying,
+          last_updated: new Date().toISOString()
+        }).eq('id', user.uid);
       } catch (error) {
         console.error('Error updating user activity:', error);
       }

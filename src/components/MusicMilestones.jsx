@@ -2,8 +2,7 @@ import { useState, useEffect } from 'react';
 import { AuthContext } from '../store/AuthContext';
 import { useContext } from 'react';
 import { useAudio } from '../store/AudioContext';
-import { doc, getDoc, setDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { supabase } from '../utils/supabase';
 import './MusicMilestones.css';
 
 const MusicMilestones = ({ friend }) => {
@@ -33,9 +32,16 @@ const MusicMilestones = ({ friend }) => {
     const fetchMilestones = async () => {
       setLoading(true);
       try {
-        const milestonesDoc = await getDoc(doc(db, 'users', user.uid, 'milestones', 'achievements'));
-        if (milestonesDoc.exists()) {
-          setMilestones(milestonesDoc.data().unlocked || []);
+        const { data, error } = await supabase
+          .from('user_milestones')
+          .select('unlocked')
+          .eq('user_id', user.uid)
+          .maybeSingle();
+
+        if (error) {
+          console.error('Error fetching milestones:', error);
+        } else if (data) {
+          setMilestones(data.unlocked || []);
         } else {
           setMilestones([]);
         }
@@ -48,16 +54,19 @@ const MusicMilestones = ({ friend }) => {
 
     fetchMilestones();
 
-    const unsubscribe = onSnapshot(doc(db, 'users', user.uid, 'milestones', 'achievements'), (doc) => {
-      if (doc.exists()) {
-        setMilestones(doc.data().unlocked || []);
-      } else {
-        setMilestones([]);
-      }
-      setLoading(false);
-    });
+    const channel = supabase
+      .channel('milestones-changes')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'user_milestones',
+        filter: `user_id=eq.${user.uid}`
+      }, () => {
+        fetchMilestones();
+      })
+      .subscribe();
 
-    return () => unsubscribe();
+    return () => supabase.removeChannel(channel);
   }, [user]);
 
   useEffect(() => {
@@ -90,10 +99,16 @@ const MusicMilestones = ({ friend }) => {
 
       if (newUnlocks.length > 0) {
         const updatedMilestones = [...milestones, ...newUnlocks.map(m => m.id)];
-        await setDoc(doc(db, 'users', user.uid, 'milestones', 'achievements'), {
-          unlocked: updatedMilestones,
-          lastUpdated: serverTimestamp()
-        }, { merge: true });
+        
+        try {
+          await supabase.from('user_milestones').upsert({
+            user_id: user.uid,
+            unlocked: updatedMilestones,
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'user_id' });
+        } catch (error) {
+          console.error('Error updating milestones:', error);
+        }
       }
     };
 

@@ -1,9 +1,14 @@
 import '../utils/logger.dart';
+import 'package:http/http.dart' as http;
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 import '../models/song_model.dart';
 import 'room_service.dart';
+import 'auth_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AudioPlayerService extends ChangeNotifier {
   late final AudioPlayer _player;
@@ -22,6 +27,7 @@ class AudioPlayerService extends ChangeNotifier {
   Duration _duration = Duration.zero;
 
   List<SongModel> _recentTracks = [];
+  String _audioQuality = 'Original source';
 
   SongModel? get currentTrack => _currentTrack;
   List<SongModel> get playQueue => _playQueue;
@@ -35,10 +41,12 @@ class AudioPlayerService extends ChangeNotifier {
   Duration get duration => _duration;
   
   List<SongModel> get recentTracks => _recentTracks;
+  String get audioQuality => _audioQuality;
   bool get eqEnabled => _eqEnabled;
   double get volume => _player.volume;
 
   RoomService? _roomService;
+  AuthService? _authService;
   bool _isProcessingRemoteSync = false;
 
   AudioPlayerService() {
@@ -53,12 +61,59 @@ class AudioPlayerService extends ChangeNotifier {
       _player = AudioPlayer();
     }
     _initStreams();
+    _loadSavedState();
+  }
+
+  Future<void> _loadSavedState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final trackStr = prefs.getString('last_track');
+      final positionMs = prefs.getInt('last_position');
+
+      if (trackStr != null) {
+        final trackMap = jsonDecode(trackStr);
+        _currentTrack = SongModel.fromMap(trackMap);
+        if (positionMs != null) {
+          _position = Duration(milliseconds: positionMs);
+        }
+        
+        // Prepare the audio source but do not auto-play
+        final source = await _resolveAudioSource(_currentTrack!);
+        if (source != null) {
+          await _player.setAudioSource(source);
+        }
+
+        if (positionMs != null) {
+          await _player.seek(_position);
+        }
+        notifyListeners();
+      }
+    } catch (e) {
+      appLogger.e('Error loading saved state: $e');
+    }
+  }
+
+  Future<void> _saveState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_currentTrack != null) {
+        prefs.setString('last_track', jsonEncode(_currentTrack!.toMap()));
+        prefs.setInt('last_position', _position.inMilliseconds);
+      }
+    } catch (e) {
+      appLogger.e('Error saving state: $e');
+    }
   }
 
   void _initStreams() {
     _player.playerStateStream.listen((state) {
+      final wasPlaying = _isPlaying;
       _isPlaying = state.playing;
       notifyListeners();
+
+      if (wasPlaying != _isPlaying) {
+        _syncListeningStatus();
+      }
 
       if (state.processingState == ProcessingState.completed) {
         _onTrackEnded();
@@ -68,6 +123,14 @@ class AudioPlayerService extends ChangeNotifier {
     _player.positionStream.listen((pos) {
       _position = pos;
       notifyListeners();
+      // Periodically save state (e.g. every 10 seconds) to avoid data loss if killed
+      if (pos.inSeconds > 0 && pos.inSeconds % 10 == 0) {
+        _saveState();
+      }
+      // Periodically sync host state (every 5 seconds)
+      if (pos.inSeconds > 0 && pos.inSeconds % 5 == 0) {
+        _notifyHostState();
+      }
     });
 
     _player.durationStream.listen((dur) {
@@ -86,6 +149,10 @@ class AudioPlayerService extends ChangeNotifier {
     }
   }
 
+  void attachAuthService(AuthService auth) {
+    _authService = auth;
+  }
+
   Future<void> _onRoomStateChanged() async {
     final room = _roomService;
     if (room == null || room.roomCode == null || room.isHosting) return;
@@ -97,9 +164,9 @@ class AudioPlayerService extends ChangeNotifier {
     _isProcessingRemoteSync = true;
 
     try {
-      final remotePlaying = state['isPlaying'] as bool? ?? false;
-      final remoteTrackIndex = state['currentTrackIndex'] as int? ?? 0;
-      final remoteProgressMs = state['progressMs'] as int? ?? 0;
+      final remotePlaying = state['is_playing'] as bool? ?? false;
+      final remoteTrackIndex = state['current_track_index'] as int? ?? 0;
+      final remoteProgressMs = state['progress_ms'] as int? ?? 0;
       final queueData = state['queue'] as List<dynamic>? ?? [];
 
       if (queueData.isEmpty) return;
@@ -112,6 +179,7 @@ class AudioPlayerService extends ChangeNotifier {
           artist: s['artist'],
           source: SongSource.googleDrive, // Assume network streamable
           playableUrl: s['playableUrl'] ?? (s['driveFileId'] != null ? 'https://drive.google.com/uc?export=download&id=${s['driveFileId']}' : null),
+          driveFileId: s['driveFileId'],
           durationMs: s['durationMs'] ?? 0,
         )).toList();
         
@@ -158,6 +226,53 @@ class AudioPlayerService extends ChangeNotifier {
     }
   }
 
+  void setAudioQuality(String quality) {
+    _audioQuality = quality;
+    appLogger.i('Audio quality set to $_audioQuality');
+    notifyListeners();
+  }
+
+  Future<AudioSource?> _resolveAudioSource(SongModel song) async {
+    if (kIsWeb && song.playableUrl != null) {
+      return AudioSource.uri(Uri.parse(song.playableUrl!));
+    } else if (song.source == SongSource.googleDrive && !song.isDownloaded) {
+      final token = await _authService?.getDriveToken();
+      if (token != null) {
+        final url = 'https://www.googleapis.com/drive/v3/files/${song.driveFileId}?alt=media';
+        
+        // Resolve redirect manually since ExoPlayer drops headers on redirect
+        String finalUrl = url;
+        try {
+          final request = http.Request('GET', Uri.parse(url))
+            ..followRedirects = false
+            ..headers['Authorization'] = 'Bearer $token';
+          final response = await http.Client().send(request);
+          if (response.statusCode >= 300 && response.statusCode < 400) {
+            finalUrl = response.headers['location'] ?? url;
+          }
+        } catch (e) {
+          appLogger.e("Failed to resolve Drive redirect: $e");
+        }
+
+        final uri = Uri.parse(finalUrl);
+        final headers = uri.host.contains('googleapis.com') ? {'Authorization': 'Bearer $token'} : null;
+        
+        return AudioSource.uri(
+          uri,
+          headers: headers,
+        );
+      } else {
+        appLogger.e("Cannot stream Drive track: no token");
+        return null;
+      }
+    } else if (song.filePath != null) {
+      return AudioSource.uri(Uri.file(song.filePath!));
+    } else if (song.playableUrl != null) {
+      return AudioSource.uri(Uri.parse(song.playableUrl!));
+    }
+    return null;
+  }
+
   Future<void> playTrack(SongModel song, List<SongModel> contextQueue, int index) async {
     _playQueue = contextQueue;
     _queueIndex = index;
@@ -167,7 +282,9 @@ class AudioPlayerService extends ChangeNotifier {
 
   Future<void> _loadAndPlay(SongModel song, {bool autoPlay = true}) async {
     _currentTrack = song;
+    _position = Duration.zero;
     notifyListeners();
+    _saveState();
 
     // Add to recents
     _recentTracks.removeWhere((t) => t.id == song.id);
@@ -177,23 +294,81 @@ class AudioPlayerService extends ChangeNotifier {
     }
 
     try {
-      if (kIsWeb && song.playableUrl != null) {
-        await _player.setUrl(song.playableUrl!);
-      } else if (song.filePath != null) {
-        await _player.setFilePath(song.filePath!);
-      } else if (song.playableUrl != null) {
-        await _player.setUrl(song.playableUrl!);
-      } else {
+      appLogger.i('Loading track: ${song.title} with quality: $_audioQuality');
+      // Here, future logic will apply a bitrate cap based on _audioQuality if using a transcoding backend
+      // e.g., if (_audioQuality == 'Low (96kbps)') { url = '$url?bitrate=96' }
+      
+      final source = await _resolveAudioSource(song);
+      if (source == null) {
         appLogger.d("No playable source for track");
         return;
       }
       
+      await _player.setAudioSource(source);
+      _currentTrack = song;
+      _saveState();
+      
       if (autoPlay) {
-        _player.play();
+        await _player.play();
+        _recordPlayCount(song);
         _notifyHostState();
       }
+      notifyListeners();
     } catch (e) {
-      appLogger.d("Playback error: $e");
+      appLogger.e('Error loading track: $e');
+    }
+  }
+
+  Future<void> _syncListeningStatus() async {
+    final auth = _authService;
+    if (auth == null || auth.firebaseUser == null) return;
+    
+    final uid = auth.firebaseUser!.uid;
+    final profile = auth.userProfileModel;
+    if (profile == null || !profile.listeningActivity) return;
+
+    try {
+      await Supabase.instance.client.from('profiles').upsert({
+        'id': uid,
+        'isListening': _isPlaying,
+        'currentTrack': _isPlaying ? _currentTrack?.title : null,
+        'lastUpdated': DateTime.now().toIso8601String(),
+      });
+    } catch (e) {
+      appLogger.w('Failed to sync listening status: $e');
+    }
+  }
+
+  Future<void> _recordPlayCount(SongModel song) async {
+    final auth = _authService;
+    if (auth == null || auth.firebaseUser == null) return;
+
+    final profile = auth.userProfileModel;
+    if (profile == null || !profile.listeningActivity) return;
+
+    try {
+      final client = Supabase.instance.client;
+      final response = await client
+          .from('play_counts')
+          .select()
+          .eq('user_uid', auth.firebaseUser!.uid)
+          .eq('song_title', song.title)
+          .maybeSingle();
+
+      int currentCount = 0;
+      if (response != null) {
+        currentCount = response['count'] as int? ?? 0;
+      }
+
+      await client.from('play_counts').upsert({
+        if (response != null && response['id'] != null) 'id': response['id'],
+        'user_uid': auth.firebaseUser!.uid,
+        'song_title': song.title,
+        'artist': song.artist,
+        'count': currentCount + 1,
+      });
+    } catch (e) {
+      appLogger.w('Failed to record play count: $e');
     }
   }
 
@@ -201,13 +376,22 @@ class AudioPlayerService extends ChangeNotifier {
     // Guests cannot control playback
     if (_roomService?.roomCode != null && _roomService?.isHosting == false) return;
 
-    if (_player.playing) {
-      _player.pause();
+    if (_isPlaying) {
+      pause();
     } else {
-      if (_currentTrack != null) {
-        _player.play();
-      }
+      play();
     }
+  }
+
+  Future<void> play() async {
+    if (_currentTrack != null) {
+      await _player.play();
+    }
+  }
+
+  Future<void> pause() async {
+    await _player.pause();
+    _saveState();
     Future.delayed(const Duration(milliseconds: 100), _notifyHostState);
   }
 
@@ -256,10 +440,10 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   void seek(Duration position) {
-    // Guests cannot seek
     if (_roomService?.roomCode != null && _roomService?.isHosting == false) return;
     
     _player.seek(position);
+    _saveState();
     Future.delayed(const Duration(milliseconds: 100), _notifyHostState);
   }
 
@@ -305,36 +489,30 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   Future<void> updateEqualizer(List<double> uiBands) async {
-    // uiBands is a 5-element list representing Bass, Low-Mid, Mid, High-Mid, Treble
+    // uiBands is a 10-element list representing dB from -12 to +12
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android && _equalizer != null) {
       final hwParams = await _equalizer!.parameters;
       final hwBands = hwParams.bands;
       if (hwBands.isEmpty) return;
 
-      if (hwBands.length == 5) {
-        // Direct 1:1 mapping
-        for (int i = 0; i < 5; i++) {
-          await hwBands[i].setGain(uiBands[i]);
-        }
-      } else if (hwBands.length == 10) {
-        // Map 5 UI bands to 10 hardware bands
-        await hwBands[0].setGain(uiBands[0]);
-        await hwBands[1].setGain(uiBands[0]);
-        await hwBands[2].setGain(uiBands[1]);
-        await hwBands[3].setGain(uiBands[1]);
-        await hwBands[4].setGain(uiBands[2]);
-        await hwBands[5].setGain(uiBands[2]);
-        await hwBands[6].setGain(uiBands[3]);
-        await hwBands[7].setGain(uiBands[3]);
-        await hwBands[8].setGain(uiBands[4]);
-        await hwBands[9].setGain(uiBands[4]);
-      } else {
-        // Generic mapping
-        double ratio = uiBands.length / hwBands.length;
-        for (int i = 0; i < hwBands.length; i++) {
-          int uiIndex = (i * ratio).floor().clamp(0, 4);
-          await hwBands[i].setGain(uiBands[uiIndex]);
-        }
+      final minDb = hwParams.minDecibels;
+      final maxDb = hwParams.maxDecibels;
+      // UI allows -12 to +12
+      const double uiMin = -12.0;
+      const double uiMax = 12.0;
+
+      double scaleValue(double uiValue) {
+        // Normalize UI value (-12 to 12) to 0.0 - 1.0
+        double normalized = (uiValue - uiMin) / (uiMax - uiMin);
+        // Map to hardware range
+        return minDb + (normalized * (maxDb - minDb));
+      }
+
+      // Map UI bands to Hardware bands
+      double ratio = uiBands.length / hwBands.length;
+      for (int i = 0; i < hwBands.length; i++) {
+        int uiIndex = (i * ratio).floor().clamp(0, uiBands.length - 1);
+        await hwBands[i].setGain(scaleValue(uiBands[uiIndex]));
       }
     }
   }

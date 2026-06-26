@@ -2,8 +2,7 @@ import { useState, useEffect } from 'react';
 import { AuthContext } from '../store/AuthContext';
 import { useContext } from 'react';
 import { useAudio } from '../store/AudioContext';
-import { doc, getDoc, setDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { supabase } from '../utils/supabase';
 import './AnonymousMusicStats.css';
 
 const AnonymousMusicStats = () => {
@@ -19,11 +18,24 @@ const AnonymousMusicStats = () => {
     const fetchAnonymousStats = async () => {
       setLoading(true);
       try {
-        const statsDoc = await getDoc(doc(db, 'users', user.uid, 'anonymousStats', 'data'));
-        if (statsDoc.exists()) {
-          const data = statsDoc.data();
-          setAnonymousStats(data);
-          setShareEnabled(data.shareEnabled || false);
+        const { data, error } = await supabase
+          .from('user_anonymous_stats')
+          .select('*')
+          .eq('user_id', user.uid)
+          .maybeSingle();
+
+        if (error) {
+          console.error('Error fetching anonymous stats:', error);
+        } else if (data) {
+          setAnonymousStats({
+            shareEnabled: data.share_enabled,
+            totalTracks: data.total_tracks,
+            totalArtists: data.total_artists,
+            totalGenres: data.total_genres,
+            totalPlays: data.total_plays,
+            genreDistribution: data.genre_distribution
+          });
+          setShareEnabled(data.share_enabled || false);
         } else {
           setAnonymousStats(null);
           setShareEnabled(false);
@@ -37,19 +49,19 @@ const AnonymousMusicStats = () => {
 
     fetchAnonymousStats();
 
-    const unsubscribe = onSnapshot(doc(db, 'users', user.uid, 'anonymousStats', 'data'), (doc) => {
-      if (doc.exists()) {
-        const data = doc.data();
-        setAnonymousStats(data);
-        setShareEnabled(data.shareEnabled || false);
-      } else {
-        setAnonymousStats(null);
-        setShareEnabled(false);
-      }
-      setLoading(false);
-    });
+    const channel = supabase
+      .channel('anonymous-stats-changes')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'user_anonymous_stats',
+        filter: `user_id=eq.${user.uid}`
+      }, () => {
+        fetchAnonymousStats();
+      })
+      .subscribe();
 
-    return () => unsubscribe();
+    return () => supabase.removeChannel(channel);
   }, [user]);
 
   const toggleSharing = async () => {
@@ -76,22 +88,42 @@ const AnonymousMusicStats = () => {
         }
 
         const stats = {
-          shareEnabled: true,
-          totalTracks,
-          totalArtists,
-          totalGenres,
-          totalPlays,
-          genreDistribution,
-          lastUpdated: serverTimestamp()
+          user_id: user.uid,
+          share_enabled: true,
+          total_tracks: totalTracks,
+          total_artists: totalArtists,
+          total_genres: totalGenres,
+          total_plays: totalPlays,
+          genre_distribution: genreDistribution,
+          updated_at: new Date().toISOString()
         };
 
-        await setDoc(doc(db, 'users', user.uid, 'anonymousStats', 'data'), stats, { merge: true });
-        setAnonymousStats(stats);
+        const { error } = await supabase.from('user_anonymous_stats').upsert(stats, { onConflict: 'user_id' });
+        
+        if (error) {
+          console.error('Error toggling sharing:', error);
+          setShareEnabled(!newShareEnabled);
+        } else {
+          setAnonymousStats({
+            shareEnabled: true,
+            totalTracks,
+            totalArtists,
+            totalGenres,
+            totalPlays,
+            genreDistribution
+          });
+        }
       } else {
-        await setDoc(doc(db, 'users', user.uid, 'anonymousStats', 'data'), {
-          shareEnabled: false,
-          lastUpdated: serverTimestamp()
-        }, { merge: true });
+        const { error } = await supabase.from('user_anonymous_stats').upsert({
+          user_id: user.uid,
+          share_enabled: false,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'user_id' });
+        
+        if (error) {
+          console.error('Error toggling sharing:', error);
+          setShareEnabled(!newShareEnabled);
+        }
       }
     } catch (error) {
       console.error('Error toggling sharing:', error);

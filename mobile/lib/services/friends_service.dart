@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:firebase_auth/firebase_auth.dart' hide User;
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 import '../utils/logger.dart';
 
@@ -8,7 +9,7 @@ import '../utils/logger.dart';
 class FriendsService extends ChangeNotifier {
   final SupabaseClient _supabase = Supabase.instance.client;
 
-  String? get _uid => _supabase.auth.currentUser?.id;
+  String? get _uid => FirebaseAuth.instance.currentUser?.uid;
 
   List<Map<String, dynamic>> _friends = [];
   List<Map<String, dynamic>> _pendingRequests = [];
@@ -35,11 +36,10 @@ class FriendsService extends ChangeNotifier {
   }
 
   void _listenToAuthChanges() {
-    _authSub = _supabase.auth.onAuthStateChange.listen((data) {
-      final session = data.session;
+    _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
       _cancelAllListeners();
 
-      if (session == null) {
+      if (user == null) {
         _friends = [];
         _pendingRequests = [];
         _sentRequests = [];
@@ -49,7 +49,7 @@ class FriendsService extends ChangeNotifier {
         return;
       }
 
-      final uid = session.user.id;
+      final uid = user.uid;
       _loading = true;
       notifyListeners();
       _listenFriends(uid);
@@ -82,10 +82,10 @@ class FriendsService extends ChangeNotifier {
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
-          table: 'friendships',
+          table: 'friends',
           filter: PostgresChangeFilter(
             type: PostgresChangeFilterType.eq,
-            column: 'user_uid',
+            column: 'user_id',
             value: uid,
           ),
           callback: (_) => _fetchFriends(uid),
@@ -96,10 +96,10 @@ class FriendsService extends ChangeNotifier {
   Future<void> _fetchFriends(String uid) async {
     try {
       final data = await _supabase
-          .from('friendships')
+          .from('friends')
           .select()
-          .eq('user_uid', uid)
-          .order('since', ascending: false);
+          .eq('user_id', uid)
+          .order('created_at', ascending: false);
 
       final friendsList = List<Map<String, dynamic>>.from(data);
 
@@ -313,9 +313,9 @@ class FriendsService extends ChangeNotifier {
 
     // Check if already friends
     final alreadyFriends = await _supabase
-        .from('friendships')
+        .from('friends')
         .select()
-        .eq('user_uid', myUid)
+        .eq('user_id', myUid)
         .eq('friend_uid', toUid)
         .limit(1);
 
@@ -342,45 +342,54 @@ class FriendsService extends ChangeNotifier {
   }
 
   /// Accept a friend request
-  Future<void> acceptFriendRequest(String requestId, String fromUid) async {
-    final myUid = _uid;
-    if (myUid == null) return;
+  Future<void> acceptFriendRequest(String fromUid, String toUid) async {
+    try {
+      // Update request status
+      await _supabase
+          .from('friend_requests')
+          .update({'status': 'accepted'})
+          .eq('from_uid', fromUid)
+          .eq('to_uid', toUid);
 
-    // Update request status
-    await _supabase
-        .from('friend_requests')
-        .update({'status': 'accepted'})
-        .eq('id', requestId);
+      // Create bidirectional friendship docs
+      await _supabase.from('friends').insert({
+        'user_id': toUid,
+        'friend_uid': fromUid,
+        'created_at': DateTime.now().toIso8601String(),
+      });
 
-    // Create bidirectional friendship docs
-    await _supabase.from('friendships').insert({
-      'user_uid': myUid,
-      'friend_uid': fromUid,
-      'since': DateTime.now().toIso8601String(),
-    });
+      await _supabase.from('friends').insert({
+        'user_id': fromUid,
+        'friend_uid': toUid,
+        'created_at': DateTime.now().toIso8601String(),
+      });
 
-    await _supabase.from('friendships').insert({
-      'user_uid': fromUid,
-      'friend_uid': myUid,
-      'since': DateTime.now().toIso8601String(),
-    });
-
-    // Send notification
-    await _supabase.from('notifications').insert({
-      'to_uid': fromUid,
-      'from_uid': myUid,
-      'type': 'friend_accepted',
-      'read': false,
-      'created_at': DateTime.now().toIso8601String(),
-    });
+      // Send notification
+      await _supabase.from('notifications').insert({
+        'to_uid': fromUid,
+        'from_uid': toUid,
+        'type': 'friend_accepted',
+        'read': false,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    } catch (e) {
+      appLogger.e('Error accepting friend request: $e');
+      rethrow;
+    }
   }
 
   /// Decline or cancel a friend request
-  Future<void> declineFriendRequest(String requestId) async {
-    await _supabase
-        .from('friend_requests')
-        .delete()
-        .eq('id', requestId);
+  Future<void> declineFriendRequest(String fromUid, String toUid) async {
+    try {
+      await _supabase
+          .from('friend_requests')
+          .delete()
+          .eq('from_uid', fromUid)
+          .eq('to_uid', toUid);
+    } catch (e) {
+      appLogger.e('Error declining friend request: $e');
+      rethrow;
+    }
   }
 
   /// Remove a friend (bidirectional)
@@ -389,15 +398,15 @@ class FriendsService extends ChangeNotifier {
     if (myUid == null) return;
 
     await _supabase
-        .from('friendships')
+        .from('friends')
         .delete()
-        .eq('user_uid', myUid)
+        .eq('user_id', myUid)
         .eq('friend_uid', friendUid);
 
     await _supabase
-        .from('friendships')
+        .from('friends')
         .delete()
-        .eq('user_uid', friendUid)
+        .eq('user_id', friendUid)
         .eq('friend_uid', myUid);
   }
 

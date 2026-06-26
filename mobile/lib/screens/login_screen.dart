@@ -14,6 +14,7 @@ class LoginScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       extendBodyBehindAppBar: true,
+      resizeToAvoidBottomInset: false,
       backgroundColor: AppColors.surfaceContainerLowest,
       body: Container(
         decoration: BoxDecoration(
@@ -47,17 +48,16 @@ class LoginScreen extends StatelessWidget {
             ),
 
             // Main content
-            SafeArea(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  double scaleHeight = math.min(1.0, constraints.maxHeight / 800);
-                  double scaleWidth = math.min(1.0, constraints.maxWidth / 390);
-                  double scale = math.min(scaleHeight, scaleWidth);
+            LayoutBuilder(
+              builder: (context, constraints) {
+                // Use MediaQuery's fixed height to prevent shaking when pulling down notification panel
+                final mqHeight = MediaQuery.of(context).size.height;
+                double scale = math.min(1.0, constraints.maxWidth / 390);
 
-                  return SingleChildScrollView(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: constraints.maxHeight,
+                return SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: mqHeight,
                       ),
                       child: IntrinsicHeight(
                         child: Transform.scale(
@@ -93,7 +93,6 @@ class LoginScreen extends StatelessWidget {
                   );
                 },
               ),
-            ),
             
             // Luxury Loading Overlay
             if (context.watch<AuthService>().loginInProgress)

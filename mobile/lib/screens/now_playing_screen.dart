@@ -15,6 +15,7 @@ import '../utils/app_haptics.dart';
 import '../widgets/queue_sheet.dart';
 import '../widgets/playlist_selection_sheet.dart';
 import '../widgets/volume_slider_popup.dart';
+import '../widgets/vinyl_disc_card.dart'; // For CurvedTextPainter
 
 class NowPlayingScreen extends StatefulWidget {
   const NowPlayingScreen({super.key});
@@ -201,14 +202,13 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
 
   @override
   Widget build(BuildContext context) {
-    final audioService = Provider.of<AudioPlayerService>(context);
-    final currentTrack = audioService.currentTrack;
-    final musicService = Provider.of<MusicService>(context);
-    final bool isLiked = currentTrack != null && musicService.isSongLiked(currentTrack.id);
+    final audioService = Provider.of<AudioPlayerService>(context, listen: false);
+    final currentTrack = context.select<AudioPlayerService, SongModel?>((a) => a.currentTrack);
+    final isLiked = context.select<MusicService, bool>((m) => currentTrack != null && m.isSongLiked(currentTrack.id));
     
     final screenHeight = MediaQuery.of(context).size.height;
     final screenWidth = MediaQuery.of(context).size.width;
-    final discSize = math.min(screenWidth * 0.8, screenHeight * 0.4);
+    final discSize = math.min(screenWidth * 0.65, screenHeight * 0.32);
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -251,25 +251,25 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   // Top bar
                   _buildTopBar(context),
 
-                  // Scrollable Top Content (Disc, Info, Lyrics)
+                  // Fixed Top Content (Disc, Info) with Flexible to prevent overflow
                   Expanded(
-                    child: SingleChildScrollView(
-                      physics: const BouncingScrollPhysics(),
-                      child: Column(
-                        children: [
-                          SizedBox(height: screenHeight * 0.02),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        // Vinyl Disc (moved up and smaller)
+                        Flexible(
+                          flex: 5,
+                          child: _buildVinylSection(discSize, currentTrack?.title ?? 'WAVVY MUSIC'),
+                        ),
 
-                          // Vinyl Disc (moved up and smaller)
-                          _buildVinylSection(discSize, currentTrack?.title ?? 'WAVVY MUSIC'),
+                        const SizedBox(height: 16),
 
-                          const SizedBox(height: 24),
-
-                          // Song info (moved up)
-                          _buildSongInfo(currentTrack),
-
-                          const SizedBox(height: 24),
-                        ],
-                      ),
+                        // Song info
+                        Flexible(
+                          flex: 2,
+                          child: _buildSongInfo(currentTrack),
+                        ),
+                      ],
                     ),
                   ),
 
@@ -565,23 +565,32 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
             ),
           ),
 
-          // Song name on the black vinyl part
-          Positioned(
-            top: size * 0.15,
-            child: Text(
-              songName.toUpperCase(),
-              style: TextStyle(
+          // Song name on the black vinyl part (Curved)
+          CustomPaint(
+            size: Size(size, size),
+            painter: CurvedTextPainter(
+              text: _safeSongName(songName),
+              textStyle: TextStyle(
                 fontFamily: 'monospace',
-                fontSize: 10,
+                fontSize: 13,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 4,
                 color: Colors.white.withValues(alpha: 0.25),
               ),
+              radius: size * 0.35,
             ),
           ),
         ],
       ),
     );
+  }
+
+  String _safeSongName(String name) {
+    String t = name.toUpperCase();
+    if (t.length > 50) {
+      return '${t.substring(0, 47)}...';
+    }
+    return t;
   }
 
   Widget _buildSongInfo(SongModel? track) {
@@ -595,11 +604,11 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
             style: AppTypography.displayLg.copyWith(
               color: AppColors.onSurface,
               fontWeight: FontWeight.w800,
-              fontSize: 28,
+              fontSize: 22,
               letterSpacing: -0.8,
             ),
             textAlign: TextAlign.center,
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 6),
@@ -639,41 +648,44 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
   }
 
   Widget _buildSeekBar(AudioPlayerService audioService) {
-    final position = audioService.position.inMilliseconds.toDouble();
-    final duration = audioService.duration.inMilliseconds.toDouble();
-    double progressFraction = duration > 0 ? position / duration : 0.0;
-    
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32),
-      child: Column(
-        children: [
-          // Custom seek bar
-          SliderTheme(
-            data: SliderThemeData(
-              trackHeight: 3,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-              activeTrackColor: AppColors.primaryContainer,
-              inactiveTrackColor: AppColors.surfaceContainerHigh,
-              thumbColor: AppColors.primary,
-              overlayColor: AppColors.primaryContainer.withValues(alpha: 0.15),
-            ),
-            child: Slider(
-              value: progressFraction,
-              onChanged: (v) {
-                final newPosition = Duration(milliseconds: (v * duration).round());
-                audioService.seek(newPosition);
-              },
-            ),
-          ),
-          // Time labels
-          Padding(
+    return Selector<AudioPlayerService, (Duration, Duration)>(
+      selector: (context, audio) => (audio.position, audio.duration),
+      builder: (context, data, child) {
+        final position = data.$1.inMilliseconds.toDouble();
+        final duration = data.$2.inMilliseconds.toDouble();
+        double progressFraction = duration > 0 ? position / duration : 0.0;
+        
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            children: [
+              // Custom seek bar
+              SliderTheme(
+                data: SliderThemeData(
+                  trackHeight: 3,
+                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+                  activeTrackColor: AppColors.primaryContainer,
+                  inactiveTrackColor: AppColors.surfaceContainerHigh,
+                  thumbColor: AppColors.primary,
+                  overlayColor: AppColors.primaryContainer.withValues(alpha: 0.15),
+                ),
+                child: Slider(
+                  value: progressFraction,
+                  onChanged: (v) {
+                    final newPosition = Duration(milliseconds: (v * duration).round());
+                    Provider.of<AudioPlayerService>(context, listen: false).seek(newPosition);
+                  },
+                ),
+              ),
+              // Time labels
+              Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  _formatTime(progressFraction, totalSeconds: audioService.duration.inSeconds),
+                  _formatTime(progressFraction, totalSeconds: data.$2.inSeconds),
                   style: AppTypography.labelSm.copyWith(
                     color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
                     fontSize: 11,
@@ -681,7 +693,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   ),
                 ),
                 Text(
-                  _formatTime(1.0, totalSeconds: audioService.duration.inSeconds),
+                  _formatTime(1.0, totalSeconds: data.$2.inSeconds),
                   style: AppTypography.labelSm.copyWith(
                     color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
                     fontSize: 11,
@@ -694,92 +706,98 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         ],
       ),
     );
+      },
+    );
   }
 
   Widget _buildMainControls(AudioPlayerService audioService) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          // Shuffle
-          _buildControlButton(
-            icon: Icons.shuffle_rounded,
-            isActive: audioService.isShuffle,
-            size: 22,
-            onTap: _toggleShuffle,
-          ),
-
-          // Previous
-          _buildControlButton(
-            icon: Icons.skip_previous_rounded,
-            size: 32,
-            onTap: () {
-              AppHaptics.lightImpact(context);
-              audioService.skipPrev();
-            },
-          ),
-
-          // Play/Pause (hero button)
-          GestureDetector(
-            onTap: _togglePlay,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              width: 68,
-              height: 68,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFFFF7A3D),
-                    AppColors.primaryContainer,
-                  ],
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primaryContainer.withValues(alpha: audioService.isPlaying ? 0.4 : 0.2),
-                    blurRadius: audioService.isPlaying ? 28 : 16,
-                    offset: const Offset(0, 6),
-                  ),
-                  BoxShadow(
-                    color: AppColors.primaryContainer.withValues(alpha: audioService.isPlaying ? 0.15 : 0.05),
-                    blurRadius: 60,
-                  ),
-                ],
+    return Consumer<AudioPlayerService>(
+      builder: (context, audio, child) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              // Shuffle
+              _buildControlButton(
+                icon: Icons.shuffle_rounded,
+                isActive: audio.isShuffle,
+                size: 22,
+                onTap: _toggleShuffle,
               ),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: Icon(
-                  audioService.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                  key: ValueKey(audioService.isPlaying),
-                  color: Colors.white,
-                  size: 36,
+
+              // Previous
+              _buildControlButton(
+                icon: Icons.skip_previous_rounded,
+                size: 32,
+                onTap: () {
+                  AppHaptics.lightImpact(context);
+                  audio.skipPrev();
+                },
+              ),
+
+              // Play/Pause (hero button)
+              GestureDetector(
+                onTap: _togglePlay,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  width: 68,
+                  height: 68,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFFFF7A3D),
+                        AppColors.primaryContainer,
+                      ],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primaryContainer.withValues(alpha: audio.isPlaying ? 0.4 : 0.2),
+                        blurRadius: audio.isPlaying ? 28 : 16,
+                        offset: const Offset(0, 6),
+                      ),
+                      BoxShadow(
+                        color: AppColors.primaryContainer.withValues(alpha: audio.isPlaying ? 0.15 : 0.05),
+                        blurRadius: 60,
+                      ),
+                    ],
+                  ),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: Icon(
+                      audio.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                      key: ValueKey(audio.isPlaying),
+                      color: Colors.white,
+                      size: 36,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
 
-          // Next
-          _buildControlButton(
-            icon: Icons.skip_next_rounded,
-            size: 32,
-            onTap: () {
-              AppHaptics.lightImpact(context);
-              audioService.skipNext();
-            },
-          ),
+              // Next
+              _buildControlButton(
+                icon: Icons.skip_next_rounded,
+                size: 32,
+                onTap: () {
+                  AppHaptics.lightImpact(context);
+                  audio.skipNext();
+                },
+              ),
 
-          // Repeat
-          _buildControlButton(
-            icon: audioService.repeatMode == 2 ? Icons.repeat_one_rounded : Icons.repeat_rounded,
-            isActive: audioService.repeatMode > 0,
-            size: 22,
-            onTap: _cycleRepeat,
+              // Repeat
+              _buildControlButton(
+                icon: audio.repeatMode == 2 ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+                isActive: audio.repeatMode > 0,
+                size: 22,
+                onTap: _cycleRepeat,
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -870,7 +888,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   transitionsBuilder: (context, animation, secondaryAnimation, child) {
                     final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
                     return SlideTransition(
-                      position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero).animate(curved),
+                      position: Tween<Offset>(begin: const Offset(0, 0.05), end: Offset.zero).animate(curved),
                       child: FadeTransition(opacity: curved, child: child),
                     );
                   },

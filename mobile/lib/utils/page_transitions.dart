@@ -15,12 +15,13 @@ class PremiumPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    return _buildPremiumTransition(animation, secondaryAnimation, child);
+    return _buildPremiumTransition(context, animation, secondaryAnimation, child);
   }
 }
 
 /// Helper function that applies the premium 3D parallax depth transition.
 Widget _buildPremiumTransition(
+  BuildContext context,
   Animation<double> animation,
   Animation<double> secondaryAnimation,
   Widget child,
@@ -28,45 +29,49 @@ Widget _buildPremiumTransition(
   // 1. Incoming Animation (when this page is being pushed or popped)
   final curve = CurvedAnimation(
     parent: animation,
-    curve: const Cubic(0.2, 0.8, 0.0, 1.0), // Elegant ease out
-    reverseCurve: const Cubic(0.4, 0.0, 0.8, 0.2), // Smooth ease in
+    curve: Curves.easeOutQuart, // Softer elegant ease out
+    reverseCurve: Curves.easeInQuart, // Smooth ease out on reverse as well
   );
 
-  final incomingFade = Tween<double>(begin: 0.0, end: 1.0).animate(
-    CurvedAnimation(parent: curve, curve: const Interval(0.0, 1.0, curve: Curves.easeOut)),
-  );
+  final incomingFade = Tween<double>(begin: 0.0, end: 1.0).animate(curve);
   final incomingSlide = Tween<Offset>(begin: const Offset(0, 0.03), end: Offset.zero).animate(curve);
   final incomingScale = Tween<double>(begin: 0.98, end: 1.0).animate(curve);
 
-  Widget animatedChild = FadeTransition(
-    opacity: incomingFade,
-    child: SlideTransition(
-      position: incomingSlide,
-      child: ScaleTransition(
-        scale: incomingScale,
+  Widget animatedChild = AnimatedBuilder(
+    animation: curve,
+    builder: (context, child) => Opacity(
+      opacity: incomingFade.value,
+      child: Transform(
+        transform: Matrix4.identity()
+          ..translate(0.0, incomingSlide.value.dy * MediaQuery.sizeOf(context).height)
+          ..scale(incomingScale.value),
+        alignment: Alignment.center,
         child: child,
       ),
     ),
+    child: child,
   );
 
   // 2. Outgoing Animation (when another page is pushed on top of this one)
   final secondaryCurve = CurvedAnimation(
     parent: secondaryAnimation,
-    curve: const Cubic(0.2, 0.8, 0.0, 1.0),
-    reverseCurve: const Cubic(0.4, 0.0, 0.8, 0.2),
+    curve: Curves.easeOutQuart,
+    reverseCurve: Curves.easeInQuart,
   );
   
-  final outgoingFade = Tween<double>(begin: 1.0, end: 0.0).animate(
-    CurvedAnimation(parent: secondaryCurve, curve: const Interval(0.0, 0.8, curve: Curves.easeOut)),
-  );
+  final outgoingFade = Tween<double>(begin: 1.0, end: 0.3).animate(secondaryCurve);
   final outgoingScale = Tween<double>(begin: 1.0, end: 0.97).animate(secondaryCurve);
   
-  return FadeTransition(
-    opacity: outgoingFade,
-    child: ScaleTransition(
-      scale: outgoingScale,
-      child: animatedChild,
+  return AnimatedBuilder(
+    animation: secondaryCurve,
+    builder: (context, child) => Opacity(
+      opacity: outgoingFade.value,
+      child: Transform.scale(
+        scale: outgoingScale.value,
+        child: child,
+      ),
     ),
+    child: animatedChild,
   );
 }
 
@@ -77,11 +82,11 @@ class SmoothPageRoute<T> extends PageRouteBuilder<T> {
 
   SmoothPageRoute({required this.page})
       : super(
-          transitionDuration: const Duration(milliseconds: 400),
-          reverseTransitionDuration: const Duration(milliseconds: 350),
+          transitionDuration: const Duration(milliseconds: 500),
+          reverseTransitionDuration: const Duration(milliseconds: 450),
           pageBuilder: (context, animation, secondaryAnimation) => page,
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return _buildPremiumTransition(animation, secondaryAnimation, child);
+            return _buildPremiumTransition(context, animation, secondaryAnimation, child);
           },
         );
 }

@@ -24,7 +24,7 @@ const AppShell = ({ children }) => (
 
 const AppContent = () => {
   const [activeView, setActiveView] = useState('search');
-  const [profileCompleted, setProfileCompleted] = useState(false);
+  const [profileCompleted, setProfileCompleted] = useState(() => localStorage.getItem('wavvy_profile_completed') === 'true');
   const [isMiniPlayer, setIsMiniPlayer] = useState(false);
   const { hasSkippedAuth, loading: authLoading, user } = useContext(AuthContext);
   const { setIsQueueOpen } = useContext(AudioContext);
@@ -45,10 +45,13 @@ const AppContent = () => {
   }, []);
 
   useEffect(() => {
-    // Premium minimum splash duration to ensure all background data loads
+    // Cached users get a fast splash (just enough for fonts to load)
+    // New/uncached users get the full premium splash while data loads
+    const hasCachedProfile = Boolean(localStorage.getItem('wavvy_user_profile_cache'));
+    const splashDuration = hasCachedProfile ? 800 : 2500;
     const timer = setTimeout(() => {
       setMinSplashTimerDone(true);
-    }, 2500);
+    }, splashDuration);
     return () => clearTimeout(timer);
   }, []);
 
@@ -104,10 +107,12 @@ const AppContent = () => {
     };
   }, []);
 
-  // Reset to search tab whenever logged out
+  // Reset profile state when logged out
   useEffect(() => {
     if (!hasSkippedAuth) {
       setActiveView('search');
+      setProfileCompleted(false);
+      localStorage.removeItem('wavvy_profile_completed');
     }
   }, [hasSkippedAuth]);
 
@@ -130,11 +135,14 @@ const AppContent = () => {
         <Welcome />
       </AppShell>
     );
-  } else if (user && !profileCompleted) {
+  } else if (user && !user.handle && !profileCompleted) {
     mainUI = (
       <AppShell>
         <CustomTitlebar />
-        <ProfileSetup onComplete={() => setProfileCompleted(true)} />
+        <ProfileSetup onComplete={() => {
+          setProfileCompleted(true);
+          localStorage.setItem('wavvy_profile_completed', 'true');
+        }} />
       </AppShell>
     );
   } else if (isMiniPlayer) {

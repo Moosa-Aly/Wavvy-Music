@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../theme/app_colors.dart';
@@ -5,17 +6,20 @@ import '../screens/profile_settings_screen.dart';
 import '../screens/wavvy_settings_screen.dart';
 import '../utils/page_transitions.dart';
 import '../services/auth_service.dart';
+import 'cached_avatar.dart';
 
 class MainHeader extends StatelessWidget {
   const MainHeader({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 24, right: 24, top: 16, bottom: 24),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
+    return SizedBox(
+      height: kToolbarHeight,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
           // Profile Picture on Left
           Align(
             alignment: Alignment.centerLeft,
@@ -23,25 +27,12 @@ class MainHeader extends StatelessWidget {
               onTap: () {
                 Navigator.push(context, SmoothPageRoute(page: const ProfileSettingsScreen()));
               },
-              child: Consumer<AuthService>(
-                builder: (context, authService, child) {
-                  final photoUrl = authService.userProfile?['photo_url'] as String?;
-                  return Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.surfaceVariant,
-                      image: photoUrl != null
-                          ? DecorationImage(
-                              image: NetworkImage(photoUrl),
-                              fit: BoxFit.cover,
-                            )
-                          : null,
-                    ),
-                    child: photoUrl == null
-                        ? const Icon(Icons.person, size: 20, color: AppColors.onSurfaceVariant)
-                        : null,
+              child: Selector<AuthService, String?>(
+                selector: (context, auth) => auth.userProfileModel?.photoURL,
+                builder: (context, photoUrl, child) {
+                  return CachedAvatar(
+                    radius: 16,
+                    photoUrl: photoUrl,
                   );
                 },
               ),
@@ -74,6 +65,7 @@ class MainHeader extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
+    ),
+  );
+}
 }

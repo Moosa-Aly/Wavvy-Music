@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useFriends } from '../store/FriendsContext';
 import { useAudio } from '../store/AudioContext';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { supabase } from '../utils/supabase';
 import './GenreVisualMap.css';
 
 const GenreVisualMap = ({ friend }) => {
@@ -38,10 +37,16 @@ const GenreVisualMap = ({ friend }) => {
     const fetchFriendGenres = async () => {
       setLoading(true);
       try {
-        const statsDoc = await getDoc(doc(db, 'users', friend.friendUid, 'library', 'stats'));
-        if (statsDoc.exists()) {
-          const stats = statsDoc.data();
-          setFriendGenres(stats.genres || []);
+        const { data, error } = await supabase
+          .from('user_library_stats')
+          .select('genres')
+          .eq('user_id', friend.friendUid)
+          .maybeSingle();
+
+        if (error) {
+          console.error('Error fetching friend genres:', error);
+        } else if (data) {
+          setFriendGenres(data.genres || []);
         } else {
           setFriendGenres([]);
         }
@@ -54,17 +59,19 @@ const GenreVisualMap = ({ friend }) => {
 
     fetchFriendGenres();
 
-    const unsubscribe = onSnapshot(doc(db, 'users', friend.friendUid, 'library', 'stats'), (doc) => {
-      if (doc.exists()) {
-        const stats = doc.data();
-        setFriendGenres(stats.genres || []);
-      } else {
-        setFriendGenres([]);
-      }
-      setLoading(false);
-    });
+    const channel = supabase
+      .channel('friend-genre-visual-map')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'user_library_stats',
+        filter: `user_id=eq.${friend.friendUid}`
+      }, () => {
+        fetchFriendGenres();
+      })
+      .subscribe();
 
-    return () => unsubscribe();
+    return () => supabase.removeChannel(channel);
   }, [friend]);
 
   const localGenres = categorizedLibrary?.genres ? Object.keys(categorizedLibrary.genres) : [];

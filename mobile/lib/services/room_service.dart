@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:firebase_auth/firebase_auth.dart' hide User;
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 import '../models/song_model.dart';
 import 'music_service.dart';
@@ -8,7 +9,7 @@ class RoomService extends ChangeNotifier {
   final SupabaseClient _supabase = Supabase.instance.client;
   final MusicService _musicService;
 
-  String? get _uid => _supabase.auth.currentUser?.id;
+  String? get _uid => FirebaseAuth.instance.currentUser?.uid;
 
   RoomService(this._musicService);
 
@@ -26,7 +27,17 @@ class RoomService extends ChangeNotifier {
     final myUid = _uid;
     if (myUid == null) throw Exception('Must be logged in to host a room.');
 
-    final code = (1000 + (DateTime.now().millisecondsSinceEpoch % 9000)).toString();
+    String code = '';
+    bool codeExists = true;
+    while (codeExists) {
+      code = (1000 + (DateTime.now().millisecondsSinceEpoch % 9000)).toString();
+      final existing = await _supabase.from('rooms').select('code').eq('code', code).maybeSingle();
+      if (existing == null) {
+        codeExists = false;
+      } else {
+        await Future.delayed(const Duration(milliseconds: 10));
+      }
+    }
 
     final serializedQueue = await Future.wait(queue.map((song) async {
       String? permissionId;
@@ -60,7 +71,9 @@ class RoomService extends ChangeNotifier {
 
     _roomCode = code;
     _isHosting = true;
+    _roomState = roomData;
     _listenToRoom(code);
+    notifyListeners();
 
     return code;
   }
@@ -90,7 +103,10 @@ class RoomService extends ChangeNotifier {
 
     _roomCode = code;
     _isHosting = false;
+    _roomState = doc;
+    _roomState!['listeners'] = listeners;
     _listenToRoom(code);
+    notifyListeners();
   }
 
   // Leave / Close Room
@@ -102,6 +118,10 @@ class RoomService extends ChangeNotifier {
     _roomChannel = null;
     
     if (_isHosting) {
+      if (_roomState == null) {
+        _roomState = await _supabase.from('rooms').select().eq('code', code).maybeSingle();
+      }
+      
       // Unshare files
       if (_roomState != null && _roomState!['queue'] != null) {
         for (var item in _roomState!['queue']) {
@@ -180,6 +200,30 @@ class RoomService extends ChangeNotifier {
       'progress_ms': progressMs,
       'last_update': DateTime.now().toIso8601String(),
     }).eq('code', _roomCode!);
+  }
+
+  Future<void> updateQueue(List<SongModel> queue) async {
+    if (!_isHosting || _roomCode == null) return;
+    
+    final serializedQueue = await Future.wait(queue.map((song) async {
+      String? permissionId;
+      if (song.source == SongSource.googleDrive && song.driveFileId != null) {
+        permissionId = await _musicService.shareDriveFile(song.driveFileId!);
+      }
+      return {
+        'id': song.id,
+        'title': song.title,
+        'artist': song.artist,
+        'driveFileId': song.driveFileId,
+        'permissionId': permissionId,
+        'durationMs': song.durationMs,
+      };
+    }));
+
+    await _supabase
+        .from('rooms')
+        .update({'queue': serializedQueue})
+        .eq('code', _roomCode!);
   }
 
   @override

@@ -2,8 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAudio } from '../store/AudioContext';
 import { AuthContext } from '../store/AuthContext';
 import { useContext } from 'react';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { supabase } from '../utils/supabase';
 import './MusicDNA.css';
 
 const MusicDNA = ({ friend }) => {
@@ -69,14 +68,15 @@ const MusicDNA = ({ friend }) => {
         totalTracks
       });
 
-      // Save to Firestore if it's the current user
+      // Save to Supabase if it's the current user
       if (user && !friend) {
-        await setDoc(doc(db, 'users', user.uid, 'library', 'dna'), {
+        await supabase.from('user_music_dna').upsert({
+          user_id: user.uid,
           distribution: genreDistribution,
           pattern,
-          totalTracks,
-          updatedAt: serverTimestamp()
-        }, { merge: true });
+          total_tracks: totalTracks,
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'user_id' });
       }
     } catch (error) {
       console.error('Error generating Music DNA:', error);

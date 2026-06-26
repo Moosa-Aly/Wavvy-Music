@@ -53,102 +53,115 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    // bottomInset is no longer needed since system nav is hidden
+    // final bottomInset = MediaQuery.of(context).viewPadding.bottom;
     return Scaffold(
       extendBody: true,
+      resizeToAvoidBottomInset: false,
       backgroundColor: AppColors.background,
       body: Stack(
         children: [
-          // Main content with crossfade transition
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 350),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (Widget child, Animation<double> animation) {
-              return FadeTransition(
-                opacity: animation,
-                child: child,
+          // Main content with persistent crossfade transition
+          Stack(
+            children: List.generate(_screens.length, (index) {
+              final isSelected = index == _currentIndex;
+              return IgnorePointer(
+                ignoring: !isSelected,
+                child: AnimatedOpacity(
+                  opacity: isSelected ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 350),
+                  curve: isSelected ? Curves.easeOutCubic : Curves.easeInCubic,
+                  child: TickerMode(
+                    enabled: isSelected,
+                    child: _screens[index],
+                  ),
+                ),
               );
-            },
-            child: KeyedSubtree(
-              key: ValueKey<int>(_currentIndex),
-              child: _screens[_currentIndex],
-            ),
+            }),
           ),
           
           // Persistent Mini Player above Bottom Nav
           Positioned(
             left: 0,
             right: 0,
-            bottom: kBottomNavigationBarHeight + 20 + MediaQuery.of(context).padding.bottom,
+            bottom: 64, // Mini player positioned right above the bottom nav
             child: MiniPlayer(
               onTap: _openNowPlaying,
             ),
           ),
-        ],
-      ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.2),
-              blurRadius: 20,
-              offset: const Offset(0, -5),
-            ),
-          ],
-        ),
-        child: Theme(
-            data: Theme.of(context).copyWith(
-              splashColor: Colors.transparent,
-              highlightColor: Colors.transparent,
-            ),
+          
+          // Bottom Navigation Bar
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
             child: Container(
-              color: const Color(0xFF131313),
-              padding: const EdgeInsets.only(top: 8, bottom: 12),
-              child: BottomNavigationBar(
-                backgroundColor: Colors.transparent,
-                elevation: 0,
-                type: BottomNavigationBarType.fixed,
-                currentIndex: _currentIndex,
-                selectedItemColor: AppColors.primary,
-                unselectedItemColor: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
-                showSelectedLabels: false,
-                showUnselectedLabels: false,
-                onTap: (index) {
-                setState(() {
-                  _currentIndex = index;
-                });
-              },
-              items: const [
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.home_outlined),
-                  activeIcon: Icon(Icons.home),
-                  label: 'Home',
+              decoration: BoxDecoration(
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.2),
+                    blurRadius: 20,
+                    offset: const Offset(0, -5),
+                  ),
+                ],
+              ),
+              child: Theme(
+                data: Theme.of(context).copyWith(
+                  splashColor: Colors.transparent,
+                  highlightColor: Colors.transparent,
                 ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.play_circle_outline),
-                  activeIcon: Icon(Icons.play_circle_filled),
-                  label: 'Player',
+                child: Container(
+                  height: 64,
+                  color: const Color(0xFF131313),
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: BottomNavigationBar(
+                    backgroundColor: Colors.transparent,
+                    elevation: 0,
+                    type: BottomNavigationBarType.fixed,
+                    currentIndex: _currentIndex,
+                    selectedItemColor: AppColors.primary,
+                    unselectedItemColor: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
+                    showSelectedLabels: false,
+                    showUnselectedLabels: false,
+                    onTap: (index) {
+                      setState(() {
+                        _currentIndex = index;
+                      });
+                    },
+                    items: const [
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.home_outlined),
+                        activeIcon: Icon(Icons.home),
+                        label: 'Home',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.play_circle_outline),
+                        activeIcon: Icon(Icons.play_circle_filled),
+                        label: 'Player',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.library_music_outlined),
+                        activeIcon: Icon(Icons.library_music),
+                        label: 'Library',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.queue_music_outlined),
+                        activeIcon: Icon(Icons.queue_music),
+                        label: 'Playlists',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: Icon(Icons.people_outline),
+                        activeIcon: Icon(Icons.people),
+                        label: 'Together',
+                      ),
+                    ],
+                  ),
                 ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.library_music_outlined),
-                  activeIcon: Icon(Icons.library_music),
-                  label: 'Library',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.queue_music_outlined),
-                  activeIcon: Icon(Icons.queue_music),
-                  label: 'Playlists',
-                ),
-                BottomNavigationBarItem(
-                  icon: Icon(Icons.people_outline),
-                  activeIcon: Icon(Icons.people),
-                  label: 'Together',
-                ),
-              ],
+              ),
             ),
           ),
-        ),
+        ],
       ),
-  );
-}
+    );
+  }
 }

@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../theme/app_colors.dart';
@@ -12,22 +13,26 @@ import '../models/song_model.dart';
 import '../services/auth_service.dart';
 import '../services/audio_player_service.dart';
 import '../theme/responsive_utils.dart';
+import '../widgets/shimmer_loading.dart';
 
 class LibraryScreen extends StatelessWidget {
   const LibraryScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final musicService = Provider.of<MusicService>(context);
-    final localSongs = musicService.localSongs;
-    final driveSongs = musicService.driveSongs;
+    return Consumer<MusicService>(
+      builder: (context, musicService, child) {
+        final localSongs = musicService.localSongs;
+        final driveSongs = musicService.driveSongs;
 
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
+        return DefaultTabController(
+          length: 2,
+          child: Scaffold(
         extendBodyBehindAppBar: true,
         backgroundColor: AppColors.background,
-        body: WavvyBackground(
+        body: Stack(
+      children: [
+        WavvyBackground(
           glowAlignment: Alignment.bottomLeft,
           child: SafeArea(
             child: Column(
@@ -41,19 +46,11 @@ class LibraryScreen extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Local Files',
-                          style: AppTypography.labelSm.copyWith(
-                            color: AppColors.primaryContainer,
-                            letterSpacing: 1.5,
-                            fontSize: ResponsiveUtils.scale(context, 11.0),
-                          ),
-                        ),
-                        SizedBox(height: ResponsiveUtils.scale(context, 4.0)),
                         Text(
                           'Your Library',
                           style: AppTypography.displayLg.copyWith(
@@ -66,18 +63,23 @@ class LibraryScreen extends StatelessWidget {
                       ],
                     ),
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         IconButton(
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              SmoothPageRoute(page: const ScanningScreen(isRescan: true, scanType: 'local')),
-                            );
+                          onPressed: () async {
+                            final ms = Provider.of<MusicService>(context, listen: false);
+                            if (ms.isUploadingToDrive) return; // prevent double tap
+                            try {
+                              await ms.uploadLocalSongsToDrive();
+                            } catch (e) {
+                              if (context.mounted) {
+                                showGlowingToast(context, '$e', isSuccess: false);
+                              }
+                            }
                           },
-                          icon: Icon(Icons.sync, size: ResponsiveUtils.scale(context, 20.0)),
+                          icon: Icon(Icons.cloud_upload, size: ResponsiveUtils.scale(context, 20.0)),
                           color: AppColors.primaryContainer,
                         ),
                         const SizedBox(width: 16),
@@ -90,7 +92,7 @@ class LibraryScreen extends StatelessWidget {
                               SmoothPageRoute(page: const ScanningScreen(isRescan: true, scanType: 'drive')),
                             );
                           },
-                          icon: Icon(Icons.cloud_upload_outlined, size: ResponsiveUtils.scale(context, 20.0)),
+                          icon: Icon(Icons.sync, size: ResponsiveUtils.scale(context, 20.0)),
                           color: AppColors.primaryContainer,
                         ),
                       ],
@@ -131,9 +133,104 @@ class LibraryScreen extends StatelessWidget {
           ),
         ),
       ),
+
+    // ── Upload Progress Overlay ──
+    if (musicService.isUploadingToDrive)
+      Positioned(
+        left: 16,
+        right: 16,
+        bottom: MediaQuery.of(context).padding.bottom + 90,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 400),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceContainerHigh.withOpacity(0.45),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: musicService.uploadStatusText == 'Completed'
+                      ? Colors.greenAccent.withOpacity(0.3)
+                      : AppColors.primaryContainer.withOpacity(0.2),
+                  width: 1.5,
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 400),
+                        transitionBuilder: (child, animation) => ScaleTransition(scale: animation, child: child),
+                        child: musicService.uploadStatusText == 'Completed'
+                            ? Icon(Icons.check_circle_rounded, key: const ValueKey('done'), color: Colors.greenAccent, size: 22)
+                            : SizedBox(
+                                key: const ValueKey('loading'),
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.primaryContainer,
+                                  value: null,
+                                ),
+                              ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          musicService.uploadStatusText == 'Completed'
+                              ? 'Upload Completed'
+                              : musicService.uploadStatusText,
+                          style: AppTypography.labelLg.copyWith(
+                            color: musicService.uploadStatusText == 'Completed'
+                                ? Colors.greenAccent
+                                : Colors.white,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${(musicService.uploadProgress * 100).toInt()}%',
+                        style: AppTypography.labelLg.copyWith(
+                          color: AppColors.primaryContainer,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: musicService.uploadProgress,
+                      minHeight: 4,
+                      backgroundColor: Colors.white.withOpacity(0.08),
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        musicService.uploadStatusText == 'Completed'
+                            ? Colors.greenAccent
+                            : AppColors.primaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+  ],
+),
     ),
   );
-}
+      },
+    );
+  }
 
   Widget _buildDriveTab(List<SongModel> songs, BuildContext context) {
     final authService = Provider.of<AuthService>(context);
@@ -176,7 +273,15 @@ class LibraryScreen extends StatelessWidget {
   }
 
   Widget _buildTrackList(List<SongModel> songs, BuildContext context) {
+    final musicService = Provider.of<MusicService>(context);
+
     if (songs.isEmpty) {
+      if (musicService.isScanning) {
+        return const ShimmerListBuilder(
+          itemCount: 8,
+          child: ShimmerSongCard(),
+        );
+      }
       return Center(
         child: Text(
           'No tracks found.',
@@ -185,6 +290,8 @@ class LibraryScreen extends StatelessWidget {
       );
     }
     return ListView.builder(
+      physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
+      cacheExtent: 500,
       padding: const EdgeInsets.only(left: 16, right: 16, bottom: 160),
       itemCount: songs.length,
       itemBuilder: (context, index) {
@@ -200,11 +307,7 @@ class LibraryScreen extends StatelessWidget {
 
     return GestureDetector(
       onTap: () {
-        if (song.isDownloaded || song.source == SongSource.local) {
-          audioService.playTrack(song, contextSongs, index);
-        } else {
-          Provider.of<MusicService>(context, listen: false).downloadDriveSong(song);
-        }
+        audioService.playTrack(song, contextSongs, index);
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
@@ -298,8 +401,17 @@ class LibraryScreen extends StatelessWidget {
                 Provider.of<MusicService>(context).downloadingSongIds.contains(song.id)
                     ? const LuxuryLoader(size: 36)
                     : GestureDetector(
-                        onTap: () {
-                          Provider.of<MusicService>(context, listen: false).downloadDriveSong(song);
+                        onTap: () async {
+                          try {
+                            await Provider.of<MusicService>(context, listen: false).downloadDriveSong(song);
+                            if (context.mounted) {
+                              showGlowingToast(context, 'Downloaded ${song.title}');
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              showGlowingToast(context, 'Failed to download: ${e.toString()}', isSuccess: false);
+                            }
+                          }
                         },
                         child: Container(
                           width: 36,
@@ -404,74 +516,122 @@ class _EditMetadataDialogState extends State<_EditMetadataDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       backgroundColor: AppColors.surfaceContainerHigh,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Padding(
+                padding: const EdgeInsets.only(left: 24.0, right: 24.0, top: 24.0, bottom: 8.0),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Edit details', style: AppTypography.titleMd.copyWith(color: AppColors.onSurface, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 4),
-                    SizedBox(
-                      width: 200,
-                      child: Text(
-                        widget.song.filePath?.split('/').last ?? widget.song.title,
-                        style: AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Edit details', style: AppTypography.titleMd.copyWith(color: AppColors.onSurface, fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 4),
+                              Text(
+                                widget.song.artist.isNotEmpty ? widget.song.artist : 'Unknown Artist',
+                                style: AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, color: AppColors.onSurfaceVariant),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    _buildTextField('Title', _titleController),
+                    const SizedBox(height: 16),
+                    _buildTextField('Artist', _artistController),
+                    const SizedBox(height: 16),
+                    _buildTextField('Genre', _genreController, placeholder: 'e.g. Jazz'),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 24.0, right: 24.0, bottom: 24.0, top: 16.0),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            side: BorderSide(color: Colors.white.withOpacity(0.1)),
+                          ),
+                        ),
+                        child: Text('Cancel', style: AppTypography.labelLg.copyWith(color: AppColors.onSurfaceVariant)),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryContainer,
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          elevation: 0,
+                        ),
+                        onPressed: () {
+                          Provider.of<MusicService>(context, listen: false).updateSongMetadata(
+                            widget.song.id,
+                            title: _titleController.text.trim().isEmpty ? 'Unknown Title' : _titleController.text.trim(),
+                            artist: _artistController.text.trim().isEmpty ? 'Unknown Artist' : _artistController.text.trim(),
+                            genre: _genreController.text.trim().isEmpty ? 'Unknown' : _genreController.text.trim(),
+                          );
+                          Navigator.pop(context);
+                        },
+                        child: Text('Save', style: AppTypography.labelLg.copyWith(fontWeight: FontWeight.bold, color: Colors.black)),
                       ),
                     ),
                   ],
                 ),
-                IconButton(
-                  icon: const Icon(Icons.close, color: AppColors.onSurfaceVariant),
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            _buildTextField('Title', _titleController),
-            const SizedBox(height: 16),
-            _buildTextField('Artist', _artistController),
-            const SizedBox(height: 16),
-            _buildTextField('Genre', _genreController, placeholder: 'e.g. Jazz'),
-            const SizedBox(height: 32),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text('Cancel', style: AppTypography.labelLg.copyWith(color: AppColors.onSurfaceVariant)),
-                ),
-                const SizedBox(width: 8),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.onPrimaryContainer,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                if (widget.song.source == SongSource.local || widget.song.isDownloaded) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: () {
+                        Provider.of<MusicService>(context, listen: false).deleteLocalSong(widget.song.id);
+                        Navigator.pop(context);
+                      },
+                      icon: const Icon(Icons.delete_outline, color: AppColors.error, size: 20),
+                      label: Text('Delete Track', style: AppTypography.labelLg.copyWith(color: AppColors.error)),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        backgroundColor: AppColors.error.withOpacity(0.1),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                    ),
                   ),
-                  onPressed: () {
-                    Provider.of<MusicService>(context, listen: false).updateSongMetadata(
-                      widget.song.id,
-                      title: _titleController.text.trim().isEmpty ? 'Unknown Title' : _titleController.text.trim(),
-                      artist: _artistController.text.trim().isEmpty ? 'Unknown Artist' : _artistController.text.trim(),
-                      genre: _genreController.text.trim().isEmpty ? 'Unknown' : _genreController.text.trim(),
-                    );
-                    Navigator.pop(context);
-                  },
-                  child: const Text('Save'),
-                ),
+                ],
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -500,4 +660,46 @@ class _EditMetadataDialogState extends State<_EditMetadataDialog> {
       ],
     );
   }
+}
+
+void showGlowingToast(BuildContext context, String message, {bool isSuccess = true}) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      backgroundColor: AppColors.surfaceContainerHigh,
+      behavior: SnackBarBehavior.floating,
+      margin: const EdgeInsets.only(bottom: 100, left: 16, right: 16),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: AppColors.primaryContainer.withValues(alpha: 0.3)),
+      ),
+      content: Row(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.primaryContainer.withValues(alpha: 0.5),
+                  blurRadius: 10,
+                  spreadRadius: 2,
+                )
+              ],
+            ),
+            child: Icon(
+              isSuccess ? Icons.check_circle : Icons.error,
+              color: AppColors.primaryContainer,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              message,
+              style: AppTypography.labelLg.copyWith(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

@@ -1,42 +1,24 @@
 import React, { useState, useContext, useEffect } from 'react';
 import { ChevronRight, Check } from 'lucide-react';
 import { AuthContext } from '../store/AuthContext';
-import { db } from '../utils/firebase';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
 import './ProfileSetup.css';
 
 const ProfileSetup = ({ onComplete }) => {
-  const { user } = useContext(AuthContext);
+  const { user, updateUserProfile } = useContext(AuthContext);
   const [handle, setHandle] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    // Check if user already has a profile set up
-    const checkProfile = async () => {
-      if (!user) return;
-      try {
-        const docRef = doc(db, 'users', user.uid);
-        const docSnap = await getDoc(docRef);
-        
-        if (docSnap.exists() && docSnap.data().profileSetup) {
-          // Profile already setup, skip this screen
-          onComplete();
-        } else {
-          // Need to setup profile
-          setLoading(false);
-          // Auto-generate a handle suggestion based on email
-          if (user.email) {
-            setHandle(user.email.split('@')[0].toLowerCase() + Math.floor(Math.random() * 1000));
-          }
-        }
-      } catch (err) {
-        console.error("Error checking profile:", err);
-        setLoading(false);
-      }
-    };
-
-    checkProfile();
+    // If user already has a handle (from cache or DB), skip this screen
+    if (user?.handle) {
+      onComplete();
+      return;
+    }
+    // Auto-generate a handle suggestion based on email
+    if (user?.email) {
+      setHandle(user.email.split('@')[0].toLowerCase() + Math.floor(Math.random() * 1000));
+    }
   }, [user, onComplete]);
 
   const handleSave = async () => {
@@ -44,16 +26,10 @@ const ProfileSetup = ({ onComplete }) => {
     setSaving(true);
     
     try {
-      // Save profile info to Firestore
-      await setDoc(doc(db, 'users', user.uid), {
-        displayName: user.displayName,
-        email: user.email,
-        photoURL: user.photoURL,
-        handle: handle.trim(),
-        profileSetup: true,
-        createdAt: new Date().toISOString()
-      }, { merge: true });
-      
+      // Single call updates Firebase Auth + localStorage + Supabase
+      await updateUserProfile({
+        handle: handle.trim().toLowerCase(),
+      });
       onComplete();
     } catch (err) {
       console.error("Error saving profile:", err);

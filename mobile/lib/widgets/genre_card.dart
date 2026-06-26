@@ -51,6 +51,8 @@ class _GenreCardState extends State<GenreCard> with SingleTickerProviderStateMix
     super.dispose();
   }
 
+
+
   void _onEnter() {
     setState(() => _isHovered = true);
     _controller.forward();
@@ -63,8 +65,9 @@ class _GenreCardState extends State<GenreCard> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      onEnter: (_) => _onEnter(),
+    return RepaintBoundary(
+      child: MouseRegion(
+        onEnter: (_) => _onEnter(),
       onExit: (_) => _onExit(),
       child: GestureDetector(
         onLongPressStart: (_) => _onEnter(),
@@ -72,6 +75,7 @@ class _GenreCardState extends State<GenreCard> with SingleTickerProviderStateMix
         onLongPressUp: _onExit,
         onTap: widget.onTap,
         child: Container(
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             gradient: LinearGradient(
@@ -165,7 +169,7 @@ class _GenreCardState extends State<GenreCard> with SingleTickerProviderStateMix
                         width: thumbnailSize,
                         height: thumbnailSize,
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.3),
+                          color: widget.thumbnailAsset == null ? Colors.black.withValues(alpha: 0.3) : null,
                           borderRadius: BorderRadius.circular(8),
                           boxShadow: [
                             BoxShadow(
@@ -174,20 +178,21 @@ class _GenreCardState extends State<GenreCard> with SingleTickerProviderStateMix
                               offset: const Offset(-2, 2),
                             )
                           ],
-                        ),
-                        child: widget.thumbnailAsset != null
-                            ? ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: Image.asset(
-                                  widget.thumbnailAsset!,
+                          image: widget.thumbnailAsset != null
+                              ? DecorationImage(
+                                  image: AssetImage(widget.thumbnailAsset!),
                                   fit: BoxFit.cover,
-                                ),
-                              )
-                            : Icon(
+                                  filterQuality: FilterQuality.medium,
+                                )
+                              : null,
+                        ),
+                        child: widget.thumbnailAsset == null
+                            ? Icon(
                                 Icons.music_note_rounded,
                                 color: Colors.white54,
                                 size: thumbnailSize * 0.5,
-                              ),
+                              )
+                            : null,
                       ),
                     );
                   }
@@ -197,7 +202,7 @@ class _GenreCardState extends State<GenreCard> with SingleTickerProviderStateMix
           ),
         ),
       ),
-    );
+    ));
   }
 }
 

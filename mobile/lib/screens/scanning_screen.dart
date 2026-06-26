@@ -73,6 +73,8 @@ class _ScanningScreenState extends State<ScanningScreen> with TickerProviderStat
           CinematicPageRoute(page: const AuthGate()),
           (route) => false,
         );
+      } else if (mounted && widget.isRescan) {
+        Navigator.pop(context);
       }
     }
   }
@@ -190,6 +192,7 @@ class _ScanningScreenState extends State<ScanningScreen> with TickerProviderStat
 
     return Scaffold(
       extendBodyBehindAppBar: true,
+      resizeToAvoidBottomInset: false,
       backgroundColor: AppColors.surfaceContainerLowest,
       body: Container(
         width: double.infinity,
@@ -203,17 +206,17 @@ class _ScanningScreenState extends State<ScanningScreen> with TickerProviderStat
             ],
           ),
         ),
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              double scaleHeight = math.min(1.0, constraints.maxHeight / 800);
-              double scaleWidth = math.min(1.0, constraints.maxWidth / 390);
-              double scale = math.min(scaleHeight, scaleWidth);
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final mqHeight = MediaQuery.of(context).size.height;
+            double scaleHeight = math.min(1.0, mqHeight / 800);
+            double scaleWidth = math.min(1.0, constraints.maxWidth / 390);
+            double scale = math.min(scaleHeight, scaleWidth);
 
-              return SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: constraints.maxHeight,
+            return SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: mqHeight,
                   ),
                   child: IntrinsicHeight(
                     child: Transform.scale(
@@ -338,7 +341,6 @@ class _ScanningScreenState extends State<ScanningScreen> with TickerProviderStat
             },
           ),
         ),
-      ),
-    );
+      );
   }
 }

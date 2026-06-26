@@ -24,10 +24,13 @@ class SmartPlaylistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (isSmall) {
-      return GestureDetector(onTap: onTap, child: _buildSmallCard());
-    }
-    return GestureDetector(onTap: onTap, child: _buildLargeCard());
+    final Widget card = isSmall ? _buildSmallCard() : _buildLargeCard();
+    return RepaintBoundary(
+      child: GestureDetector(
+        onTap: onTap,
+        child: card,
+      ),
+    );
   }
 
   Widget _buildLargeCard() {

@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useFriends } from '../store/FriendsContext';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { supabase } from '../utils/supabase';
 import './LibraryStatistics.css';
 
 const LibraryStatistics = ({ friend }) => {
@@ -15,9 +14,20 @@ const LibraryStatistics = ({ friend }) => {
     const fetchStats = async () => {
       setLoading(true);
       try {
-        const statsDoc = await getDoc(doc(db, 'users', friend.friendUid, 'library', 'stats'));
-        if (statsDoc.exists()) {
-          setStats(statsDoc.data());
+        const { data, error } = await supabase
+          .from('user_library_stats')
+          .select('*')
+          .eq('user_id', friend.friendUid)
+          .maybeSingle();
+
+        if (error) {
+          console.error('Error fetching library statistics:', error);
+        } else if (data) {
+          setStats({
+            artists: data.artists || [],
+            genres: data.genres || [],
+            totalTracks: data.total_tracks || 0
+          });
         } else {
           setStats(null);
         }
@@ -30,17 +40,19 @@ const LibraryStatistics = ({ friend }) => {
 
     fetchStats();
 
-    // Set up real-time listener
-    const unsubscribe = onSnapshot(doc(db, 'users', friend.friendUid, 'library', 'stats'), (doc) => {
-      if (doc.exists()) {
-        setStats(doc.data());
-      } else {
-        setStats(null);
-      }
-      setLoading(false);
-    });
+    const channel = supabase
+      .channel('friend-library-stats-details')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'user_library_stats',
+        filter: `user_id=eq.${friend.friendUid}`
+      }, () => {
+        fetchStats();
+      })
+      .subscribe();
 
-    return () => unsubscribe();
+    return () => supabase.removeChannel(channel);
   }, [friend]);
 
   if (loading) {

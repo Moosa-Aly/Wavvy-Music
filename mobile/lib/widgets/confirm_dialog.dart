@@ -85,45 +85,43 @@ class ConfirmDialog extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 28),
-            Row(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (cancelText.isNotEmpty)
-                  Expanded(
-                    child: TextButton(
-                      onPressed: onCancel,
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: BorderSide(color: AppColors.surfaceVariant.withOpacity(0.5)),
-                        ),
-                      ),
-                      child: Text(
-                        cancelText,
-                        style: AppTypography.labelLg.copyWith(color: AppColors.onSurfaceVariant),
-                      ),
-                    ),
+                ElevatedButton(
+                  onPressed: onConfirm,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: confirmColor ?? AppColors.primary,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    elevation: 0,
                   ),
-                if (cancelText.isNotEmpty) const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: onConfirm,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: confirmColor ?? AppColors.primary,
-                      foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      elevation: 0,
-                    ),
-                    child: Text(
-                      confirmText,
-                      style: AppTypography.labelLg.copyWith(
-                        color: confirmColor != null ? Colors.white : Colors.black,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  child: Text(
+                    confirmText,
+                    style: AppTypography.labelLg.copyWith(
+                      color: confirmColor != null ? Colors.white : Colors.black,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
+                if (cancelText.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: onCancel,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(color: AppColors.surfaceVariant.withOpacity(0.5)),
+                      ),
+                    ),
+                    child: Text(
+                      cancelText,
+                      style: AppTypography.labelLg.copyWith(color: AppColors.onSurfaceVariant),
+                    ),
+                  ),
+                ],
               ],
             ),
           ],

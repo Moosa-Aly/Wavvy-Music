@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/audio_player_service.dart';
@@ -11,21 +12,29 @@ class QueueSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<AudioPlayerService>(
-      builder: (context, audioService, child) {
-        final queue = audioService.playQueue;
-        final currentIndex = audioService.queueIndex;
+    return Selector<AudioPlayerService, (List<SongModel>, int)>(
+      selector: (context, audio) => (audio.playQueue, audio.queueIndex),
+      builder: (context, data, child) {
+        final queue = data.$1;
+        final currentIndex = data.$2;
         
         List<SongModel> upcoming = [];
         if (currentIndex >= 0 && currentIndex < queue.length - 1) {
           upcoming = queue.sublist(currentIndex + 1);
         }
 
-        return Container(
-          decoration: const BoxDecoration(
-            color: AppColors.surfaceCard,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
+        return ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFF131110).withValues(alpha: 0.65), // Dark luxurious translucent
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+                border: Border(
+                  top: BorderSide(color: Colors.white.withValues(alpha: 0.08), width: 1),
+                ),
+              ),
           child: Column(
             children: [
               // Handle
@@ -55,7 +64,8 @@ class QueueSheet extends StatelessWidget {
                         ),
                       )
                     : ListView.builder(
-                        physics: const BouncingScrollPhysics(),
+                        physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
+                        cacheExtent: 500,
                         itemCount: upcoming.length,
                         itemBuilder: (context, index) {
                           final song = upcoming[index];
@@ -85,7 +95,7 @@ class QueueSheet extends StatelessWidget {
                             onTap: () {
                               AppHaptics.lightImpact(context);
                               final jumpIndex = currentIndex + 1 + index;
-                              audioService.playTrack(song, queue, jumpIndex);
+                              Provider.of<AudioPlayerService>(context, listen: false).playTrack(song, queue, jumpIndex);
                               Navigator.pop(context);
                             },
                           );
@@ -93,6 +103,8 @@ class QueueSheet extends StatelessWidget {
                       ),
               ),
             ],
+          ),
+            ),
           ),
         );
       },

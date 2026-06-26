@@ -136,18 +136,18 @@ const Friends = () => {
   };
 
   const getListeningStatus = (friend) => {
-    if (!friend.profile?.isListening || !friend.profile?.currentTrack || !settings.showNowPlaying) {
+    if (!friend.profile?.is_listening || !friend.profile?.current_track || !settings.showNowPlaying) {
       return null;
     }
     // Check if the last update was more than 5 minutes ago
-    if (friend.profile.lastUpdated) {
-      const lastUpdated = new Date(friend.profile.lastUpdated).getTime();
+    if (friend.profile.last_updated) {
+      const lastUpdated = new Date(friend.profile.last_updated).getTime();
       const now = Date.now();
       if (now - lastUpdated > 5 * 60 * 1000) {
         return null;
       }
     }
-    return friend.profile.currentTrack;
+    return friend.profile.current_track;
   };
 
   return (
@@ -184,13 +184,13 @@ const Friends = () => {
             {searchResult && (
               <div className="search-result-card">
                 <img
-                  src={searchResult.photoURL || '/stitch-profile-avatar-small.png'}
-                  alt={searchResult.displayName}
+                  src={searchResult.avatar_url || '/stitch-profile-avatar-small.png'}
+                  alt={searchResult.display_name}
                   referrerPolicy="no-referrer"
                 />
                 <div className="search-result-info">
                   <strong>@{searchResult.handle}</strong>
-                  <span>{searchResult.displayName}</span>
+                  <span>{searchResult.display_name}</span>
                 </div>
                 {searchResult.alreadyFriends ? (
                   <button className="add-friend-button" disabled style={{ opacity: 0.5, cursor: 'not-allowed' }}>
@@ -257,14 +257,14 @@ const Friends = () => {
                 {friends.map((friend) => (
                   <div key={friend.id} className="friend-card">
                     <img 
-                      src={friend.profile?.photoURL || '/stitch-profile-avatar-small.png'} 
-                      alt={friend.profile?.displayName}
+                      src={friend.profile?.avatar_url || '/stitch-profile-avatar-small.png'} 
+                      alt={friend.profile?.display_name}
                       referrerPolicy="no-referrer"
                       onClick={() => setSelectedFriend(friend)}
                     />
                     <div className="friend-info">
                       <strong>@{friend.profile?.handle}</strong>
-                      <span>{friend.profile?.displayName}</span>
+                      <span>{friend.profile?.display_name}</span>
                       {getListeningStatus(friend) && (
                         <div className="listening-status">
                           <div className="listening-status-icon">
@@ -316,14 +316,14 @@ const Friends = () => {
                 {pendingRequests.map((request) => (
                   <div key={request.id} className="friend-card request-card">
                     <img
-                      src={request.senderProfile?.photoURL || '/stitch-profile-avatar-small.png'}
-                      alt={request.senderProfile?.displayName || 'User'}
+                      src={request.senderProfile?.avatar_url || '/stitch-profile-avatar-small.png'}
+                      alt={request.senderProfile?.display_name || 'User'}
                       referrerPolicy="no-referrer"
                     />
                     <div className="friend-info">
                       <strong>@{request.senderProfile?.handle || 'Unknown'}</strong>
                       <span>
-                        {request.senderProfile?.displayName || 'Unknown User'}
+                        {request.senderProfile?.display_name || 'Unknown User'}
                         {!request.senderProfile && (
                           <small style={{ display: 'block', color: 'var(--color-primary)', marginTop: '4px' }}>
                             (Sender hasn't completed profile setup)
@@ -367,14 +367,14 @@ const Friends = () => {
                 {sentRequests.map((request) => (
                   <div key={request.id} className="friend-card request-card">
                     <img
-                      src={request.recipientProfile?.photoURL || '/stitch-profile-avatar-small.png'}
-                      alt={request.recipientProfile?.displayName || 'User'}
+                      src={request.recipientProfile?.avatar_url || '/stitch-profile-avatar-small.png'}
+                      alt={request.recipientProfile?.display_name || 'User'}
                       referrerPolicy="no-referrer"
                     />
                     <div className="friend-info">
                       <strong>@{request.recipientProfile?.handle || 'Unknown'}</strong>
                       <span>
-                        {request.recipientProfile?.displayName || 'Unknown User'}
+                        {request.recipientProfile?.display_name || 'Unknown User'}
                         {!request.recipientProfile && (
                           <small style={{ display: 'block', color: 'var(--color-primary)', marginTop: '4px' }}>
                             (Recipient hasn't completed profile setup)

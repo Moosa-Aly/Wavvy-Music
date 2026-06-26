@@ -2,8 +2,7 @@ import { useState, useEffect } from 'react';
 import { AuthContext } from '../store/AuthContext';
 import { useContext } from 'react';
 import { useAudio } from '../store/AudioContext';
-import { doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { supabase } from '../utils/supabase';
 import './MusicMoodJournal.css';
 
 const MusicMoodJournal = ({ friend }) => {
@@ -31,11 +30,17 @@ const MusicMoodJournal = ({ friend }) => {
     const fetchJournal = async () => {
       setLoading(true);
       try {
-        const journalDoc = await getDoc(doc(db, 'users', user.uid, 'moodJournal', 'data'));
-        if (journalDoc.exists()) {
-          const data = journalDoc.data();
+        const { data, error } = await supabase
+          .from('mood_journal')
+          .select('*')
+          .eq('user_id', user.uid)
+          .maybeSingle();
+
+        if (error) {
+          console.error('Error fetching mood journal:', error);
+        } else if (data) {
           setEntries(data.entries || []);
-          setShareEnabled(data.shareEnabled || false);
+          setShareEnabled(data.share_enabled || false);
         } else {
           setEntries([]);
           setShareEnabled(false);
@@ -49,19 +54,19 @@ const MusicMoodJournal = ({ friend }) => {
 
     fetchJournal();
 
-    const unsubscribe = onSnapshot(doc(db, 'users', user.uid, 'moodJournal', 'data'), (doc) => {
-      if (doc.exists()) {
-        const data = doc.data();
-        setEntries(data.entries || []);
-        setShareEnabled(data.shareEnabled || false);
-      } else {
-        setEntries([]);
-        setShareEnabled(false);
-      }
-      setLoading(false);
-    });
+    const channel = supabase
+      .channel('mood-journal-changes')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'mood_journal',
+        filter: `user_id=eq.${user.uid}`
+      }, () => {
+        fetchJournal();
+      })
+      .subscribe();
 
-    return () => unsubscribe();
+    return () => supabase.removeChannel(channel);
   }, [user]);
 
   const addEntry = async (e) => {
@@ -77,17 +82,23 @@ const MusicMoodJournal = ({ friend }) => {
           title: currentTrack.title,
           artist: currentTrack.artist
         } : null,
-        createdAt: serverTimestamp()
+        created_at: new Date().toISOString()
       };
 
       const updatedEntries = [entry, ...entries];
-      await setDoc(doc(db, 'users', user.uid, 'moodJournal', 'data'), {
+      
+      const { error } = await supabase.from('mood_journal').upsert({
+        user_id: user.uid,
         entries: updatedEntries,
-        shareEnabled,
-        lastUpdated: serverTimestamp()
-      }, { merge: true });
+        share_enabled: shareEnabled,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' });
 
-      setNewEntry({ mood: '', note: '' });
+      if (error) {
+        console.error('Error adding mood entry:', error);
+      } else {
+        setNewEntry({ mood: '', note: '' });
+      }
     } catch (error) {
       console.error('Error adding mood entry:', error);
     }
@@ -98,11 +109,17 @@ const MusicMoodJournal = ({ friend }) => {
 
     try {
       const updatedEntries = entries.filter(entry => entry.id !== entryId);
-      await setDoc(doc(db, 'users', user.uid, 'moodJournal', 'data'), {
+      
+      const { error } = await supabase.from('mood_journal').upsert({
+        user_id: user.uid,
         entries: updatedEntries,
-        shareEnabled,
-        lastUpdated: serverTimestamp()
-      }, { merge: true });
+        share_enabled: shareEnabled,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' });
+
+      if (error) {
+        console.error('Error deleting mood entry:', error);
+      }
     } catch (error) {
       console.error('Error deleting mood entry:', error);
     }
@@ -115,11 +132,17 @@ const MusicMoodJournal = ({ friend }) => {
       const newShareEnabled = !shareEnabled;
       setShareEnabled(newShareEnabled);
 
-      await setDoc(doc(db, 'users', user.uid, 'moodJournal', 'data'), {
+      const { error } = await supabase.from('mood_journal').upsert({
+        user_id: user.uid,
         entries,
-        shareEnabled: newShareEnabled,
-        lastUpdated: serverTimestamp()
-      }, { merge: true });
+        share_enabled: newShareEnabled,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'user_id' });
+
+      if (error) {
+        console.error('Error toggling sharing:', error);
+        setShareEnabled(!newShareEnabled);
+      }
     } catch (error) {
       console.error('Error toggling sharing:', error);
       setShareEnabled(!shareEnabled);
@@ -138,7 +161,7 @@ const MusicMoodJournal = ({ friend }) => {
 
   const formatTime = (timestamp) => {
     if (!timestamp) return '';
-    const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+    const date = new Date(timestamp);
     return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
@@ -232,7 +255,7 @@ const MusicMoodJournal = ({ friend }) => {
               )}
               <span className="entry-time">
                 <span className="material-symbols-outlined">schedule</span>
-                {formatTime(entry.createdAt)}
+                {formatTime(entry.created_at || entry.createdAt)}
               </span>
             </div>
           ))}

@@ -22,18 +22,17 @@ class MiniPlayer extends StatelessWidget {
 
     final bool isLiked = musicService.isSongLiked(track.id);
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Stack(
-        children: [
-          // Glassmorphic background
+    return RepaintBoundary(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Stack(
+          children: [
+          // Solid dark background (replaces heavy BackdropFilter)
           ClipRRect(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(
-                height: 64,
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceContainer.withValues(alpha: 0.85),
+            child: Container(
+              height: 64,
+              decoration: BoxDecoration(
+                color: const Color(0xFF131110).withValues(alpha: 0.98),
                   border: Border(
                     top: BorderSide(
                       color: Colors.white.withValues(alpha: 0.05),
@@ -124,18 +123,17 @@ class MiniPlayer extends StatelessWidget {
                 ),
               ),
             ),
-          ),
           
           // Thin progress bar
           Positioned(
             bottom: 0,
             left: 0,
             right: 0,
-            child: Consumer<AudioPlayerService>(
-              builder: (context, audio, child) {
-                final double progress = audio.duration.inMilliseconds > 0
-                    ? audio.position.inMilliseconds / audio.duration.inMilliseconds
-                    : 0.0;
+            child: Selector<AudioPlayerService, double>(
+              selector: (context, audio) => audio.duration.inMilliseconds > 0
+                  ? audio.position.inMilliseconds / audio.duration.inMilliseconds
+                  : 0.0,
+              builder: (context, progress, child) {
                 return FractionallySizedBox(
                   alignment: Alignment.centerLeft,
                   widthFactor: progress.clamp(0.0, 1.0),
@@ -156,6 +154,6 @@ class MiniPlayer extends StatelessWidget {
           ),
         ],
       ),
-    );
+    ));
   }
 }

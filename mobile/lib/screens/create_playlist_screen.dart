@@ -106,13 +106,15 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
 
             // Content
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.only(left: 24, right: 24, bottom: 40),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 16),
-                    // Title
+              child: CustomScrollView(
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.only(left: 24, right: 24, top: 16),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Title
                     Text(
                       'New Playlist',
                       style: AppTypography.displayLg.copyWith(
@@ -352,9 +354,15 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
 
                     const SizedBox(height: 12),
 
-                    // Track selection list
-                    if (_availableSongs.isEmpty)
-                      Center(
+                        ],
+                      ),
+                    ),
+                  ),
+                  
+                  // Track selection list
+                  if (_availableSongs.isEmpty)
+                    SliverToBoxAdapter(
+                      child: Center(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 32.0),
                           child: Text(
@@ -362,9 +370,14 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
                             style: AppTypography.bodyLg.copyWith(color: AppColors.onSurfaceVariant),
                           ),
                         ),
-                      )
-                    else
-                      ...List.generate(_availableSongs.length, (index) {
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      sliver: SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) {
                         final song = _availableSongs[index];
                         final bool isSelected = _selectedSongIds.contains(song.id);
                         return GestureDetector(
@@ -466,12 +479,19 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
                             ),
                           ),
                         );
-                      }),
+                          },
+                          childCount: _availableSongs.length,
+                        ),
+                      ),
+                    ),
 
-                    const SizedBox(height: 28),
-
-                    // Save Playlist Button
-                    SizedBox(
+                  SliverPadding(
+                    padding: const EdgeInsets.only(left: 24, right: 24, bottom: 40, top: 28),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        children: [
+                          // Save Playlist Button
+                          SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
                         onPressed: () {
@@ -529,9 +549,11 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
                       ),
                     ),
 
-                    const SizedBox(height: 40),
-                  ],
-                ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

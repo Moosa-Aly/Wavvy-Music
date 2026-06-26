@@ -3,8 +3,7 @@ import { createPortal } from 'react-dom';
 import { AuthContext } from '../store/AuthContext';
 import { useAppSettings } from '../store/AppSettingsContext';
 import { getDriveStorageQuota } from '../utils/googleDrive';
-import { db } from '../utils/firebase';
-import { doc, getDoc, updateDoc } from 'firebase/firestore';
+import { supabase } from '../utils/supabase';
 import WavvyCornerBrand from '../components/WavvyCornerBrand';
 import AnonymousMusicStats from '../components/AnonymousMusicStats';
 import './ProfileSettings.css';
@@ -162,7 +161,7 @@ const ToggleSwitch = ({ checked, onChange, label }) => (
 );
 
 const ProfileSettings = () => {
-  const { user, getDriveToken, logout } = useContext(AuthContext);
+  const { user, getDriveToken, logout, updateUserProfile } = useContext(AuthContext);
   const { settings, updateSetting } = useAppSettings();
   const savedProfile = readJson(PROFILE_STORAGE_KEY, {});
   const savedPrivacy = savedProfile.privacy || {};
@@ -189,7 +188,10 @@ const ProfileSettings = () => {
 
   useEffect(() => {
     if (user) {
-      setUsername(prev => prev || user.handle || '');
+      // Always sync username from Supabase profile data
+      if (user.handle) {
+        setUsername(user.handle);
+      }
       setDisplayName(prev => (prev === 'Guest' || !prev) ? (user.displayName || 'Guest') : prev);
       setBio(prev => prev.startsWith('Exploring') ? (user.bio || prev) : prev);
       setLocalAvatarUrl(prev => prev || user.photoURL || null);
@@ -312,30 +314,29 @@ const ProfileSettings = () => {
     window.dispatchEvent(new CustomEvent('wavvy_profile_updated', { detail: nextProfile }));
     setDisplayName(nextProfile.displayName);
 
-    // Update in Firestore
-    if (user?.uid) {
+    // Update via central profile manager (Firebase Auth + Cache + Supabase)
+    if (user?.uid && updateUserProfile) {
       try {
-        const updates = {
+        const profileUpdates = {
           displayName: nextProfile.displayName,
           bio,
-          avatarUrl: localAvatarUrl,
-          listeningActivity
+          photoURL: localAvatarUrl,
         };
         
         // Only update handle/username if it changed and cooldown is respected
         if (username.trim() && username.trim() !== user.handle && canChangeUsername) {
-          updates.handle = username.trim();
-          updates.usernameLastChanged = new Date().toISOString();
+          profileUpdates.handle = username.trim();
+          profileUpdates.usernameLastChanged = new Date().toISOString();
         }
         
         // Only update photo last changed if avatar changed and cooldown is respected
         if (localAvatarUrl !== user.photoURL && canChangePhoto) {
-          updates.profilePhotoLastChanged = new Date().toISOString();
+          profileUpdates.profilePhotoLastChanged = new Date().toISOString();
         }
 
-        await updateDoc(doc(db, 'users', user.uid), updates);
+        await updateUserProfile(profileUpdates);
       } catch (error) {
-        console.error('Error updating profile in firestore:', error);
+        console.error('Error updating profile:', error);
       }
     }
 

@@ -17,6 +17,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       extendBodyBehindAppBar: true,
+      resizeToAvoidBottomInset: false,
       backgroundColor: AppColors.surfaceContainerLowest,
       body: Container(
         decoration: BoxDecoration(
@@ -48,19 +49,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
             
-            SafeArea(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  double scaleHeight = math.min(1.0, constraints.maxHeight / 800);
-                  double scaleWidth = math.min(1.0, constraints.maxWidth / 390);
-                  double scale = math.min(scaleHeight, scaleWidth);
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final mqHeight = MediaQuery.of(context).size.height;
+                double scaleHeight = math.min(1.0, mqHeight / 800);
+                double scaleWidth = math.min(1.0, constraints.maxWidth / 390);
+                double scale = math.min(scaleHeight, scaleWidth);
 
-                  return SingleChildScrollView(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: constraints.maxHeight,
-                      ),
-                      child: IntrinsicHeight(
+                return SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: mqHeight,
+                    ),
+                    child: IntrinsicHeight(
                         child: Transform.scale(
                           scale: scale,
                           alignment: Alignment.center,
@@ -111,7 +112,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   );
                 },
               ),
-            ),
           ],
         ),
       ),
@@ -385,10 +385,11 @@ class _VinylDiscState extends State<VinylDisc>
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: _togglePlay,
-      child: Container(
-        width: 244,
+    return RepaintBoundary(
+      child: GestureDetector(
+        onTap: _togglePlay,
+        child: Container(
+          width: 244,
         height: 244,
         decoration: BoxDecoration(
           color: const Color(0xFF100D0C),
@@ -735,6 +736,6 @@ class _VinylDiscState extends State<VinylDisc>
           ],
         ),
       ),
-    );
+    ));
   }
 }

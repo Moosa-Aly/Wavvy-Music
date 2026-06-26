@@ -8,7 +8,7 @@ class ResponsiveUtils {
   static const double _largeBreakpoint = 600.0;
 
   static ScreenSize getScreenSize(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
+    final width = MediaQuery.sizeOf(context).width;
     if (width < _smallBreakpoint) {
       return ScreenSize.small;
     } else if (width > _largeBreakpoint) {
@@ -22,10 +22,13 @@ class ResponsiveUtils {
 
   // Scales a value based on a base width of 400 (roughly normal phone width)
   static double scale(BuildContext context, double baseValue) {
-    final width = MediaQuery.of(context).size.width;
+    return baseValue * scaleFactor(context);
+  }
+
+  static double scaleFactor(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
     // Don't scale up infinitely on tablets to avoid huge text
-    final scaleFactor = (width / 400.0).clamp(0.85, 1.2); 
-    return baseValue * scaleFactor;
+    return (width / 400.0).clamp(0.85, 1.2); 
   }
 }
 

@@ -131,6 +131,7 @@ class SettingsService extends ChangeNotifier {
 
   // Setters
   Future<void> setAudioQuality(String value) async {
+    if (_audioQuality == value) return;
     _audioQuality = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('set_audioQuality', value);
@@ -138,6 +139,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setDefaultVolume(double value) async {
+    if (_defaultVolume == value) return;
     _defaultVolume = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble('set_defaultVolume', value);
@@ -148,6 +150,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setCrossfadeTransition(double value) async {
+    if (_crossfadeTransition == value) return;
     _crossfadeTransition = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble('set_crossfadeTransition', value);
@@ -155,6 +158,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setCrossfade(bool value) async {
+    if (_crossfade == value) return;
     _crossfade = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('set_crossfade', value);
@@ -162,6 +166,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setGaplessPlayback(bool value) async {
+    if (_gaplessPlayback == value) return;
     _gaplessPlayback = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('set_gaplessPlayback', value);
@@ -169,6 +174,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setVolumeNormalization(bool value) async {
+    if (_volumeNormalization == value) return;
     _volumeNormalization = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('set_volumeNormalization', value);
@@ -176,6 +182,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setMonoAudio(bool value) async {
+    if (_monoAudio == value) return;
     _monoAudio = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('set_monoAudio', value);
@@ -183,6 +190,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setAutoUpload(bool value) async {
+    if (_autoUpload == value) return;
     _autoUpload = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('set_autoUpload', value);
@@ -190,6 +198,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setSyncFrequency(String value) async {
+    if (_syncFrequency == value) return;
     _syncFrequency = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('set_syncFrequency', value);
@@ -197,6 +206,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setTogetherPrivacy(String value) async {
+    if (_togetherPrivacy == value) return;
     _togetherPrivacy = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('set_togetherPrivacy', value);
@@ -204,6 +214,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setShowPlayingOnProfile(bool value) async {
+    if (_showPlayingOnProfile == value) return;
     _showPlayingOnProfile = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('set_showPlayingOnProfile', value);
@@ -211,6 +222,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setAllowQueueControl(bool value) async {
+    if (_allowQueueControl == value) return;
     _allowQueueControl = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('set_allowQueueControl', value);
@@ -218,6 +230,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setReduceMotion(bool value) async {
+    if (_reduceMotion == value) return;
     _reduceMotion = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('set_reduceMotion', value);
@@ -248,6 +261,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setHapticsEnabled(bool value) async {
+    if (_hapticsEnabled == value) return;
     _hapticsEnabled = value;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
@@ -255,6 +269,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setAppNotifications(bool value) async {
+    if (_appNotifications == value) return;
     _appNotifications = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('set_appNotifications', value);
@@ -262,6 +277,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setPublicListening(bool value) async {
+    if (_publicListening == value) return;
     _publicListening = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('set_publicListening', value);
@@ -269,6 +285,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setRecentlyPlayed(bool value) async {
+    if (_recentlyPlayed == value) return;
     _recentlyPlayed = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('set_recentlyPlayed', value);
@@ -276,6 +293,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   Future<void> setShareStats(bool value) async {
+    if (_shareStats == value) return;
     _shareStats = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('set_shareStats', value);

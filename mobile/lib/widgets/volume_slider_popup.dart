@@ -14,8 +14,9 @@ class VolumeSliderPopup extends StatefulWidget {
 class _VolumeSliderPopupState extends State<VolumeSliderPopup> {
   @override
   Widget build(BuildContext context) {
-    return Consumer<AudioPlayerService>(
-      builder: (context, audioService, child) {
+    return Selector<AudioPlayerService, double>(
+      selector: (context, audio) => audio.volume,
+      builder: (context, volume, child) {
         return Container(
           width: 60,
           height: 200,
@@ -35,7 +36,7 @@ class _VolumeSliderPopupState extends State<VolumeSliderPopup> {
           child: Column(
             children: [
               Icon(
-                audioService.volume == 0 ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                volume == 0 ? Icons.volume_off_rounded : Icons.volume_up_rounded,
                 color: AppColors.primaryContainer,
                 size: 24,
               ),
@@ -52,11 +53,11 @@ class _VolumeSliderPopupState extends State<VolumeSliderPopup> {
                       thumbColor: Colors.white,
                     ),
                     child: Slider(
-                      value: audioService.volume,
+                      value: volume,
                       min: 0.0,
                       max: 1.0,
                       onChanged: (val) {
-                        audioService.setVolume(val);
+                        Provider.of<AudioPlayerService>(context, listen: false).setVolume(val);
                       },
                       onChangeEnd: (val) {
                         AppHaptics.selectionClick(context);

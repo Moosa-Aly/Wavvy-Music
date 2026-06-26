@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../services/friends_service.dart';
+import 'cached_avatar.dart';
 
 /// Luxury friend profile bottom sheet — mirrors desktop FriendProfileModal.jsx
 class FriendProfileSheet extends StatefulWidget {
@@ -65,15 +66,15 @@ class _FriendProfileSheetState extends State<FriendProfileSheet> {
     final result = await widget.friendsService.fetchFriendListeningHistory(friendUid);
     if (mounted) {
       setState(() {
-        _topSongs = List<Map<String, dynamic>>.from(result['topSongs'] ?? []);
-        _topArtists = List<String>.from(result['topArtists'] ?? []);
+        _topSongs = List<Map<String, dynamic>>.from(result['topSongs'] ?? []).take(5).toList();
+        _topArtists = List<String>.from(result['topArtists'] ?? []).take(3).toList();
         _loadingHistory = false;
       });
     }
   }
 
   String _formatFriendsSince() {
-    final since = widget.friend['since'];
+    final since = widget.friend['created_at'];
     if (since == null) return '';
     DateTime date;
     if (since is DateTime) {
@@ -158,13 +159,9 @@ class _FriendProfileSheetState extends State<FriendProfileSheet> {
               ),
             ],
           ),
-          child: CircleAvatar(
+          child: CachedAvatar(
             radius: 48,
-            backgroundColor: AppColors.surfaceVariant,
-            backgroundImage: photoURL != null ? NetworkImage(photoURL) : null,
-            child: photoURL == null
-                ? const Icon(Icons.person, size: 48, color: AppColors.onSurfaceVariant)
-                : null,
+            photoUrl: photoURL,
           ),
         ),
         const SizedBox(height: 16),

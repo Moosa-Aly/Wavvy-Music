@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useFriends } from '../store/FriendsContext';
 import { useAudio } from '../store/AudioContext';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { supabase } from '../utils/supabase';
 import './ArtistRecommendations.css';
 
 const ArtistRecommendations = ({ friend }) => {
@@ -17,10 +16,16 @@ const ArtistRecommendations = ({ friend }) => {
     const fetchFriendArtists = async () => {
       setLoading(true);
       try {
-        const statsDoc = await getDoc(doc(db, 'users', friend.friendUid, 'library', 'stats'));
-        if (statsDoc.exists()) {
-          const stats = statsDoc.data();
-          const artists = stats.artists || [];
+        const { data, error } = await supabase
+          .from('user_library_stats')
+          .select('artists')
+          .eq('user_id', friend.friendUid)
+          .maybeSingle();
+
+        if (error) {
+          console.error('Error fetching friend artists:', error);
+        } else if (data) {
+          const artists = data.artists || [];
           
           // Mock genre data for each artist
           const artistsWithGenres = artists.map((artist, index) => ({
@@ -42,25 +47,19 @@ const ArtistRecommendations = ({ friend }) => {
 
     fetchFriendArtists();
 
-    const unsubscribe = onSnapshot(doc(db, 'users', friend.friendUid, 'library', 'stats'), (doc) => {
-      if (doc.exists()) {
-        const stats = doc.data();
-        const artists = stats.artists || [];
-        
-        const artistsWithGenres = artists.map((artist, index) => ({
-          name: artist,
-          genre: ['Rock', 'Pop', 'Hip-Hop', 'Jazz', 'Electronic', 'Country'][index % 6],
-          friends: [friend.profile?.displayName || 'Friend']
-        }));
-        
-        setFriendArtists(artistsWithGenres);
-      } else {
-        setFriendArtists([]);
-      }
-      setLoading(false);
-    });
+    const channel = supabase
+      .channel('friend-artist-recommendations')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'user_library_stats',
+        filter: `user_id=eq.${friend.friendUid}`
+      }, () => {
+        fetchFriendArtists();
+      })
+      .subscribe();
 
-    return () => unsubscribe();
+    return () => supabase.removeChannel(channel);
   }, [friend]);
 
   const localArtists = categorizedLibrary?.artists ? Object.keys(categorizedLibrary.artists) : [];

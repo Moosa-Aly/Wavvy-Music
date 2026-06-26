@@ -12,27 +12,87 @@ import '../utils/app_haptics.dart';
 import '../utils/page_transitions.dart';
 import '../theme/responsive_utils.dart';
 import 'genre_details_screen.dart';
+import 'artist_details_screen.dart';
 import 'search_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
-  // Genre gradient color presets for visual variety
-  static const List<List<Color>> _genreGradients = [
-    [Color(0xFFE65100), Color(0xFFFF8A65)], // Deep Orange
-    [Color(0xFF4A148C), Color(0xFFCE93D8)], // Purple
-    [Color(0xFF1B5E20), Color(0xFF81C784)], // Green
-    [Color(0xFFB71C1C), Color(0xFFEF9A9A)], // Red
-    [Color(0xFF0D47A1), Color(0xFF90CAF9)], // Blue
-    [Color(0xFF880E4F), Color(0xFFF48FB1)], // Pink
-    [Color(0xFF004D40), Color(0xFF80CBC4)], // Teal
-    [Color(0xFFF57F17), Color(0xFFFFF176)], // Amber
-    [Color(0xFF311B92), Color(0xFFB39DDB)], // Deep Purple
-    [Color(0xFF01579B), Color(0xFF4FC3F7)], // Light Blue
-  ];
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMixin, SingleTickerProviderStateMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  late AnimationController _animationController;
+
+  @override
+  void initState() {
+    super.initState();
+    _animationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    );
+    
+    // Play entry animation immediately on mount
+    _animationController.forward();
+
+    // Precache static genre images to avoid staggered loading
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final images = [
+        'assets/genres/pop.jpg',
+        'assets/genres/jazz.jpg',
+        'assets/genres/acoustic.jpg',
+        'assets/genres/electronic.jpg',
+        'assets/genres/rock.jpg',
+        'assets/genres/hiphop.jpg',
+      ];
+      for (var img in images) {
+        precacheImage(AssetImage(img), context);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _animationController.dispose();
+    super.dispose();
+  }
+
+  // Animate elements to slide up and fade in for a luxury feel
+  Widget _buildAnimatedItem({required int index, required Widget child}) {
+    // Each index delays the start by 100ms (0.07 fraction roughly for 1400ms duration)
+    final double start = (index * 0.08).clamp(0.0, 1.0);
+    final double end = (start + 0.5).clamp(0.0, 1.0);
+    
+    final animation = CurvedAnimation(
+      parent: _animationController,
+      curve: Interval(start, end, curve: Curves.easeOutCubic),
+    );
+
+    return FadeTransition(
+      opacity: animation,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.15), // Subtle slide up
+          end: Offset.zero,
+        ).animate(animation),
+        child: child,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
+    
+    // Fine-grained reactivity using Selectors instead of a full Consumer
+    final isInitialized = context.select<MusicService, bool>((s) => s.isInitialized);
+    final genres = context.select<MusicService, List<MapEntry<String, int>>>((s) => s.topGenres);
+    final topArtists = context.select<MusicService, List<Map<String, dynamic>>>((s) => s.topOfflineArtists);
+
     return Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: AppColors.background,
@@ -46,63 +106,56 @@ class HomeScreen extends StatelessWidget {
               // Fixed Top App Bar
               const MainHeader(),
               Expanded(
-                child: Consumer2<AudioPlayerService, MusicService>(
-                  builder: (context, player, musicService, child) {
-                    // Gather genre data from local songs
-                    final genreMap = <String, int>{};
-                    for (final song in musicService.localSongs) {
-                      final genre = song.genre ?? 'Unknown';
-                      if (genre.isNotEmpty && genre != 'Unknown') {
-                        genreMap[genre] = (genreMap[genre] ?? 0) + 1;
-                      }
-                    }
-                    final genres = genreMap.entries.toList()
-                      ..sort((a, b) => b.value.compareTo(a.value));
-
-                    // Get top offline artists
-                    final topArtists = musicService.getTopOfflineArtists();
-
-                    return ScrollConfiguration(
-                      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.only(
-                          top: 20,
-                          bottom: 160, // Padding for mini-player
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+                  child: CustomScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    slivers: [
+                      // 1. Dynamic Greeting Header
+                      SliverPadding(
+                        padding: const EdgeInsets.only(top: 20, bottom: 24, left: 24, right: 24),
+                        sliver: SliverToBoxAdapter(
+                          child: _buildAnimatedItem(
+                            index: 0,
+                            child: _buildDynamicHeader(context),
+                          ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // 1. Dynamic Greeting Header
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 24),
-                              child: _buildDynamicHeader(context, player),
-                            ),
-                            const SizedBox(height: 24),
+                      ),
 
-                            // 2. Browse by Genre
-                            if (genres.isNotEmpty) ...[
-                              Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 24),
-                                child: Text(
-                                  'BROWSE BY GENRE',
-                                  style: AppTypography.labelLg.copyWith(
-                                    color: AppColors.onSurfaceVariant.withValues(alpha: 0.8),
-                                    letterSpacing: 3.0,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                      // If not initialized, show nothing to avoid flash
+                      if (!isInitialized)
+                        const SliverToBoxAdapter(child: SizedBox(height: 200))
+                      else ...[
+                        // 2. Browse by Genre
+                        SliverToBoxAdapter(
+                          child: _buildAnimatedItem(
+                            index: 1,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 24),
+                              child: Text(
+                                'BROWSE BY GENRE',
+                                style: AppTypography.labelLg.copyWith(
+                                  color: AppColors.onSurfaceVariant.withValues(alpha: 0.8),
+                                  letterSpacing: 3.0,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              const SizedBox(height: 16),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 24),
-                                child: _buildGenreGrid(context, genres),
-                              ),
-                              const SizedBox(height: 10),
-                            ],
+                            ),
+                          ),
+                        ),
+                        const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          sliver: _buildGenreGridSliver(context, genres, startIndex: 2),
+                        ),
+                        const SliverToBoxAdapter(child: SizedBox(height: 24)),
 
-                            // 3. Top Offline Artists
-                            if (topArtists.isNotEmpty) ...[
-                              Padding(
+                        // 3. Top Offline Artists
+                        if (topArtists.isNotEmpty) ...[
+                          SliverToBoxAdapter(
+                            child: _buildAnimatedItem(
+                              index: 8, // Fixed index after genres
+                              child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 24),
                                 child: Text(
                                   'YOUR TOP ARTISTS',
@@ -113,48 +166,24 @@ class HomeScreen extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 10),
-                              Padding(
+                            ),
+                          ),
+                          const SliverToBoxAdapter(child: SizedBox(height: 10)),
+                          SliverToBoxAdapter(
+                            child: _buildAnimatedItem(
+                              index: 9,
+                              child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 24),
-                                child: _buildArtistChips(context, topArtists, musicService, player),
+                                child: _buildArtistChips(context, topArtists),
                               ),
-                            ],
-
-                            // Empty state when no local songs
-                            if (genres.isEmpty && topArtists.isEmpty) ...[
-                              const SizedBox(height: 48),
-                              Center(
-                                child: Column(
-                                  children: [
-                                    Icon(
-                                      Icons.library_music_outlined,
-                                      size: 64,
-                                      color: AppColors.onSurfaceVariant.withValues(alpha: 0.3),
-                                    ),
-                                    const SizedBox(height: 16),
-                                    Text(
-                                      'Your library is empty',
-                                      style: AppTypography.titleLg.copyWith(
-                                        color: AppColors.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      'Scan your device or sync Google Drive\nto discover your music.',
-                                      textAlign: TextAlign.center,
-                                      style: AppTypography.bodyMd.copyWith(
-                                        color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+                            ),
+                          ),
+                        ],
+                      ],
+                      
+                      const SliverToBoxAdapter(child: SizedBox(height: 160)), // Padding for mini-player
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -164,7 +193,7 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildDynamicHeader(BuildContext context, AudioPlayerService player) {
+  Widget _buildDynamicHeader(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -255,7 +284,39 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildGenreGrid(BuildContext context, List<MapEntry<String, int>> localGenres) {
+  Widget _buildEmptyState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 48.0),
+        child: Column(
+          children: [
+            Icon(
+              Icons.library_music_outlined,
+              size: 64,
+              color: AppColors.onSurfaceVariant.withValues(alpha: 0.3),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Your library is empty',
+              style: AppTypography.titleLg.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Scan your device or sync Google Drive\nto discover your music.',
+              textAlign: TextAlign.center,
+              style: AppTypography.bodyMd.copyWith(
+                color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGenreGridSliver(BuildContext context, List<MapEntry<String, int>> localGenres, {required int startIndex}) {
     final Map<String, int> genreCounts = {for (var e in localGenres) e.key.toLowerCase(): e.value};
     
     final List<Map<String, dynamic>> fixedGenres = [
@@ -291,64 +352,48 @@ class HomeScreen extends StatelessWidget {
       },
     ];
 
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: 6,
+    return SliverGrid(
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
-        childAspectRatio: 1.1, // more square-ish
+        childAspectRatio: 1.5, // much wider and shorter
         crossAxisSpacing: 16,
         mainAxisSpacing: 16,
       ),
-      itemBuilder: (context, index) {
-        final genreInfo = fixedGenres[index];
-        final genreName = genreInfo['name'] as String;
-        final count = genreCounts[genreName.toLowerCase()] ?? 0;
+      delegate: SliverChildBuilderDelegate(
+        (context, index) {
+          final genreInfo = fixedGenres[index];
+          final genreName = genreInfo['name'] as String;
+          final count = genreCounts[genreName.toLowerCase()] ?? 0;
 
-        return GenreCard(
-          genreName: genreName,
-          trackCount: count > 0 ? count : null,
-          gradientColors: genreInfo['colors'] as List<Color>,
-          thumbnailAsset: genreInfo['image'] as String,
-          onTap: () {
-            AppHaptics.lightImpact(context);
-            Navigator.push(
-              context,
-              PageRouteBuilder(
-                transitionDuration: const Duration(milliseconds: 400),
-                reverseTransitionDuration: const Duration(milliseconds: 300),
-                pageBuilder: (context, animation, secondaryAnimation) =>
-                    GenreDetailsScreen(
-                  genreName: genreName,
-                  trackCount: count,
-                ),
-                transitionsBuilder: (context, animation, secondaryAnimation, child) {
-                  final curved = CurvedAnimation(
-                    parent: animation,
-                    curve: Curves.easeOutCubic,
-                    reverseCurve: Curves.easeInCubic,
-                  );
-                  return FadeTransition(
-                    opacity: curved,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0, 0.05),
-                        end: Offset.zero,
-                      ).animate(curved),
-                      child: child,
+          return _buildAnimatedItem(
+            index: startIndex + index,
+            child: GenreCard(
+              genreName: genreName,
+              trackCount: count > 0 ? count : null,
+              gradientColors: genreInfo['colors'] as List<Color>,
+              thumbnailAsset: genreInfo['image'] as String,
+              onTap: () {
+                AppHaptics.lightImpact(context);
+                Navigator.push(
+                  context,
+                  SmoothPageRoute(
+                    page: GenreDetailsScreen(
+                      genreName: genreName,
+                      trackCount: count,
+                      thumbnailAsset: genreInfo['image'] as String,
                     ),
-                  );
-                },
-              ),
-            );
-          },
-        );
-      },
+                  ),
+                );
+              },
+            ),
+          );
+        },
+        childCount: 6,
+      ),
     );
   }
 
-  Widget _buildArtistChips(BuildContext context, List<Map<String, dynamic>> artists, MusicService musicService, AudioPlayerService player) {
+  Widget _buildArtistChips(BuildContext context, List<Map<String, dynamic>> artists) {
     return Wrap(
       spacing: 10,
       runSpacing: 8,
@@ -358,17 +403,20 @@ class HomeScreen extends StatelessWidget {
           trackCount: artist['trackCount'] as int,
           onTap: () {
             AppHaptics.lightImpact(context);
-            // Play all tracks by this artist
-            final artistName = artist['name'] as String;
-            final artistTracks = musicService.localSongs
-                .where((s) => s.artist.toLowerCase() == artistName.toLowerCase())
-                .toList();
-            if (artistTracks.isNotEmpty) {
-              player.playTrack(artistTracks[0], artistTracks, 0);
-            }
+            Navigator.push(
+              context,
+              SmoothPageRoute(
+                page: ArtistDetailsScreen(
+                  artistName: artist['name'] as String,
+                  trackCount: artist['trackCount'] as int,
+                ),
+              ),
+            );
           },
         );
       }).toList(),
     );
   }
 }
+
+// Modified by Antigravity - UI Polish & Bug Fixes

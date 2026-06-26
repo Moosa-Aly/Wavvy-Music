@@ -14,25 +14,25 @@ class EffectsScreen extends StatefulWidget {
 }
 
 class _EffectsScreenState extends State<EffectsScreen> with SingleTickerProviderStateMixin {
-  // Current values (5 Bands now)
-  List<double> _eqValues = List.filled(5, 0.0);
+  // Current values (10 Bands)
+  List<double> _eqValues = List.filled(10, 0.0);
   String _activePreset = 'Flat';
   bool _eqEnabled = false;
 
   late AnimationController _visController;
 
-  final List<String> _frequencies = ['60Hz', '230Hz', '910Hz', '3.6kHz', '14kHz'];
+  final List<String> _frequencies = ['32', '64', '125', '250', '500', '1K', '2K', '4K', '8K', '16K'];
 
-  // Translated from 10-band desktop values
+  // 10-band desktop values
   final Map<String, List<double>> _presets = {
-    'Flat': [0,0,0,0,0],
-    'Acoustic': [4, 2, 1.5, 3.5, 3],
-    'Electronic': [3.5, -0.5, -1.5, 2, 4.5],
-    'Bass Boost': [5.5, 3, 0.5, 0, 0],
-    'Vocal': [-1.5, 1.5, 4, 2, -0.5],
-    'Lofi Room': [3.5, 2.5, -1.5, -3.5, -5.5],
-    'Concert Hall': [2.5, 2.5, 1, 2.5, 3.5],
-    'Deep Space': [5, 2.5, -2.5, -0.5, 4.5],
+    'Flat': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    'Bass Boost': [8, 6, 4, 0, -2, -2, 0, 2, 4, 4],
+    'Acoustic': [4, 4, 2, 0, 2, 2, 4, 4, 6, 4],
+    'Electronic': [8, 6, 2, -2, -4, -2, 2, 4, 6, 8],
+    'Vocal': [-4, -2, 0, 2, 6, 8, 6, 2, 0, -2],
+    'Lofi Room': [4, 6, 4, 2, -2, -4, -6, -8, -10, -12],
+    'Concert Hall': [6, 4, 2, 0, -2, 2, 4, 6, 8, 8],
+    'Deep Space': [10, 8, 4, -4, -8, -4, 4, 8, 10, 12],
   };
 
   final Map<String, Map<String, dynamic>> _presetMeta = {
@@ -110,24 +110,20 @@ class _EffectsScreenState extends State<EffectsScreen> with SingleTickerProvider
             children: [
               _buildTopBar(),
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
+                  physics: const BouncingScrollPhysics(),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildHeader(),
                       const SizedBox(height: 16),
                       _buildLiveSignature(),
                       const SizedBox(height: 24),
-                      Expanded(
-                        flex: 4,
-                        child: _buildPresetsGrid(),
-                      ),
-                      const SizedBox(height: 16),
-                      Expanded(
-                        flex: 5,
-                        child: _buildEqSection(),
-                      ),
-                      const SizedBox(height: 16),
+                      _buildPresetsGrid(),
+                      const SizedBox(height: 24),
+                      _buildEqSection(),
+                      const SizedBox(height: 48), // Bottom padding
                     ],
                   ),
                 ),
@@ -187,18 +183,25 @@ class _EffectsScreenState extends State<EffectsScreen> with SingleTickerProvider
   }
 
   Widget _buildLiveSignature() {
-    return Consumer<AudioPlayerService>(
-      builder: (context, audioService, child) {
-        final isPlaying = audioService.isPlaying;
+    return Selector<AudioPlayerService, bool>(
+      selector: (context, audio) => audio.isPlaying,
+      builder: (context, isPlaying, child) {
         
         return Container(
           width: double.infinity,
-          height: 100,
+          height: 140, // Increased height to prevent lines escaping box
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.surfaceVariant.withOpacity(0.3)),
+            borderRadius: BorderRadius.circular(20), // More luxury radius
+            border: Border.all(color: AppColors.primary.withValues(alpha: 0.15)), // Luxury border color
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.primary.withValues(alpha: 0.05),
+                blurRadius: 20,
+                spreadRadius: -5,
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -284,19 +287,18 @@ class _EffectsScreenState extends State<EffectsScreen> with SingleTickerProvider
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text('Atmospheric Presets', style: AppTypography.titleLg),
-            Text('View All >', style: AppTypography.labelSm.copyWith(color: AppColors.primary)),
           ],
         ),
         const SizedBox(height: 12),
-        Expanded(
-          child: GridView.builder(
-            physics: const BouncingScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 2.0, 
-            ),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: 2.0, 
+          ),
             itemCount: gridPresets.length,
             itemBuilder: (context, index) {
               final presetName = gridPresets[index];
@@ -351,7 +353,6 @@ class _EffectsScreenState extends State<EffectsScreen> with SingleTickerProvider
               );
             },
           ),
-        ),
       ],
     );
   }
@@ -376,7 +377,8 @@ class _EffectsScreenState extends State<EffectsScreen> with SingleTickerProvider
             ],
           ),
           const SizedBox(height: 16),
-          Expanded(
+          SizedBox(
+            height: 240,
             child: Opacity(
               opacity: _eqEnabled ? 1.0 : 0.4,
               child: Row(

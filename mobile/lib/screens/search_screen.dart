@@ -30,15 +30,44 @@ class _SearchScreenState extends State<SearchScreen> {
     final musicService = Provider.of<MusicService>(context);
     final allSongs = musicService.allSongs;
     
-    final filteredSongs = _query.trim().isEmpty 
+    final lowerQuery = _query.trim().toLowerCase();
+    
+    final filteredSongs = lowerQuery.isEmpty 
         ? <SongModel>[] 
         : allSongs.where((song) {
-            final lowerQuery = _query.toLowerCase();
-            final matchesTitle = song.title.toLowerCase().contains(lowerQuery);
-            final matchesArtist = song.artist.toLowerCase().contains(lowerQuery);
-            final matchesGenre = (song.genre ?? '').toLowerCase().contains(lowerQuery);
-            return matchesTitle || matchesArtist || matchesGenre;
+            final title = song.title.toLowerCase();
+            final artist = song.artist.toLowerCase();
+            final genre = (song.genre ?? '').toLowerCase();
+            return title.contains(lowerQuery) || artist.contains(lowerQuery) || genre.contains(lowerQuery);
           }).toList();
+
+    if (lowerQuery.isNotEmpty) {
+      filteredSongs.sort((a, b) {
+        final aTitle = a.title.toLowerCase();
+        final bTitle = b.title.toLowerCase();
+        final aArtist = a.artist.toLowerCase();
+        final bArtist = b.artist.toLowerCase();
+
+        // 1. Exact match on title
+        if (aTitle == lowerQuery && bTitle != lowerQuery) return -1;
+        if (bTitle == lowerQuery && aTitle != lowerQuery) return 1;
+
+        // 2. Title Starts With
+        final aStarts = aTitle.startsWith(lowerQuery);
+        final bStarts = bTitle.startsWith(lowerQuery);
+        if (aStarts && !bStarts) return -1;
+        if (bStarts && !aStarts) return 1;
+
+        // 3. Artist Starts With
+        final aArtistStarts = aArtist.startsWith(lowerQuery);
+        final bArtistStarts = bArtist.startsWith(lowerQuery);
+        if (aArtistStarts && !bArtistStarts) return -1;
+        if (bArtistStarts && !aArtistStarts) return 1;
+
+        // 4. Alphabetical fallback
+        return aTitle.compareTo(bTitle);
+      });
+    }
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -53,6 +82,11 @@ class _SearchScreenState extends State<SearchScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               child: Row(
                 children: [
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back, color: AppColors.onSurfaceVariant),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Container(
                       height: 52,
@@ -146,6 +180,8 @@ class _SearchScreenState extends State<SearchScreen> {
                           ),
                         )
                       : ListView.builder(
+                          physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
+                          cacheExtent: 800,
                           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
                           itemCount: filteredSongs.length,
                           itemBuilder: (context, index) {

@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useFriends } from '../store/FriendsContext';
 import { useAudio } from '../store/AudioContext';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
-import { db } from '../utils/firebase';
+import { supabase } from '../utils/supabase';
 import './GenreExplorer.css';
 
 const GenreExplorer = ({ friend }) => {
@@ -18,13 +17,19 @@ const GenreExplorer = ({ friend }) => {
     const fetchFriendData = async () => {
       setLoading(true);
       try {
-        // Get friend's library stats from Firestore
-        const statsDoc = await getDoc(doc(db, 'users', friend.friendUid, 'library', 'stats'));
-        if (statsDoc.exists()) {
-          const stats = statsDoc.data();
+        const { data, error } = await supabase
+          .from('user_library_stats')
+          .select('*')
+          .eq('user_id', friend.friendUid)
+          .maybeSingle();
+
+        if (error) {
+          console.error('Error fetching friend genre data:', error);
+        } else if (data) {
+          const stats = data;
           setFriendGenres(stats.genres || []);
           
-          // Mock artists by genre data (in real implementation, this would come from Firestore)
+          // Mock artists by genre data (in real implementation, this would come from Supabase)
           const mockArtistsByGenre = {};
           stats.genres?.forEach(genre => {
             mockArtistsByGenre[genre] = [
@@ -47,29 +52,19 @@ const GenreExplorer = ({ friend }) => {
 
     fetchFriendData();
 
-    // Set up real-time listener
-    const unsubscribe = onSnapshot(doc(db, 'users', friend.friendUid, 'library', 'stats'), (doc) => {
-      if (doc.exists()) {
-        const stats = doc.data();
-        setFriendGenres(stats.genres || []);
-        
-        const mockArtistsByGenre = {};
-        stats.genres?.forEach(genre => {
-          mockArtistsByGenre[genre] = [
-            `Artist ${genre} 1`,
-            `Artist ${genre} 2`,
-            `Artist ${genre} 3`
-          ];
-        });
-        setFriendArtistsByGenre(mockArtistsByGenre);
-      } else {
-        setFriendGenres([]);
-        setFriendArtistsByGenre({});
-      }
-      setLoading(false);
-    });
+    const channel = supabase
+      .channel('friend-genre-explorer')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'user_library_stats',
+        filter: `user_id=eq.${friend.friendUid}`
+      }, () => {
+        fetchFriendData();
+      })
+      .subscribe();
 
-    return () => unsubscribe();
+    return () => supabase.removeChannel(channel);
   }, [friend]);
 
   const localGenres = categorizedLibrary?.genres ? Object.keys(categorizedLibrary.genres) : [];
