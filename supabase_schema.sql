@@ -156,6 +156,22 @@ CREATE TABLE IF NOT EXISTS public.notifications (
   created_at timestamp with time zone DEFAULT now()
 );
 
+-- 15. Listening Sessions Table
+CREATE TABLE IF NOT EXISTS public.listening_sessions (
+  id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_uid text REFERENCES public.profiles(id) ON DELETE CASCADE,
+  song_id text,
+  song_title text NOT NULL,
+  artist text,
+  genre text,
+  song_duration_ms integer,
+  listened_duration_ms integer,
+  started_at timestamp with time zone,
+  ended_at timestamp with time zone,
+  counted_as_play boolean DEFAULT false,
+  created_at timestamp with time zone DEFAULT now()
+);
+
 -- Enable RLS on all tables
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.friends ENABLE ROW LEVEL SECURITY;
@@ -171,6 +187,7 @@ ALTER TABLE public.user_library_stats ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.play_counts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rooms ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.listening_sessions ENABLE ROW LEVEL SECURITY;
 
 -- Note: Since this is an MVP migration from Firebase and we want to ensure everything works
 -- without complicated RLS debugging initially, we will set up permissive policies for authenticated users.
@@ -248,6 +265,11 @@ CREATE POLICY "All authenticated users can insert" ON public.notifications FOR I
 CREATE POLICY "All authenticated users can update" ON public.notifications FOR UPDATE TO anon USING (true);
 CREATE POLICY "All authenticated users can delete" ON public.notifications FOR DELETE TO anon USING (true);
 
+CREATE POLICY "All authenticated users can select" ON public.listening_sessions FOR SELECT TO anon USING (true);
+CREATE POLICY "All authenticated users can insert" ON public.listening_sessions FOR INSERT TO anon WITH CHECK (true);
+CREATE POLICY "All authenticated users can update" ON public.listening_sessions FOR UPDATE TO anon USING (true);
+CREATE POLICY "All authenticated users can delete" ON public.listening_sessions FOR DELETE TO anon USING (true);
+
 -- Turn on Realtime for all tables
 ALTER PUBLICATION supabase_realtime ADD TABLE public.profiles;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.friends;
@@ -263,3 +285,4 @@ ALTER PUBLICATION supabase_realtime ADD TABLE public.user_library_stats;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.play_counts;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.rooms;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications;
+ALTER PUBLICATION supabase_realtime ADD TABLE public.listening_sessions;

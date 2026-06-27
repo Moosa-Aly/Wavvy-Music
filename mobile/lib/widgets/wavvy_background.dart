@@ -6,11 +6,13 @@ import '../theme/app_colors.dart';
 class WavvyBackground extends StatelessWidget {
   final Widget child;
   final AlignmentGeometry glowAlignment;
+  final Color? accentOverride;
 
   const WavvyBackground({
     super.key, 
     required this.child,
     this.glowAlignment = Alignment.topLeft, // Default position
+    this.accentOverride,
   });
 
   @override
@@ -26,7 +28,7 @@ class WavvyBackground extends StatelessWidget {
                 center: glowAlignment,
                 radius: 1.8, // Larger radius for ambient spread
                 colors: [
-                  AppColors.primaryContainer.withValues(alpha: 0.12),
+                  (accentOverride ?? AppColors.primaryContainer).withValues(alpha: 0.12),
                   Colors.transparent,
                 ],
                 stops: const [0.0, 0.7],

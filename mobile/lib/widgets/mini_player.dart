@@ -5,6 +5,7 @@ import '../theme/app_typography.dart';
 import 'package:provider/provider.dart';
 import '../services/audio_player_service.dart';
 import '../services/music_service.dart';
+import '../services/chameleon_theme_service.dart';
 import '../utils/app_haptics.dart';
 
 class MiniPlayer extends StatelessWidget {
@@ -21,6 +22,7 @@ class MiniPlayer extends StatelessWidget {
     if (track == null) return const SizedBox.shrink();
 
     final bool isLiked = musicService.isSongLiked(track.id);
+    final chameleon = Provider.of<ChameleonThemeService>(context);
 
     return RepaintBoundary(
       child: GestureDetector(
@@ -52,8 +54,8 @@ class MiniPlayer extends StatelessWidget {
                         height: 40,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(8),
-                          gradient: const LinearGradient(
-                            colors: [AppColors.primaryContainer, AppColors.tertiaryContainer],
+                          gradient: LinearGradient(
+                            colors: [chameleon.accentColorLight, chameleon.accentColor],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
@@ -65,11 +67,21 @@ class MiniPlayer extends StatelessWidget {
                             )
                           ],
                         ),
-                        child: const Icon(
-                          Icons.music_note,
-                          color: Colors.white70,
-                          size: 20,
-                        ),
+                        child: chameleon.currentArtwork != null
+                            ? ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Image.memory(
+                                  chameleon.currentArtwork!,
+                                  width: 40,
+                                  height: 40,
+                                  fit: BoxFit.cover,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.music_note,
+                                color: Colors.white70,
+                                size: 20,
+                              ),
                       ),
                       const SizedBox(width: 12),
                       
@@ -103,7 +115,7 @@ class MiniPlayer extends StatelessWidget {
                       // Actions
                       IconButton(
                         icon: Icon(isLiked ? Icons.favorite : Icons.favorite_border),
-                        color: isLiked ? AppColors.primaryContainer : AppColors.onSurfaceVariant,
+                        color: isLiked ? chameleon.accentColor : AppColors.onSurfaceVariant,
                         onPressed: () {
                           AppHaptics.lightImpact(context);
                           musicService.toggleLikeSong(track.id);
@@ -142,8 +154,8 @@ class MiniPlayer extends StatelessWidget {
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         colors: [
-                          AppColors.primary,
-                          AppColors.primaryContainer,
+                          chameleon.accentColorLight,
+                          chameleon.accentColor,
                         ],
                       ),
                     ),

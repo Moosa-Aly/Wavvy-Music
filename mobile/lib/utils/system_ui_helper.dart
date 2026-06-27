@@ -18,6 +18,8 @@ class SystemUiHelper {
           SystemUiMode.manual,
           overlays: [SystemUiOverlay.top],
         );
+        // Fallback to Flutter's edgeToEdge mode if native call fails
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       }
     } else {
       // iOS and other platforms
@@ -25,6 +27,7 @@ class SystemUiHelper {
         SystemUiMode.manual,
         overlays: [SystemUiOverlay.top],
       );
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
   }
 }

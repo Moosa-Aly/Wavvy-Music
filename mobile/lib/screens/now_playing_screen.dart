@@ -16,6 +16,10 @@ import '../widgets/queue_sheet.dart';
 import '../widgets/playlist_selection_sheet.dart';
 import '../widgets/volume_slider_popup.dart';
 import '../widgets/vinyl_disc_card.dart'; // For CurvedTextPainter
+import '../widgets/sleep_timer_sheet.dart';
+import '../services/sleep_timer_service.dart';
+import '../services/chameleon_theme_service.dart';
+import 'drive_mode_screen.dart';
 
 class NowPlayingScreen extends StatefulWidget {
   const NowPlayingScreen({super.key});
@@ -205,6 +209,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     final audioService = Provider.of<AudioPlayerService>(context, listen: false);
     final currentTrack = context.select<AudioPlayerService, SongModel?>((a) => a.currentTrack);
     final isLiked = context.select<MusicService, bool>((m) => currentTrack != null && m.isSongLiked(currentTrack.id));
+    final chameleon = Provider.of<ChameleonThemeService>(context);
     
     final screenHeight = MediaQuery.of(context).size.height;
     final screenWidth = MediaQuery.of(context).size.width;
@@ -214,6 +219,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
       extendBodyBehindAppBar: true,
       backgroundColor: AppColors.background,
       body: WavvyBackground(
+        accentOverride: chameleon.accentColor,
         glowAlignment: const Alignment(0.0, -0.4),
         child: Stack(
           children: [
@@ -233,7 +239,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                         center: Alignment.center,
                         radius: 0.8,
                         colors: [
-                          AppColors.primaryContainer.withValues(alpha: pulseValue),
+                          chameleon.accentColor.withValues(alpha: pulseValue),
                           Colors.transparent,
                         ],
                       ),
@@ -249,7 +255,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
               child: Column(
                 children: [
                   // Top bar
-                  _buildTopBar(context),
+                  _buildTopBar(context, chameleon),
 
                   // Fixed Top Content (Disc, Info) with Flexible to prevent overflow
                   Expanded(
@@ -259,7 +265,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                         // Vinyl Disc (moved up and smaller)
                         Flexible(
                           flex: 5,
-                          child: _buildVinylSection(discSize, currentTrack?.title ?? 'WAVVY MUSIC'),
+                          child: _buildVinylSection(discSize, currentTrack?.title ?? 'WAVVY MUSIC', chameleon),
                         ),
 
                         const SizedBox(height: 16),
@@ -267,7 +273,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                         // Song info
                         Flexible(
                           flex: 2,
-                          child: _buildSongInfo(currentTrack),
+                          child: _buildSongInfo(currentTrack, chameleon),
                         ),
                       ],
                     ),
@@ -281,12 +287,12 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         // Seek bar
-                        _buildSeekBar(audioService),
+                        _buildSeekBar(audioService, chameleon),
 
                         const SizedBox(height: 16),
 
                         // Main Controls
-                        _buildMainControls(audioService),
+                        _buildMainControls(audioService, chameleon),
 
                         const SizedBox(height: 24),
 
@@ -299,7 +305,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                               gradient: LinearGradient(
                                 colors: [
                                   Colors.transparent,
-                                  AppColors.primaryContainer.withValues(alpha: 0.25),
+                                  chameleon.accentColor.withValues(alpha: 0.25),
                                   Colors.transparent,
                                 ],
                               ),
@@ -317,7 +323,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                     top: false,
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: _buildExtraActions(isLiked),
+                      child: _buildExtraActions(isLiked, chameleon),
                     ),
                   ),
                 ],
@@ -329,7 +335,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     );
   }
 
-  Widget _buildTopBar(BuildContext context) {
+  Widget _buildTopBar(BuildContext context, ChameleonThemeService chameleon) {
     return Padding(
       padding: const EdgeInsets.only(left: 24, right: 24, top: 16),
       child: Stack(
@@ -358,41 +364,104 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
             color: AppColors.primary,
           ),
 
-          // Effects button only on the right
+          // Effects button and Sleep Timer Badge only on the right
           Align(
             alignment: Alignment.centerRight,
-            child: IconButton(
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              onPressed: () {
-                Navigator.of(context).push(
-                  PageRouteBuilder(
-                    transitionDuration: const Duration(milliseconds: 500),
-                    reverseTransitionDuration: const Duration(milliseconds: 400),
-                    pageBuilder: (context, animation, secondaryAnimation) =>
-                        const EffectsScreen(),
-                    transitionsBuilder: (context, animation, secondaryAnimation, child) {
-                      final curved = CurvedAnimation(
-                        parent: animation,
-                        curve: Curves.easeOutCubic,
-                        reverseCurve: Curves.easeInCubic,
-                      );
-                      return SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(1, 0), // Slide from right
-                          end: Offset.zero,
-                        ).animate(curved),
-                        child: child,
-                      );
-                    },
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Consumer<SleepTimerService>(
+                  builder: (context, timer, child) {
+                    if (!timer.isActive) return const SizedBox.shrink();
+                    return Container(
+                      margin: const EdgeInsets.only(right: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: timer.isFadingOut 
+                              ? Colors.deepPurpleAccent.withValues(alpha: 0.5) 
+                              : chameleon.accentColor.withValues(alpha: 0.5)
+                        ),
+                      ),
+                      child: Text(
+                        timer.remainingFormatted,
+                        style: AppTypography.labelSm.copyWith(
+                          color: timer.isFadingOut ? Colors.deepPurpleAccent : chameleon.accentColor,
+                          fontFamily: 'monospace',
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                // Drive Mode button
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  onPressed: () {
+                    AppHaptics.mediumImpact(context);
+                    Navigator.of(context).push(
+                      PageRouteBuilder(
+                        transitionDuration: const Duration(milliseconds: 600),
+                        reverseTransitionDuration: const Duration(milliseconds: 400),
+                        pageBuilder: (context, animation, secondaryAnimation) =>
+                            const DriveModeScreen(),
+                        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+                          final curved = CurvedAnimation(
+                            parent: animation,
+                            curve: Curves.easeOutExpo,
+                          );
+                          return ScaleTransition(
+                            scale: Tween<double>(begin: 0.85, end: 1.0).animate(curved),
+                            child: FadeTransition(opacity: curved, child: child),
+                          );
+                        },
+                      ),
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.directions_car_rounded,
+                    color: AppColors.onSurfaceVariant,
+                    size: 22,
                   ),
-                );
-              },
-              icon: const Icon(
-                Icons.tune_rounded,
-                color: AppColors.onSurfaceVariant,
-                size: 24,
-              ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      PageRouteBuilder(
+                        transitionDuration: const Duration(milliseconds: 500),
+                        reverseTransitionDuration: const Duration(milliseconds: 400),
+                        pageBuilder: (context, animation, secondaryAnimation) =>
+                            const EffectsScreen(),
+                        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+                          final curved = CurvedAnimation(
+                            parent: animation,
+                            curve: Curves.easeOutCubic,
+                            reverseCurve: Curves.easeInCubic,
+                          );
+                          return SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(1, 0), // Slide from right
+                              end: Offset.zero,
+                            ).animate(curved),
+                            child: child,
+                          );
+                        },
+                      ),
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.tune_rounded,
+                    color: AppColors.onSurfaceVariant,
+                    size: 24,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -402,7 +471,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
 
 
 
-  Widget _buildVinylSection(double discSize, String songName) {
+  Widget _buildVinylSection(double discSize, String songName, ChameleonThemeService chameleon) {
     return SizedBox(
       width: discSize + 20,
       height: discSize + 20,
@@ -418,14 +487,14 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                 child: child,
               );
             },
-            child: _buildDisc(discSize, songName),
+            child: _buildDisc(discSize, songName, chameleon),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildDisc(double size, String songName) {
+  Widget _buildDisc(double size, String songName, ChameleonThemeService chameleon) {
     final labelSize = size * 0.45;
 
     return Container(
@@ -445,7 +514,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
             offset: const Offset(0, 16),
           ),
           BoxShadow(
-            color: AppColors.primaryContainer.withValues(alpha: 0.12),
+            color: chameleon.accentColor.withValues(alpha: 0.12),
             blurRadius: 60,
           ),
         ],
@@ -508,15 +577,15 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
             height: labelSize,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: const RadialGradient(
-                center: Alignment(-0.3, -0.3),
+              gradient: RadialGradient(
+                center: const Alignment(-0.3, -0.3),
                 radius: 0.9,
                 colors: [
-                  Color(0xFFFFDBCF),
-                  AppColors.primaryContainer,
-                  Color(0xFFCC4C19),
+                  const Color(0xFFFFDBCF),
+                  chameleon.accentColor,
+                  const Color(0xFFCC4C19),
                 ],
-                stops: [0.0, 0.5, 1.0],
+                stops: const [0.0, 0.5, 1.0],
               ),
               boxShadow: [
                 const BoxShadow(
@@ -524,7 +593,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   spreadRadius: 4,
                 ),
                 BoxShadow(
-                  color: AppColors.primaryContainer.withValues(alpha: 0.15),
+                  color: chameleon.accentColor.withValues(alpha: 0.15),
                   blurRadius: 30,
                 ),
               ],
@@ -549,7 +618,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   ),
                 ),
                 // Center hole
-                Container(
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 800),
+                  curve: Curves.easeInOutCubic,
                   width: 14,
                   height: 14,
                   decoration: BoxDecoration(
@@ -593,14 +664,14 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     return t;
   }
 
-  Widget _buildSongInfo(SongModel? track) {
+  Widget _buildSongInfo(dynamic track, ChameleonThemeService chameleon) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32),
+      padding: const EdgeInsets.symmetric(horizontal: 40),
       child: Column(
         children: [
-          // Song title
+          // Title
           Text(
-            track?.title ?? 'Unknown Track',
+            track?.title ?? 'No Track Playing',
             style: AppTypography.displayLg.copyWith(
               color: AppColors.onSurface,
               fontWeight: FontWeight.w800,
@@ -622,32 +693,34 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 4),
-          // Album / Genre tag
-          Container(
-            margin: const EdgeInsets.only(top: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppColors.primaryContainer.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: AppColors.primaryContainer.withValues(alpha: 0.15),
+          if (track?.genre != null && track!.genre!.isNotEmpty)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 800),
+              curve: Curves.easeInOutCubic,
+              margin: const EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: chameleon.accentColor.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: chameleon.accentColor.withValues(alpha: 0.15),
+                ),
+              ),
+              child: Text(
+                track.genre ?? 'Unknown',
+                style: AppTypography.labelSm.copyWith(
+                  color: chameleon.accentColor,
+                  fontSize: 11,
+                  letterSpacing: 0.5,
+                ),
               ),
             ),
-            child: Text(
-              track?.genre ?? 'Unknown',
-              style: AppTypography.labelSm.copyWith(
-                color: AppColors.primaryContainer,
-                fontSize: 11,
-                letterSpacing: 0.5,
-              ),
-            ),
-          ),
         ],
       ),
     );
   }
 
-  Widget _buildSeekBar(AudioPlayerService audioService) {
+  Widget _buildSeekBar(AudioPlayerService audioService, ChameleonThemeService chameleon) {
     return Selector<AudioPlayerService, (Duration, Duration)>(
       selector: (context, audio) => (audio.position, audio.duration),
       builder: (context, data, child) {
@@ -665,10 +738,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   trackHeight: 3,
                   thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
                   overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-                  activeTrackColor: AppColors.primaryContainer,
+                  activeTrackColor: chameleon.accentColor,
                   inactiveTrackColor: AppColors.surfaceContainerHigh,
                   thumbColor: AppColors.primary,
-                  overlayColor: AppColors.primaryContainer.withValues(alpha: 0.15),
+                  overlayColor: chameleon.accentColor.withValues(alpha: 0.15),
                 ),
                 child: Slider(
                   value: progressFraction,
@@ -710,94 +783,94 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     );
   }
 
-  Widget _buildMainControls(AudioPlayerService audioService) {
-    return Consumer<AudioPlayerService>(
-      builder: (context, audio, child) {
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              // Shuffle
-              _buildControlButton(
-                icon: Icons.shuffle_rounded,
-                isActive: audio.isShuffle,
-                size: 22,
-                onTap: _toggleShuffle,
-              ),
+  Widget _buildMainControls(AudioPlayerService audio, ChameleonThemeService chameleon) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          // Shuffle
+          _buildControlButton(
+            icon: Icons.shuffle_rounded,
+            isActive: audio.isShuffle,
+            size: 22,
+            onTap: _toggleShuffle,
+            chameleon: chameleon,
+          ),
 
-              // Previous
-              _buildControlButton(
-                icon: Icons.skip_previous_rounded,
-                size: 32,
-                onTap: () {
-                  AppHaptics.lightImpact(context);
-                  audio.skipPrev();
-                },
-              ),
+          // Previous
+          _buildControlButton(
+            icon: Icons.skip_previous_rounded,
+            size: 32,
+            onTap: () {
+              AppHaptics.lightImpact(context);
+              audio.skipPrev();
+            },
+            chameleon: chameleon,
+          ),
 
-              // Play/Pause (hero button)
-              GestureDetector(
-                onTap: _togglePlay,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  width: 68,
-                  height: 68,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color(0xFFFF7A3D),
-                        AppColors.primaryContainer,
-                      ],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.primaryContainer.withValues(alpha: audio.isPlaying ? 0.4 : 0.2),
-                        blurRadius: audio.isPlaying ? 28 : 16,
-                        offset: const Offset(0, 6),
-                      ),
-                      BoxShadow(
-                        color: AppColors.primaryContainer.withValues(alpha: audio.isPlaying ? 0.15 : 0.05),
-                        blurRadius: 60,
-                      ),
-                    ],
+          // Play/Pause (hero button)
+          GestureDetector(
+            onTap: _togglePlay,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              width: 68,
+              height: 68,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    const Color(0xFFFF7A3D),
+                    chameleon.accentColor,
+                  ],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: chameleon.accentColor.withValues(alpha: audio.isPlaying ? 0.4 : 0.2),
+                    blurRadius: audio.isPlaying ? 28 : 16,
+                    offset: const Offset(0, 6),
                   ),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    child: Icon(
-                      audio.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                      key: ValueKey(audio.isPlaying),
-                      color: Colors.white,
-                      size: 36,
-                    ),
+                  BoxShadow(
+                    color: chameleon.accentColor.withValues(alpha: audio.isPlaying ? 0.15 : 0.05),
+                    blurRadius: 60,
                   ),
+                ],
+              ),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: Icon(
+                  audio.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  key: ValueKey(audio.isPlaying),
+                  color: Colors.white,
+                  size: 36,
                 ),
               ),
-
-              // Next
-              _buildControlButton(
-                icon: Icons.skip_next_rounded,
-                size: 32,
-                onTap: () {
-                  AppHaptics.lightImpact(context);
-                  audio.skipNext();
-                },
-              ),
-
-              // Repeat
-              _buildControlButton(
-                icon: audio.repeatMode == 2 ? Icons.repeat_one_rounded : Icons.repeat_rounded,
-                isActive: audio.repeatMode > 0,
-                size: 22,
-                onTap: _cycleRepeat,
-              ),
-            ],
+            ),
           ),
-        );
-      },
+
+          // Next
+          _buildControlButton(
+            icon: Icons.skip_next_rounded,
+            size: 32,
+            onTap: () {
+              AppHaptics.lightImpact(context);
+              audio.skipNext();
+            },
+            chameleon: chameleon,
+          ),
+
+          // Repeat
+          _buildControlButton(
+            icon: audio.repeatMode == 2 ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+            isActive: audio.repeatMode > 0,
+            size: 22,
+            onTap: _cycleRepeat,
+            chameleon: chameleon,
+          ),
+        ],
+      ),
     );
   }
 
@@ -806,6 +879,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     bool isActive = false,
     double size = 24,
     required VoidCallback onTap,
+    required ChameleonThemeService chameleon,
   }) {
     return GestureDetector(
       onTap: onTap,
@@ -815,13 +889,13 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: isActive
-              ? AppColors.primaryContainer.withValues(alpha: 0.12)
+              ? chameleon.accentColor.withValues(alpha: 0.12)
               : Colors.transparent,
         ),
         child: Icon(
           icon,
           color: isActive
-              ? AppColors.primaryContainer
+              ? chameleon.accentColor
               : AppColors.onSurfaceVariant.withValues(alpha: 0.7),
           size: size,
         ),
@@ -829,7 +903,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     );
   }
 
-  Widget _buildExtraActions(bool isLiked) {
+  Widget _buildExtraActions(bool isLiked, ChameleonThemeService chameleon) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 24),
       padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
@@ -853,7 +927,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
             onTap: _toggleLike,
             child: Icon(
               isLiked ? Icons.favorite : Icons.favorite_border,
-              color: isLiked ? AppColors.primaryContainer : AppColors.onSurfaceVariant.withValues(alpha: 0.8),
+              color: isLiked ? chameleon.accentColor : AppColors.onSurfaceVariant.withValues(alpha: 0.8),
               size: 24,
             ),
           ),
@@ -929,6 +1003,38 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
               color: AppColors.onSurfaceVariant.withValues(alpha: 0.8),
               size: 24,
             ),
+          ),
+          // Sleep Timer
+          Consumer<SleepTimerService>(
+            builder: (context, timer, child) {
+              return GestureDetector(
+                onTap: () {
+                  AppHaptics.lightImpact(context);
+                  showModalBottomSheet(
+                    context: context,
+                    backgroundColor: Colors.transparent,
+                    isScrollControlled: true,
+                    builder: (_) => const SleepTimerSheet(),
+                  );
+                },
+                child: timer.isActive
+                    ? AnimatedScale(
+                        scale: timer.remainingSeconds % 2 == 0 ? 1.15 : 1.0,
+                        duration: const Duration(seconds: 1),
+                        curve: Curves.easeInOut,
+                        child: Icon(
+                          Icons.bedtime_rounded,
+                          color: timer.isFadingOut ? Colors.deepPurpleAccent : chameleon.accentColor,
+                          size: 24,
+                        ),
+                      )
+                    : Icon(
+                        Icons.bedtime_rounded,
+                        color: AppColors.onSurfaceVariant.withValues(alpha: 0.8),
+                        size: 24,
+                      ),
+              );
+            },
           ),
           // Queue
           GestureDetector(

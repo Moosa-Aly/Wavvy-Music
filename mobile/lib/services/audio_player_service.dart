@@ -6,6 +6,8 @@ import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import '../models/song_model.dart';
+import '../models/listening_session.dart';
+import 'database_helper.dart';
 import 'room_service.dart';
 import 'auth_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -25,6 +27,12 @@ class AudioPlayerService extends ChangeNotifier {
   
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
+
+  // Session tracking
+  DateTime? _sessionStartTime;
+  int _accumulatedListenMs = 0;
+  bool _playCountRecorded = false;
+  int _lastPositionMs = 0;
 
   List<SongModel> _recentTracks = [];
   String _audioQuality = 'Original source';
@@ -121,6 +129,27 @@ class AudioPlayerService extends ChangeNotifier {
     });
 
     _player.positionStream.listen((pos) {
+      if (_isPlaying && _duration.inMilliseconds > 0) {
+        final currentMs = pos.inMilliseconds;
+        final delta = currentMs - _lastPositionMs;
+        // If delta is small (not a seek), accumulate play time
+        if (delta > 0 && delta < 2000) {
+          _accumulatedListenMs += delta;
+        }
+        _lastPositionMs = currentMs;
+
+        // Check threshold for recording a play count (30s or 50% of song, whichever is smaller)
+        if (!_playCountRecorded && _currentTrack != null) {
+          final thresholdMs = min(30000, (_duration.inMilliseconds * 0.5).round());
+          if (_accumulatedListenMs >= thresholdMs) {
+            _recordPlayCount(_currentTrack!);
+            _playCountRecorded = true;
+          }
+        }
+      } else {
+        _lastPositionMs = pos.inMilliseconds;
+      }
+
       _position = pos;
       notifyListeners();
       // Periodically save state (e.g. every 10 seconds) to avoid data loss if killed
@@ -281,8 +310,15 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   Future<void> _loadAndPlay(SongModel song, {bool autoPlay = true}) async {
+    await _finalizeSession();
+    
     _currentTrack = song;
     _position = Duration.zero;
+    _sessionStartTime = DateTime.now();
+    _accumulatedListenMs = 0;
+    _playCountRecorded = false;
+    _lastPositionMs = 0;
+
     notifyListeners();
     _saveState();
 
@@ -310,7 +346,6 @@ class AudioPlayerService extends ChangeNotifier {
       
       if (autoPlay) {
         await _player.play();
-        _recordPlayCount(song);
         _notifyHostState();
       }
       notifyListeners();
@@ -336,6 +371,29 @@ class AudioPlayerService extends ChangeNotifier {
       });
     } catch (e) {
       appLogger.w('Failed to sync listening status: $e');
+    }
+  }
+
+  Future<void> _finalizeSession() async {
+    if (_currentTrack == null || _sessionStartTime == null || _accumulatedListenMs < 2000) return;
+
+    final session = ListeningSession(
+      songId: _currentTrack!.id,
+      songTitle: _currentTrack!.title,
+      artist: _currentTrack!.artist,
+      genre: _currentTrack!.genre,
+      songDurationMs: _duration.inMilliseconds > 0 ? _duration.inMilliseconds : (_currentTrack!.durationMs ?? 0),
+      listenedDurationMs: _accumulatedListenMs,
+      startedAt: _sessionStartTime!,
+      endedAt: DateTime.now(),
+      countedAsPlay: _playCountRecorded,
+    );
+
+    try {
+      await DatabaseHelper.instance.insertListeningSession(session);
+      appLogger.i('Saved listening session for ${_currentTrack!.title} (${_accumulatedListenMs}ms)');
+    } catch (e) {
+      appLogger.e('Failed to save listening session: $e');
     }
   }
 
@@ -442,6 +500,7 @@ class AudioPlayerService extends ChangeNotifier {
   void seek(Duration position) {
     if (_roomService?.roomCode != null && _roomService?.isHosting == false) return;
     
+    _lastPositionMs = position.inMilliseconds;
     _player.seek(position);
     _saveState();
     Future.delayed(const Duration(milliseconds: 100), _notifyHostState);
@@ -449,6 +508,7 @@ class AudioPlayerService extends ChangeNotifier {
 
   void setVolume(double volume) {
     _player.setVolume(volume);
+    notifyListeners();
   }
 
   void updateTrackMetadata(String songId, String title, String artist, String? genre) {
@@ -519,6 +579,7 @@ class AudioPlayerService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _finalizeSession();
     _player.dispose();
     super.dispose();
   }

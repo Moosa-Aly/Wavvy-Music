@@ -57,6 +57,9 @@ dependencies:
   path_provider: ^2.1.2
   cached_network_image: ^3.4.1
   shimmer: ^3.0.0
+  intl: ^0.20.3
+  palette_generator: ^0.3.3+4
+  wakelock_plus: ^1.2.8
 
 dev_dependencies:
   flutter_test:

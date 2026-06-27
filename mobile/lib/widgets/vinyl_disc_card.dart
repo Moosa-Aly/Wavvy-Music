@@ -9,6 +9,7 @@ class VinylDiscCard extends StatefulWidget {
   final String labelText;
   final bool isActive;
   final bool isPlaying;
+  final Color? accentOverride;
 
   const VinylDiscCard({
     super.key,
@@ -17,6 +18,7 @@ class VinylDiscCard extends StatefulWidget {
     required this.labelText,
     this.isActive = false,
     this.isPlaying = false,
+    this.accentOverride,
   });
 
   @override
@@ -155,15 +157,15 @@ class _VinylDiscCardState extends State<VinylDiscCard> with SingleTickerProvider
                         Container(
                           width: 44,
                           height: 44,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: AppColors.primaryContainer,
+                            color: widget.accentOverride ?? AppColors.primaryContainer,
                             gradient: RadialGradient(
-                              center: Alignment(-0.3, -0.3),
+                              center: const Alignment(-0.3, -0.3),
                               radius: 0.8,
                               colors: [
-                                AppColors.primary,
-                                AppColors.primaryContainer,
+                                widget.accentOverride != null ? widget.accentOverride!.withValues(alpha: 0.7) : AppColors.primary,
+                                widget.accentOverride ?? AppColors.primaryContainer,
                               ],
                             ),
                           ),
@@ -191,7 +193,7 @@ class _VinylDiscCardState extends State<VinylDiscCard> with SingleTickerProvider
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
-                          color: AppColors.primaryContainer.withValues(alpha: 0.4),
+                          color: (widget.accentOverride ?? AppColors.primaryContainer).withValues(alpha: 0.4),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),
@@ -199,7 +201,7 @@ class _VinylDiscCardState extends State<VinylDiscCard> with SingleTickerProvider
                     ),
                     child: CircleAvatar(
                       radius: 18,
-                      backgroundColor: AppColors.primaryContainer,
+                      backgroundColor: widget.accentOverride ?? AppColors.primaryContainer,
                       child: Icon(
                         (widget.isActive && widget.isPlaying) ? Icons.graphic_eq_rounded : Icons.play_arrow_rounded,
                         color: Colors.white,

@@ -7,6 +7,11 @@ import 'playlists_screen.dart';
 import 'social_screen.dart';
 import 'now_playing_screen.dart';
 import '../widgets/mini_player.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:intl/intl.dart';
+import '../services/listening_stats_service.dart';
+import 'wrapped_screen.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -25,6 +30,53 @@ class _MainShellState extends State<MainShell> {
     const PlaylistsScreen(),
     const SocialScreen(),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkAndShowRecap();
+    });
+  }
+
+  Future<void> _checkAndShowRecap() async {
+    final statsService = Provider.of<ListeningStatsService>(context, listen: false);
+    final now = DateTime.now();
+    final prefs = await SharedPreferences.getInstance();
+
+    // Weekly recap: Every Sunday
+    if (now.weekday == DateTime.sunday) {
+      final lastWeeklyStr = prefs.getString('last_weekly_recap');
+      final todayStr = DateFormat('yyyy-MM-dd').format(now);
+      
+      if (lastWeeklyStr != todayStr) {
+        final data = await statsService.generateWeeklyRecap();
+        if (!data.isEmpty) {
+          await prefs.setString('last_weekly_recap', todayStr);
+          if (mounted) {
+             Navigator.of(context).push(MaterialPageRoute(builder: (_) => WrappedScreen(data: data)));
+          }
+          return; // Don't show both at the exact same time
+        }
+      }
+    }
+
+    // Monthly recap: 1st of the month
+    if (now.day == 1) {
+      final lastMonthlyStr = prefs.getString('last_monthly_recap');
+      final monthStr = DateFormat('yyyy-MM').format(now);
+
+      if (lastMonthlyStr != monthStr) {
+        final data = await statsService.generateMonthlyRecap();
+        if (!data.isEmpty) {
+          await prefs.setString('last_monthly_recap', monthStr);
+          if (mounted) {
+             Navigator.of(context).push(MaterialPageRoute(builder: (_) => WrappedScreen(data: data)));
+          }
+        }
+      }
+    }
+  }
 
   void _openNowPlaying() {
     Navigator.of(context).push(

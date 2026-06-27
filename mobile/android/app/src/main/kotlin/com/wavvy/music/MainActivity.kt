@@ -51,5 +51,8 @@ class MainActivity : FlutterActivity() {
         // When user swipes up to reveal nav bar, it auto-hides after a moment
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+
+        // Show both status and navigation bars permanently
+        controller.show(WindowInsetsCompat.Type.systemBars())
     }
 }

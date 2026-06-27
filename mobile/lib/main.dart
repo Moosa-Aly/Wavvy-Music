@@ -22,6 +22,10 @@ import 'screens/onboarding_screen.dart';
 import 'screens/main_shell.dart';
 import 'services/audio_player_service.dart';
 import 'services/profile_service.dart';
+import 'services/listening_stats_service.dart';
+import 'services/gamification_service.dart';
+import 'services/sleep_timer_service.dart';
+import 'services/chameleon_theme_service.dart';
 import 'utils/system_ui_helper.dart';
 
 void main() async {
@@ -112,6 +116,14 @@ void main() async {
           create: (context) => RoomService(Provider.of<MusicService>(context, listen: false)),
           update: (context, musicService, previous) => previous ?? RoomService(musicService),
         ),
+        ChangeNotifierProxyProvider<AuthService, ListeningStatsService>(
+          create: (context) => ListeningStatsService(Provider.of<AuthService>(context, listen: false)),
+          update: (context, auth, previous) => previous ?? ListeningStatsService(auth),
+        ),
+        ChangeNotifierProxyProvider<ListeningStatsService, GamificationService>(
+          create: (context) => GamificationService(Provider.of<ListeningStatsService>(context, listen: false)),
+          update: (context, stats, previous) => previous ?? GamificationService(stats),
+        ),
         ChangeNotifierProvider(create: (_) => FriendsService()),
         ChangeNotifierProxyProvider3<SettingsService, RoomService, AuthService, AudioPlayerService>(
           create: (context) => AudioPlayerService(),
@@ -125,6 +137,14 @@ void main() async {
             p.attachAuthService(auth);
             return p;
           },
+        ),
+        ChangeNotifierProxyProvider<AudioPlayerService, SleepTimerService>(
+          create: (context) => SleepTimerService(Provider.of<AudioPlayerService>(context, listen: false)),
+          update: (context, audioPlayer, previous) => previous ?? SleepTimerService(audioPlayer),
+        ),
+        ChangeNotifierProxyProvider<AudioPlayerService, ChameleonThemeService>(
+          create: (context) => ChameleonThemeService(Provider.of<AudioPlayerService>(context, listen: false)),
+          update: (context, audioPlayer, previous) => previous ?? ChameleonThemeService(audioPlayer),
         ),
       ],
       child: const WavvyMusicApp(),
