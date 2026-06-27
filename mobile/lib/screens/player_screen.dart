@@ -187,6 +187,7 @@ class _RecentlyPlayedSection extends StatelessWidget {
                       labelText: track.title,
                       isActive: isActive,
                       isPlaying: isPlayingThis,
+                      coverBytes: track.artworkBytes,
                     ),
                   );
                 },

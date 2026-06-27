@@ -8,6 +8,7 @@ import '../theme/app_typography.dart';
 import '../services/audio_player_service.dart';
 import '../services/chameleon_theme_service.dart';
 import '../utils/app_haptics.dart';
+import '../utils/system_ui_helper.dart';
 import '../widgets/wavvy_background.dart';
 
 class DriveModeScreen extends StatefulWidget {
@@ -94,12 +95,7 @@ class _DriveModeScreenState extends State<DriveModeScreen>
 
   @override
   void dispose() {
-    // Restore system UI
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.edgeToEdge,
-      overlays: SystemUiOverlay.values,
-    );
-    // Let screen sleep again
+    SystemUiHelper.setCustomImmersiveMode();
     WakelockPlus.disable();
 
     _swipeFeedbackController.dispose();

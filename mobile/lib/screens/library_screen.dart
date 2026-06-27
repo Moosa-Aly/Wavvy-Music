@@ -8,6 +8,7 @@ import '../widgets/wavvy_background.dart';
 import '../widgets/main_header.dart';
 import '../widgets/luxury_loader.dart';
 import 'scanning_screen.dart';
+import 'smart_fixer_screen.dart';
 import '../services/music_service.dart';
 import '../models/song_model.dart';
 import '../services/auth_service.dart';
@@ -330,33 +331,38 @@ class LibraryScreen extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // Orange Music Icon Square
-          Container(
-            width: ResponsiveUtils.scale(context, 52.0),
-            height: ResponsiveUtils.scale(context, 52.0),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              color: AppColors.primaryContainer,
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  AppColors.primary,
-                  AppColors.primaryContainer,
+          // Album Art / Music Icon Square
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              width: ResponsiveUtils.scale(context, 52.0),
+              height: ResponsiveUtils.scale(context, 52.0),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                color: AppColors.primaryContainer,
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    AppColors.primary,
+                    AppColors.primaryContainer,
+                  ],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primaryContainer.withValues(alpha: 0.2),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  )
                 ],
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primaryContainer.withValues(alpha: 0.2),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                )
-              ],
-            ),
-            child: const Icon(
-              Icons.music_note_rounded,
-              color: Colors.white,
-              size: 26,
+              child: song.artworkBytes != null
+                  ? Image.memory(song.artworkBytes!, fit: BoxFit.cover)
+                  : const Icon(
+                      Icons.music_note_rounded,
+                      color: Colors.white,
+                      size: 26,
+                    ),
             ),
           ),
           const SizedBox(width: 16),

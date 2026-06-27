@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
@@ -10,6 +11,7 @@ class VinylDiscCard extends StatefulWidget {
   final bool isActive;
   final bool isPlaying;
   final Color? accentOverride;
+  final Uint8List? coverBytes;
 
   const VinylDiscCard({
     super.key,
@@ -19,6 +21,7 @@ class VinylDiscCard extends StatefulWidget {
     this.isActive = false,
     this.isPlaying = false,
     this.accentOverride,
+    this.coverBytes,
   });
 
   @override
@@ -153,30 +156,64 @@ class _VinylDiscCardState extends State<VinylDiscCard> with SingleTickerProvider
                             radius: 40,
                           ),
                         ),
-                        // Orange Label (Empty)
+                        // Center Label
                         Container(
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: widget.accentOverride ?? AppColors.primaryContainer,
-                            gradient: RadialGradient(
-                              center: const Alignment(-0.3, -0.3),
-                              radius: 0.8,
-                              colors: [
-                                widget.accentOverride != null ? widget.accentOverride!.withValues(alpha: 0.7) : AppColors.primary,
-                                widget.accentOverride ?? AppColors.primaryContainer,
-                              ],
-                            ),
-                          ),
-                          child: Center(
-                            child: Container(
-                              width: 8,
-                              height: 8,
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.black,
+                            boxShadow: [
+                              BoxShadow(
+                                color: (widget.accentOverride ?? AppColors.primaryContainer).withValues(alpha: 0.6),
+                                blurRadius: 8,
                               ),
+                            ],
+                          ),
+                          child: ClipOval(
+                            child: Stack(
+                              fit: StackFit.expand,
+                              alignment: Alignment.center,
+                              children: [
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 500),
+                                  switchInCurve: Curves.easeOut,
+                                  switchOutCurve: Curves.easeIn,
+                                  child: widget.coverBytes != null
+                                      ? Image.memory(
+                                          widget.coverBytes!,
+                                          key: const ValueKey('cover'),
+                                          fit: BoxFit.cover,
+                                        )
+                                      : Container(
+                                          key: const ValueKey('gradient'),
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            gradient: RadialGradient(
+                                              center: const Alignment(-0.3, -0.3),
+                                              radius: 0.8,
+                                              colors: [
+                                                widget.accentOverride != null
+                                                    ? widget.accentOverride!.withValues(alpha: 0.7)
+                                                    : AppColors.primary,
+                                                widget.accentOverride ?? AppColors.primaryContainer,
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                ),
+                                // Center hole
+                                Center(
+                                  child: Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: const BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: Colors.black,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),

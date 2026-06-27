@@ -19,6 +19,7 @@ class SongModel {
   bool isDownloaded;
   String? playableUrl;
   Uint8List? audioBytes;
+  Uint8List? artworkBytes;
 
   SongModel({
     required this.id,
@@ -34,6 +35,7 @@ class SongModel {
     this.isDownloaded = true,
     this.playableUrl,
     this.audioBytes,
+    this.artworkBytes,
   });
 
   Map<String, dynamic> toMap() {
@@ -50,6 +52,7 @@ class SongModel {
       'driveFileId': driveFileId,
       'isDownloaded': isDownloaded ? 1 : 0,
       'playableUrl': playableUrl,
+      'artworkBytes': artworkBytes,
     };
   }
 
@@ -67,6 +70,7 @@ class SongModel {
       driveFileId: map['driveFileId'] as String?,
       isDownloaded: (map['isDownloaded'] as int) == 1,
       playableUrl: map['playableUrl'] as String?,
+      artworkBytes: map['artworkBytes'] as Uint8List?,
     );
   }
 
@@ -104,6 +108,7 @@ class SongModel {
     bool? isDownloaded,
     String? playableUrl,
     Uint8List? audioBytes,
+    Uint8List? artworkBytes,
   }) {
     return SongModel(
       id: id ?? this.id,
@@ -119,6 +124,7 @@ class SongModel {
       isDownloaded: isDownloaded ?? this.isDownloaded,
       playableUrl: playableUrl ?? this.playableUrl,
       audioBytes: audioBytes ?? this.audioBytes,
+      artworkBytes: artworkBytes ?? this.artworkBytes,
     );
   }
 }

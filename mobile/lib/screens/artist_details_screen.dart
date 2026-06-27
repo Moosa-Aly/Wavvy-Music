@@ -10,6 +10,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/desktop_vinyl_disc.dart';
 import '../widgets/wavvy_background.dart';
+import '../services/chameleon_theme_service.dart';
 
 class ArtistDetailsScreen extends StatefulWidget {
   final String artistName;
@@ -66,8 +67,8 @@ class _ArtistDetailsScreenState extends State<ArtistDetailsScreen> with SingleTi
     return Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: AppColors.background,
-      body: Consumer2<MusicService, AudioPlayerService>(
-        builder: (context, musicService, audioService, _) {
+      body: Consumer3<MusicService, AudioPlayerService, ChameleonThemeService>(
+        builder: (context, musicService, audioService, chameleon, _) {
           final songs = musicService.localSongs
               .where((s) => s.artist.toLowerCase() == widget.artistName.toLowerCase())
               .toList();
@@ -141,7 +142,7 @@ class _ArtistDetailsScreenState extends State<ArtistDetailsScreen> with SingleTi
                                         animation: _animController,
                                         builder: (context, child) {
                                           return DesktopVinylDisc(
-                                            imageUrl: null, // Artist icon placeholder
+                                            imageBytes: songs.isNotEmpty ? (songs.first.artworkBytes ?? chameleon.getArtistArtwork(widget.artistName)) : chameleon.getArtistArtwork(widget.artistName),
                                             isPlaying: isPlaying,
                                             angle: _animController.value * 2 * math.pi,
                                           );
@@ -338,28 +339,32 @@ class _ArtistDetailsScreenState extends State<ArtistDetailsScreen> with SingleTi
                                                     ),
                                                   ),
                                                   const SizedBox(width: 12),
-                                                  Container(
-                                                    width: 36,
-                                                    height: 36,
-                                                    decoration: BoxDecoration(
-                                                      color: AppColors.primaryContainer.withOpacity(0.08),
-                                                      borderRadius: BorderRadius.circular(8),
-                                                    ),
-                                                    alignment: Alignment.center,
-                                                    child: AnimatedSwitcher(
-                                                      duration: const Duration(milliseconds: 300),
-                                                      child: isActive && isPlaying
-                                                          ? SizedBox(
-                                                              key: const ValueKey('playing'),
-                                                              width: 20,
-                                                              height: 20,
-                                                              child: _buildAnimatedEqBars(),
-                                                            )
-                                                          : Icon(
-                                                              isActive ? Icons.pause_rounded : Icons.music_note_rounded,
-                                                              key: ValueKey<bool>(isActive),
-                                                              color: AppColors.primaryContainer,
-                                                              size: isActive ? 22 : 18,
+                                                  ClipRRect(
+                                                    borderRadius: BorderRadius.circular(8),
+                                                    child: Container(
+                                                      width: 36,
+                                                      height: 36,
+                                                      decoration: BoxDecoration(
+                                                        color: AppColors.primaryContainer.withOpacity(0.08),
+                                                        borderRadius: BorderRadius.circular(8),
+                                                      ),
+                                                      child: track.artworkBytes != null
+                                                          ? Image.memory(track.artworkBytes!, fit: BoxFit.cover)
+                                                          : AnimatedSwitcher(
+                                                              duration: const Duration(milliseconds: 300),
+                                                              child: isActive && isPlaying
+                                                                  ? SizedBox(
+                                                                      key: const ValueKey('playing'),
+                                                                      width: 20,
+                                                                      height: 20,
+                                                                      child: _buildAnimatedEqBars(),
+                                                                    )
+                                                                  : Icon(
+                                                                      isActive ? Icons.pause_rounded : Icons.music_note_rounded,
+                                                                      key: ValueKey<bool>(isActive),
+                                                                      color: AppColors.primaryContainer,
+                                                                      size: isActive ? 22 : 18,
+                                                                    ),
                                                             ),
                                                     ),
                                                   ),

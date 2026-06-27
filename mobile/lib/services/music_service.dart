@@ -358,10 +358,16 @@ class MusicService extends ChangeNotifier {
       
       _scanCount = _localSongs.length;
       _scanProgress = 'Found $_scanCount tracks.';
-      _recalculateCaches();
+      try {
+        _recalculateCaches();
+      } catch (e) {
+        appLogger.e('Cache recalculation failed: $e');
+      }
     } catch (e) {
       appLogger.e('Local scan error: $e');
       _scanProgress = 'Error scanning local files.';
+      _scanCount = _localSongs.length;
+      notifyListeners();
     } finally {
       _isScanning = false;
       notifyListeners();
@@ -370,17 +376,13 @@ class MusicService extends ChangeNotifier {
   }
 
   Future<bool> _requestStoragePermission() async {
-    var status = await Permission.audio.status;
-    if (status.isDenied) {
-      status = await Permission.audio.request();
+    var audioStatus = await Permission.audio.request();
+    var storageStatus = await Permission.storage.request();
+
+    if (storageStatus.isPermanentlyDenied) {
+      return audioStatus.isGranted;
     }
-    
-    var storageStatus = await Permission.storage.status;
-    if (storageStatus.isDenied) {
-      storageStatus = await Permission.storage.request();
-    }
-    
-    return status.isGranted || storageStatus.isGranted;
+    return storageStatus.isGranted;
   }
 
   Future<List<app.SongModel>> _queryAudioFiles() async {
@@ -425,6 +427,23 @@ class MusicService extends ChangeNotifier {
         ),
       );
     }
+
+    for (int i = 0; i < songs.length; i++) {
+      try {
+        final idInt = int.tryParse(songs[i].id);
+        if (idInt == null) continue;
+        final artBytes = await _audioQuery.queryArtwork(
+          idInt,
+          ArtworkType.AUDIO,
+          size: 500,
+          quality: 80,
+        );
+        if (artBytes != null && artBytes.isNotEmpty) {
+          songs[i].artworkBytes = artBytes;
+        }
+      } catch (_) {}
+    }
+
     return songs;
   }
 

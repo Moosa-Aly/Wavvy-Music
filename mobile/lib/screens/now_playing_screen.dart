@@ -265,7 +265,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                         // Vinyl Disc (moved up and smaller)
                         Flexible(
                           flex: 5,
-                          child: _buildVinylSection(discSize, currentTrack?.title ?? 'WAVVY MUSIC', chameleon),
+                          child: _buildVinylSection(discSize, currentTrack, chameleon),
                         ),
 
                         const SizedBox(height: 16),
@@ -471,7 +471,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
 
 
 
-  Widget _buildVinylSection(double discSize, String songName, ChameleonThemeService chameleon) {
+  Widget _buildVinylSection(double discSize, SongModel? currentTrack, ChameleonThemeService chameleon) {
+    final songName = currentTrack?.title ?? 'WAVVY MUSIC';
     return SizedBox(
       width: discSize + 20,
       height: discSize + 20,
@@ -487,14 +488,14 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                 child: child,
               );
             },
-            child: _buildDisc(discSize, songName, chameleon),
+            child: _buildDisc(discSize, songName, currentTrack?.id, chameleon),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildDisc(double size, String songName, ChameleonThemeService chameleon) {
+  Widget _buildDisc(double size, String songName, String? trackId, ChameleonThemeService chameleon) {
     final labelSize = size * 0.45;
 
     return Container(
@@ -571,68 +572,88 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
             ),
           ),
 
-          // Label (center)
-          Container(
-            width: labelSize,
-            height: labelSize,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                center: const Alignment(-0.3, -0.3),
-                radius: 0.9,
-                colors: [
-                  const Color(0xFFFFDBCF),
-                  chameleon.accentColor,
-                  const Color(0xFFCC4C19),
+          // Label (center) with cover art
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 600),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            child: Container(
+              key: ValueKey(trackId ?? 'empty'),
+              width: labelSize,
+              height: labelSize,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [
+                  const BoxShadow(
+                    color: Color.fromRGBO(5, 5, 5, 0.62),
+                    spreadRadius: 4,
+                  ),
+                  BoxShadow(
+                    color: chameleon.accentColor.withValues(alpha: 0.15),
+                    blurRadius: 30,
+                  ),
                 ],
-                stops: const [0.0, 0.5, 1.0],
               ),
-              boxShadow: [
-                const BoxShadow(
-                  color: Color.fromRGBO(5, 5, 5, 0.62),
-                  spreadRadius: 4,
-                ),
-                BoxShadow(
-                  color: chameleon.accentColor.withValues(alpha: 0.15),
-                  blurRadius: 30,
-                ),
-              ],
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                // Specular highlight
-                const Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        center: Alignment(-0.36, -0.52),
-                        radius: 0.24,
-                        colors: [
-                          Color.fromRGBO(255, 255, 255, 0.28),
-                          Colors.transparent,
-                        ],
+              child: ClipOval(
+                child: Stack(
+                  fit: StackFit.expand,
+                  alignment: Alignment.center,
+                  children: [
+                    if (chameleon.currentArtwork != null)
+                      Image.memory(
+                        chameleon.currentArtwork!,
+                        fit: BoxFit.cover,
+                      )
+                    else
+                      Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: RadialGradient(
+                            center: const Alignment(-0.3, -0.3),
+                            radius: 0.9,
+                            colors: [
+                              const Color(0xFFFFDBCF),
+                              chameleon.accentColor,
+                              const Color(0xFFCC4C19),
+                            ],
+                            stops: const [0.0, 0.5, 1.0],
+                          ),
+                        ),
+                      ),
+                    // Specular highlight
+                    const Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: RadialGradient(
+                            center: Alignment(-0.36, -0.52),
+                            radius: 0.24,
+                            colors: [
+                              Color.fromRGBO(255, 255, 255, 0.28),
+                              Colors.transparent,
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                // Center hole
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 800),
-                  curve: Curves.easeInOutCubic,
-                  width: 14,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0xFF0A0A0A),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      width: 1,
+                    // Center hole
+                    Center(
+                      child: Container(
+                        width: 14,
+                        height: 14,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: const Color(0xFF0A0A0A),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.15),
+                            width: 1,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
 

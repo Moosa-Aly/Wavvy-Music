@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:io' show File;
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -7,6 +8,7 @@ import '../theme/app_colors.dart';
 
 class DesktopVinylDisc extends StatelessWidget {
   final String? imageUrl;
+  final Uint8List? imageBytes;
   final String? songTitle;
   final bool isPlaying;
   final double angle;
@@ -14,6 +16,7 @@ class DesktopVinylDisc extends StatelessWidget {
   const DesktopVinylDisc({
     super.key,
     this.imageUrl,
+    this.imageBytes,
     this.songTitle,
     this.isPlaying = false,
     this.angle = 0.0,
@@ -232,7 +235,9 @@ class DesktopVinylDisc extends StatelessWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (imageUrl != null)
+                        if (imageBytes != null)
+                          Image.memory(imageBytes!, fit: BoxFit.cover)
+                        else if (imageUrl != null)
                           imageUrl!.startsWith('assets/')
                               ? Image.asset(imageUrl!, fit: BoxFit.cover)
                               : (imageUrl!.startsWith('http://') || imageUrl!.startsWith('https://')

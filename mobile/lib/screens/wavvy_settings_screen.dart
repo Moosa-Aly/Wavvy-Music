@@ -1,6 +1,8 @@
 import 'dart:ui';
+import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
@@ -11,6 +13,7 @@ import '../services/settings_service.dart';
 import '../services/audio_player_service.dart';
 import '../main.dart';
 import 'profile_settings_screen.dart';
+import 'smart_fixer_screen.dart';
 import '../widgets/wavvy_background.dart';
 import '../widgets/glass_bottom_sheet.dart';
 
@@ -28,6 +31,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
     
     return Scaffold(
       extendBodyBehindAppBar: true,
+      resizeToAvoidBottomInset: false,
       backgroundColor: AppColors.background,
       body: WavvyBackground(
         glowAlignment: Alignment.topRight,
@@ -365,7 +369,9 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        selectedValue.split(' (')[0],
+                        selectedValue.contains(' (')
+                            ? selectedValue.substring(0, selectedValue.indexOf(' ('))
+                            : selectedValue,
                         style: AppTypography.bodyMd.copyWith(
                           color: AppColors.onSurface,
                           fontWeight: FontWeight.w500,
@@ -383,47 +389,9 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
     );
   }
 
-  Widget _buildDropdown(BuildContext context, String label, List<String> options, String selectedValue, ValueChanged<String?> onChanged, double scaleFactor) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: AppTypography.bodyMd.copyWith(
-            color: AppColors.onSurface,
-            fontSize: 14.0 * scaleFactor,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: AppColors.surfaceVariant,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: selectedValue,
-              isExpanded: true,
-              dropdownColor: AppColors.surfaceVariant,
-              icon: const Icon(Icons.expand_more, color: AppColors.onSurfaceVariant),
-              style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface),
-              items: options.map((String value) {
-                return DropdownMenuItem<String>(
-                  value: value,
-                  child: Text(value),
-                );
-              }).toList(),
-              onChanged: onChanged,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   void _showDisconnectSheet(BuildContext context, AuthService auth) {
+    FocusScope.of(context).unfocus();
+    SystemChannels.textInput.invokeMethod('TextInput.hide');
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -443,15 +411,73 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
             onPressed: () {
               Navigator.pop(ctx);
               auth.logout();
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (_) => const AuthGate()),
-                (route) => false,
-              );
+              if (context.mounted) {
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AuthGate()),
+                  (route) => false,
+                );
+              }
             },
             isDestructive: true,
           ),
         ],
+      ),
+    ).then((_) {
+      if (!context.mounted) return;
+      FocusScope.of(context).unfocus();
+      SystemChannels.textInput.invokeMethod('TextInput.hide');
+    });
+  }
+
+  void _showTermsSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surfaceCard,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Terms and Conditions', style: AppTypography.titleMd.copyWith(color: AppColors.onSurface)),
+            const SizedBox(height: 16),
+            const Text('These are the terms and conditions for using Wavvy Music. By using the app you agree to these terms.', style: TextStyle(color: AppColors.onSurfaceVariant)),
+            const SizedBox(height: 24),
+            Center(
+              child: TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close', style: TextStyle(color: AppColors.primaryContainer)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showPrivacySheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surfaceCard,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Privacy Policy', style: AppTypography.titleMd.copyWith(color: AppColors.onSurface)),
+            const SizedBox(height: 16),
+            const Text('We value your privacy. We do not sell your personal data.', style: TextStyle(color: AppColors.onSurfaceVariant)),
+            const SizedBox(height: 24),
+            Center(
+              child: TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close', style: TextStyle(color: AppColors.primaryContainer)),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -514,12 +540,13 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
   }
 
   Widget _buildCloudSync(BuildContext context, double scaleFactor) {
-    return Consumer2<AuthService, SettingsService>(
-      builder: (context, auth, settings, _) {
-        final music = context.read<MusicService>();
-        final email = auth.userProfileModel?.email ?? auth.firebaseUser?.email ?? 'Not connected';
+    final email = context.select<AuthService, String>((a) => a.userProfileModel?.email ?? a.firebaseUser?.email ?? 'Not connected');
+    final autoUpload = context.select<SettingsService, bool>((s) => s.autoUpload);
+    final syncFrequency = context.select<SettingsService, String>((s) => s.syncFrequency);
+    final settings = context.read<SettingsService>();
+    final music = context.read<MusicService>();
 
-        return RepaintBoundary(
+    return RepaintBoundary(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -562,7 +589,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                         ),
                         const SizedBox(width: 4),
                         GestureDetector(
-                          onTap: () => _showDisconnectSheet(context, auth),
+                          onTap: () => _showDisconnectSheet(context, context.read<AuthService>()),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                             child: Text('Disconnect', 
@@ -601,39 +628,39 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                             SnackBar(content: Text('Found ${music.driveSongs.length} tracks in Drive')),
                           );
                         }
-                      },
-                      icon: const Icon(Icons.sync),
-                      label: const Text('Sync Now'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.onSurface,
-                        side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                        },
+                        icon: const Icon(Icons.sync),
+                        label: const Text('Sync Now'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.onSurface,
+                          side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
+                  ],
+                ),
+              ],
+            ),
+          );
   }
 
   Widget _buildLocalLibrary(BuildContext context, double scaleFactor) {
-    return Consumer<MusicService>(
-      builder: (context, music, _) {
-        final int localCount = music.localSongs.length;
-        final String storageName = 'Device Storage';
-        
-        final int totalLibraryBytes = music.localLibrarySizeBytes;
-        final double totalLibraryMB = totalLibraryBytes / (1024 * 1024);
-        
-        final String freeStorage = 'Unknown';
-        final String usedStorage = '${totalLibraryMB.toStringAsFixed(1)} MB';
-        
-        double widthFactor = (totalLibraryMB / 5000).clamp(0.0, 1.0);
+    final music = context.read<MusicService>();
+    final localCount = context.select<MusicService, int>((m) => m.localSongs.length);
+    final totalBytes = context.select<MusicService, int>((m) => m.localLibrarySizeBytes);
+    final String storageName = 'Device Storage';
 
-        return RepaintBoundary(
+    final double totalLibraryMB = totalBytes / (1024 * 1024);
+
+    final String usedStorage = totalLibraryMB >= 1
+        ? '${totalLibraryMB.toStringAsFixed(1)} MB'
+        : '${(totalBytes / 1024).toStringAsFixed(0)} KB';
+    final String freeStorage = localCount > 0 ? '$localCount tracks' : 'Empty';
+
+    final double maxMb = totalLibraryMB > 0 ? totalLibraryMB * 2 : 100;
+    double widthFactor = (totalLibraryMB / maxMb).clamp(0.0, 1.0);
+
+    return RepaintBoundary(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -684,13 +711,13 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                       child: Container(
                         decoration: BoxDecoration(
                           color: AppColors.primaryContainer,
-                          borderRadius: BorderRadius.circular(999),
+                      borderRadius: BorderRadius.circular(999),
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text('$freeStorage free', style: AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant)),
+                  Text(freeStorage, style: AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant)),
                   const SizedBox(height: 24),
                   Wrap(
                     spacing: 8,
@@ -714,6 +741,22 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                           foregroundColor: AppColors.onSurface,
                           backgroundColor: AppColors.surfaceVariant,
                           side: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const SmartFixerScreen()),
+                          );
+                        },
+                        icon: const Icon(Icons.auto_fix_high_rounded, size: 18, color: AppColors.primary),
+                        label: const Text('Magic Clean'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          backgroundColor: AppColors.surfaceVariant,
+                          side: BorderSide(color: AppColors.primary.withOpacity(0.3)),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                         ),
                       ),
@@ -742,8 +785,6 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
             ],
           ),
         );
-      },
-    );
   }
 
   Widget _buildTogether(BuildContext context, double scaleFactor) {
@@ -847,59 +888,11 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                         child: Text('Profile Settings', style: AppTypography.bodySm.copyWith(color: AppColors.onSurfaceVariant)),
                       ),
                       GestureDetector(
-                        onTap: () {
-                          showModalBottomSheet(
-                            context: context,
-                            backgroundColor: AppColors.surfaceCard,
-                            builder: (ctx) => Padding(
-                              padding: const EdgeInsets.all(24.0),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('Terms and Conditions', style: AppTypography.titleMd.copyWith(color: AppColors.onSurface)),
-                                  const SizedBox(height: 16),
-                                  const Text('These are the terms and conditions for using Wavvy Music. By using the app you agree to these terms.', style: TextStyle(color: AppColors.onSurfaceVariant)),
-                                  const SizedBox(height: 24),
-                                  Center(
-                                    child: TextButton(
-                                      onPressed: () => Navigator.pop(ctx),
-                                      child: const Text('Close', style: TextStyle(color: AppColors.primaryContainer)),
-                                    ),
-                                  )
-                                ],
-                              ),
-                            ),
-                          );
-                        },
+                        onTap: () => _showTermsSheet(context),
                         child: Text('Terms and Conditions', style: AppTypography.bodySm.copyWith(color: AppColors.onSurfaceVariant)),
                       ),
                       GestureDetector(
-                        onTap: () {
-                          showModalBottomSheet(
-                            context: context,
-                            backgroundColor: AppColors.surfaceCard,
-                            builder: (ctx) => Padding(
-                              padding: const EdgeInsets.all(24.0),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('Privacy Policy', style: AppTypography.titleMd.copyWith(color: AppColors.onSurface)),
-                                  const SizedBox(height: 16),
-                                  const Text('We value your privacy. We do not sell your personal data.', style: TextStyle(color: AppColors.onSurfaceVariant)),
-                                  const SizedBox(height: 24),
-                                  Center(
-                                    child: TextButton(
-                                      onPressed: () => Navigator.pop(ctx),
-                                      child: const Text('Close', style: TextStyle(color: AppColors.primaryContainer)),
-                                    ),
-                                  )
-                                ],
-                              ),
-                            ),
-                          );
-                        },
+                        onTap: () => _showPrivacySheet(context),
                         child: Text('Privacy Policy', style: AppTypography.bodySm.copyWith(color: AppColors.onSurfaceVariant)),
                       ),
                     ],

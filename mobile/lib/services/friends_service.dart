@@ -23,6 +23,7 @@ class FriendsService extends ChangeNotifier {
   RealtimeChannel? _pendingChannel;
   RealtimeChannel? _sentChannel;
   RealtimeChannel? _notificationsChannel;
+  RealtimeChannel? _friendProfileChannel;
 
   // Getters
   List<Map<String, dynamic>> get friends => _friends;
@@ -68,6 +69,8 @@ class FriendsService extends ChangeNotifier {
     _sentChannel = null;
     _notificationsChannel?.unsubscribe();
     _notificationsChannel = null;
+    _friendProfileChannel?.unsubscribe();
+    _friendProfileChannel = null;
   }
 
   // ═══════════════════════════════════════════════════
@@ -125,6 +128,7 @@ class FriendsService extends ChangeNotifier {
       _friends = enriched;
       _loading = false;
       notifyListeners();
+      _listenFriendProfiles(uid);
     } catch (e) {
       appLogger.e('Error fetching friends: $e');
       _loading = false;
@@ -268,6 +272,27 @@ class FriendsService extends ChangeNotifier {
     } catch (e) {
       appLogger.e('Error fetching notifications: $e');
     }
+  }
+
+  void _listenFriendProfiles(String uid) {
+    if (_friends.isEmpty) return;
+
+    _friendProfileChannel?.unsubscribe();
+    _friendProfileChannel = _supabase
+        .channel('friend-profiles-$uid')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'profiles',
+          callback: (payload) {
+            final changedId = payload.newRecord['id'] as String?;
+            final isFriend = _friends.any((f) => f['friend_uid'] == changedId);
+            if (isFriend) {
+              _fetchFriends(uid);
+            }
+          },
+        )
+        .subscribe();
   }
 
   // ═══════════════════════════════════════════════════
@@ -434,7 +459,7 @@ class FriendsService extends ChangeNotifier {
     // Supabase doesn't have whereIn limit like Firestore
     // Fetch all activities for friends, then sort and limit client-side
     final data = await _supabase
-        .from('activities')
+        .from('user_activity')
         .select()
         .inFilter('user_id', friendUids)
         .order('created_at', ascending: false)
@@ -494,8 +519,8 @@ class FriendsService extends ChangeNotifier {
     }
   }
 
-  /// Get listening status of a friend
-  String? getListeningStatus(Map<String, dynamic> friend) {
+  /// Get listening status of a friend. Returns {track, artist} map or null.
+  Map<String, String>? getListeningStatus(Map<String, dynamic> friend) {
     final profile = friend['profile'] as Map<String, dynamic>?;
     if (profile == null) return null;
     
@@ -508,14 +533,16 @@ class FriendsService extends ChangeNotifier {
     final lastUpdated = profile['lastUpdated'];
     if (lastUpdated != null) {
       DateTime lastDate;
-      // Supabase returns ISO strings, not Firestore Timestamps
       lastDate = DateTime.tryParse(lastUpdated.toString()) ?? DateTime.now();
       if (DateTime.now().difference(lastDate).inMinutes > 5) {
         return null;
       }
     }
 
-    return currentTrack;
+    return {
+      'track': currentTrack,
+      'artist': (profile['currentArtist'] as String?) ?? 'Unknown Artist',
+    };
   }
 
   @override

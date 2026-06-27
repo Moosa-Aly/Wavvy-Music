@@ -240,7 +240,7 @@ class _FriendProfileSheetState extends State<FriendProfileSheet> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.primary.withOpacity(0.15)),
       ),
-      child: Row(
+          child: Row(
         children: [
           Icon(Icons.music_note, color: AppColors.primary, size: 20),
           const SizedBox(width: 12),
@@ -257,11 +257,18 @@ class _FriendProfileSheetState extends State<FriendProfileSheet> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  status,
-                  style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface),
+                  status['track']!,
+                  style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface, fontWeight: FontWeight.w600),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
+                if (status['artist'] != null && status['artist']!.isNotEmpty && status['artist'] != 'Unknown Artist')
+                  Text(
+                    status['artist']!,
+                    style: AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
               ],
             ),
           ),

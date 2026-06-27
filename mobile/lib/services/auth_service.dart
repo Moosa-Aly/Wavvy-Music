@@ -25,7 +25,7 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
         : null,
     scopes: [
       'email',
-      // Drive scope removed to fix slow login times (requested lazily when needed)
+      'https://www.googleapis.com/auth/drive.file',
     ],
   );
 
@@ -92,6 +92,11 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
       _authStateSub = _auth.authStateChanges().listen((User? user) async {
         _firebaseUser = user;
         if (user != null) {
+          // Mark that user has logged in (enables fast silent sign-in on next cold start)
+          if (prefs.getBool('wavvy_has_logged_in') != true) {
+            await prefs.setBool('wavvy_has_logged_in', true);
+          }
+
           // FIX: If loginWithGoogle() already fetched the profile, skip all redundant work
           if (_profileFetched) {
             _isLoading = false;
@@ -112,23 +117,36 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
 
           // FIX: Only run Supabase auth if loginWithGoogle() didn't already do it
           _ensureSupabaseAuth(); // Fire and forget
-          
-          try {
-            // Add a timeout to prevent indefinite splash screen hang if offline
-            await _fetchAndSyncProfile(user).timeout(const Duration(seconds: 3));
-          } catch (e) {
-            appLogger.w('Profile fetch timed out or failed (likely offline): $e');
+
+          // PERF: If cache hit, fire-and-forget the network fetch (don't block UI).
+          // If cache miss, await it so we have something to show.
+          if (cachedProfile != null) {
+            _fetchAndSyncProfile(user); // fire-and-forget, no timeout needed
+          } else {
+            try {
+              // Add a timeout to prevent indefinite splash screen hang if offline
+              await _fetchAndSyncProfile(user).timeout(const Duration(seconds: 3));
+            } catch (e) {
+              appLogger.w('Profile fetch timed out or failed (likely offline): $e');
+            }
           }
-          
+
           if (_hasSkippedAuth) {
             _hasSkippedAuth = false;
             await prefs.remove('wavvy_skip_auth');
           }
         } else {
           if (!_hasSkippedAuth) {
-            try {
-              final silentStopwatch = Stopwatch()..start();
-              final googleUser = await _googleSignIn.signInSilently();
+            final hasLoggedInBefore = prefs.getBool('wavvy_has_logged_in') == true;
+            if (hasLoggedInBefore) {
+              // PERF: Only attempt silent sign-in if last login was within 1 hour
+              // Google tokens expire after ~1hr; beyond that, silent sign-in will fail anyway
+              final lastLoginMs = prefs.getInt('wavvy_last_login_time') ?? 0;
+              final oneHourAgo = DateTime.now().millisecondsSinceEpoch - 3600000;
+              if (lastLoginMs > oneHourAgo) {
+              try {
+                final silentStopwatch = Stopwatch()..start();
+                final googleUser = await _googleSignIn.signInSilently();
               appLogger.i('[Auth] signInSilently took ${silentStopwatch.elapsedMilliseconds}ms');
               if (googleUser != null) {
                 final googleAuth = await googleUser.authentication;
@@ -144,6 +162,10 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
               }
             } catch (e) {
               appLogger.w('Silent sign-in failed: $e');
+            }
+              } else {
+                appLogger.i('[Auth] Last login > 1 hour ago, skipping silent sign-in');
+              }
             }
           }
           _userProfileModel = null;
@@ -244,6 +266,10 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
       appLogger.i('[Auth] Phase 3 - Firebase signInWithCredential: ${phase3.elapsedMilliseconds}ms');
 
       if (user != null) {
+        // Mark that user has logged in (enables fast silent sign-in on next launch)
+        final prefs = await _getPrefs();
+        await prefs.setBool('wavvy_has_logged_in', true);
+
         // FIX: Supabase auth is truly fire-and-forget — don't block login on it
         if (googleAuth.idToken != null) {
           _supabase.auth.signInWithIdToken(
@@ -254,33 +280,30 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
            .catchError((e) => appLogger.e('Supabase Auth sign-in failed (expected if down): $e'));
         }
 
-        // Phase 4: Fetch profile from Firestore
+        // Phase 4: Fetch profile (cache-first — fast path for returning users)
         final phase4 = Stopwatch()..start();
-        await _fetchAndSyncProfile(user);
-        appLogger.i('[Auth] Phase 4 - Profile fetch: ${phase4.elapsedMilliseconds}ms');
+        final cachedProfile = await _profileService.getCachedProfile(user.uid);
+        if (cachedProfile != null) {
+          _userProfileModel = cachedProfile;
+          _needsProfileSetup = cachedProfile.username.isEmpty;
+          notifyListeners();
+        } else {
+          _fetchAndSyncProfile(user); // fire-and-forget — background
+          _needsProfileSetup = true;
+        }
+        appLogger.i('[Auth] Phase 4 - Profile fetch (cache ${cachedProfile != null ? "hit" : "miss"}): ${phase4.elapsedMilliseconds}ms');
         
         // Remove skip auth state if user logs in
         _hasSkippedAuth = false;
-        final prefs = await _getPrefs();
         await prefs.remove('wavvy_skip_auth');
 
-        // Request Drive scope automatically in background
-        // If already granted, this finishes silently. If not, prompts user.
-        Future.microtask(() async {
-          try {
-            bool isAuthorized = await _googleSignIn.requestScopes(['https://www.googleapis.com/auth/drive.file']);
-            if (isAuthorized) {
-              final googleAuth = await googleUser.authentication;
-              if (googleAuth.accessToken != null) {
-                await _secureStorage.write(key: 'wavvy_drive_token', value: googleAuth.accessToken!);
-                _isGoogleConnected = true;
-                notifyListeners();
-              }
-            }
-          } catch (e) {
-            appLogger.w('Background drive scope request failed: $e');
-          }
-        });
+        // Store last login timestamp for smart silent sign-in gating
+        await prefs.setInt('wavvy_last_login_time', DateTime.now().millisecondsSinceEpoch);
+
+        // PERF: Drive scope is now included in initial sign-in scopes.
+        // Google remembers the grant — no second dialog needed.
+        // Token is already stored from Phase 2 above.
+        _isGoogleConnected = true;
       }
 
       appLogger.i('[Auth] ✅ TOTAL loginWithGoogle: ${totalStopwatch.elapsedMilliseconds}ms');

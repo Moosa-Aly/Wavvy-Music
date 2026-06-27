@@ -50,32 +50,36 @@ class _ScanningScreenState extends State<ScanningScreen> with TickerProviderStat
   Future<void> _startScan() async {
     final musicService = Provider.of<MusicService>(context, listen: false);
     
+    int count = 0;
     if (widget.scanType == 'drive') {
-      await musicService.scanGoogleDrive();
+      count = await musicService.scanGoogleDrive();
     } else {
-      await musicService.scanLocalFiles();
+      count = await musicService.scanLocalFiles();
     }
 
-    if (mounted) {
-      setState(() {
-        _isComplete = true;
-      });
-      _pulseController.stop();
-      _rotationController.stop();
+    if (!mounted) return;
 
-      // Wait 2 seconds so user can see "Found X tracks" before navigating away
-      await Future.delayed(const Duration(seconds: 2));
+    setState(() {
+      _isComplete = true;
+    });
+    _pulseController.stop();
+    _rotationController.stop();
 
-      if (mounted && !widget.isRescan) {
-        Provider.of<AuthService>(context, listen: false).completeOnboarding();
-        Navigator.pushAndRemoveUntil(
-          context,
-          CinematicPageRoute(page: const AuthGate()),
-          (route) => false,
-        );
-      } else if (mounted && widget.isRescan) {
-        Navigator.pop(context);
-      }
+    if (count == 0) {
+      return;
+    }
+
+    await Future.delayed(const Duration(seconds: 2));
+
+    if (mounted && !widget.isRescan) {
+      Provider.of<AuthService>(context, listen: false).completeOnboarding();
+      Navigator.pushAndRemoveUntil(
+        context,
+        CinematicPageRoute(page: const AuthGate()),
+        (route) => false,
+      );
+    } else if (mounted && widget.isRescan) {
+      Navigator.pop(context);
     }
   }
 

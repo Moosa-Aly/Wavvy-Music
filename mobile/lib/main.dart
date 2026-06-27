@@ -32,11 +32,11 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await dotenv.load(fileName: ".env");
 
-  // Initialize Firebase (supports both native android google-services.json and web config)
+  // Initialize Firebase (blocking — required for auth)
   await Firebase.initializeApp(
     options: kIsWeb
         ? FirebaseOptions(
-            apiKey: dotenv.env['FIREBASE_API_KEY'] ?? '',
+            apiKey: dotenv...EY'] ?? '',
             authDomain: dotenv.env['FIREBASE_AUTH_DOMAIN'] ?? '',
             projectId: dotenv.env['FIREBASE_PROJECT_ID'] ?? '',
             storageBucket: dotenv.env['FIREBASE_STORAGE_BUCKET'] ?? '',
@@ -46,15 +46,13 @@ void main() async {
         : null,
   );
 
-  // Initialize Supabase — await with timeout to prevent race conditions
-  try {
-    await Supabase.initialize(
-      url: dotenv.env['SUPABASE_URL']!,
-      publishableKey: dotenv.env['SUPABASE_ANON_KEY']!,
-    ).timeout(const Duration(seconds: 3));
-  } catch (e) {
-    appLogger.e('Supabase init failed or timed out: $e');
-  }
+  // Initialize Supabase in background (non-blocking — not needed for login)
+  // Saves ~3 seconds on cold start. Social features degrade gracefully if Supabase is down.
+  Supabase.initialize(
+    url: dotenv.env['SUPABASE_URL']!,
+    publishableKey: dotenv.env['SUPABASE_ANON_KEY']!,
+  ).then((_) => appLogger.i('Supabase ready'))
+   .catchError((e) => appLogger.w('Supabase init failed (non-critical): $e'));
 
   // Activate Firebase App Check in background (non-blocking to avoid 2-10s startup delay)
   if (!kIsWeb) {

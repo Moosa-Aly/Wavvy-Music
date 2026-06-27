@@ -48,7 +48,8 @@ kotlin {
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("net.jthink:jaudiotagger:3.0.1")
 }
 
 flutter {

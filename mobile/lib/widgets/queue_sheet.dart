@@ -71,14 +71,19 @@ class QueueSheet extends StatelessWidget {
                           final song = upcoming[index];
                           return ListTile(
                             contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
-                            leading: Container(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceVariant,
-                                borderRadius: BorderRadius.circular(8),
+                            leading: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceVariant,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: song.artworkBytes != null
+                                    ? Image.memory(song.artworkBytes!, fit: BoxFit.cover)
+                                    : const Icon(Icons.music_note, color: AppColors.primaryContainer),
                               ),
-                              child: const Icon(Icons.music_note, color: AppColors.primaryContainer),
                             ),
                             title: Text(
                               song.title,

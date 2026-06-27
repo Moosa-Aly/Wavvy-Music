@@ -346,6 +346,7 @@ class AudioPlayerService extends ChangeNotifier {
       
       if (autoPlay) {
         await _player.play();
+        _syncListeningStatus();
         _notifyHostState();
       }
       notifyListeners();
@@ -366,7 +367,8 @@ class AudioPlayerService extends ChangeNotifier {
       await Supabase.instance.client.from('profiles').upsert({
         'id': uid,
         'isListening': _isPlaying,
-        'currentTrack': _isPlaying ? _currentTrack?.title : null,
+        'currentTrack': _currentTrack?.title,
+        'currentArtist': _currentTrack?.artist,
         'lastUpdated': DateTime.now().toIso8601String(),
       });
     } catch (e) {

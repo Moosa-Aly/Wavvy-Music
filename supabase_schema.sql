@@ -17,6 +17,10 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   username_last_changed timestamp with time zone,
   profile_photo_last_changed timestamp with time zone,
   last_active timestamp with time zone,
+  isListening boolean DEFAULT false,
+  currentTrack text,
+  currentArtist text,
+  lastUpdated timestamp with time zone,
   created_at timestamp with time zone DEFAULT now(),
   updated_at timestamp with time zone DEFAULT now()
 );

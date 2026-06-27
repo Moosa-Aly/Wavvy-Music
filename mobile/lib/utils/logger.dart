@@ -2,8 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:logger/logger.dart';
 
 final appLogger = Logger(
-  // Automatically mute all logs in release builds
-  level: kReleaseMode ? Level.off : Level.trace,
+  // Warnings and errors still logged in release for debugging
+  level: kReleaseMode ? Level.warning : Level.trace,
   printer: PrettyPrinter(
     methodCount: 0,
     errorMethodCount: 5,

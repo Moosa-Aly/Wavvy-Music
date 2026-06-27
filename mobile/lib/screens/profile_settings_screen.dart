@@ -1,27 +1,30 @@
 import '../utils/logger.dart';
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart' show User;
 import '../services/auth_service.dart';
 import '../services/profile_service.dart';
 import '../services/settings_service.dart';
 import '../services/music_service.dart';
+import '../models/user_profile.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../theme/responsive_utils.dart';
 import '../utils/page_transitions.dart';
 import '../widgets/glass_bottom_sheet.dart';
 import 'wavvy_settings_screen.dart';
-import 'dart:io';
-import 'dart:ui';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../main.dart';
 import '../widgets/wavvy_background.dart';
-import 'package:flutter/services.dart';
 import '../utils/system_ui_helper.dart';
 import '../constants/status_options.dart';
 
@@ -37,7 +40,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   late TextEditingController _displayNameController;
   late TextEditingController _bioController;
   String? _selectedStatus;
-  bool _listeningActivity = true;
 
   int _driveUsage = 0;
   int _driveLimit = 0;
@@ -50,12 +52,16 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   bool _isImagePickerLoading = false;
   bool _isDriveConnecting = false;
 
+  Timer? _localDebounce;
+
   @override
   void initState() {
     super.initState();
     _usernameController = TextEditingController();
     _displayNameController = TextEditingController();
     _bioController = TextEditingController();
+    _displayNameController.addListener(_debouncedUpdate);
+    _bioController.addListener(_debouncedUpdate);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future.microtask(() {
         if (mounted) _initData();
@@ -71,7 +77,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       _displayNameController.text = userProfile.displayName;
       _bioController.text = userProfile.bio;
       _selectedStatus = userProfile.status;
-      _listeningActivity = userProfile.listeningActivity;
       
       if (userProfile.photoURL != null) {
         if (userProfile.photoURL!.startsWith('file://')) {
@@ -83,9 +88,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       }
     }
 
-    // Debounce listener for continuous updates (except username)
-    _displayNameController.addListener(_debouncedUpdate);
-    _bioController.addListener(_debouncedUpdate);
+    // Debounce listener moved to initState
 
     _fetchDriveData();
   }
@@ -107,29 +110,29 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   }
 
   void _debouncedUpdate() {
-    final authService = Provider.of<AuthService>(context, listen: false);
-    final profileService = Provider.of<ProfileService>(context, listen: false);
-    final currentProfile = authService.userProfileModel;
-    if (currentProfile == null) return;
-    
-    // Check validation without saving immediately if invalid, let the save button handle errors
-    int dnLen = _displayNameController.text.replaceAll(' ', '').length;
-    int bioLen = _bioController.text.replaceAll(' ', '').length;
-    if (dnLen == 0 || dnLen > 20 || bioLen > 50) return;
-    
-    if (currentProfile.displayName == _displayNameController.text &&
-        currentProfile.bio == _bioController.text &&
-        currentProfile.status == _selectedStatus &&
-        currentProfile.listeningActivity == _listeningActivity) return;
+    _localDebounce?.cancel();
+    _localDebounce = Timer(const Duration(milliseconds: 300), () {
+      final authService = Provider.of<AuthService>(context, listen: false);
+      final profileService = Provider.of<ProfileService>(context, listen: false);
+      final currentProfile = authService.userProfileModel;
+      if (currentProfile == null) return;
 
-    final updated = currentProfile.copyWith(
-      displayName: _displayNameController.text,
-      bio: _bioController.text,
-      status: _selectedStatus,
-      listeningActivity: _listeningActivity,
-    );
-    authService.updateLocalProfile(updated);
-    profileService.updateProfile(updated, immediate: false);
+      int dnLen = _displayNameController.text.replaceAll(' ', '').length;
+      int bioLen = _bioController.text.replaceAll(' ', '').length;
+      if (dnLen == 0 || dnLen > 20 || bioLen > 50) return;
+
+      if (currentProfile.displayName == _displayNameController.text &&
+          currentProfile.bio == _bioController.text &&
+          currentProfile.status == _selectedStatus) return;
+
+      final updated = currentProfile.copyWith(
+        displayName: _displayNameController.text,
+        bio: _bioController.text,
+        status: _selectedStatus,
+      );
+      authService.updateLocalProfile(updated);
+      profileService.updateProfile(updated, immediate: false);
+    });
   }
 
   Future<void> _changePhoto() async {
@@ -145,10 +148,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         isScrollControlled: true,
         elevation: 0,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-        transitionAnimationController: AnimationController(
-          vsync: Navigator.of(context),
-          duration: const Duration(milliseconds: 400),
-        ),
         builder: (ctx) => GlassBottomSheet(title: 'Connect Account',
           icon: Icons.account_circle,
           description: 'You need to sign in with your Google account to change your profile photo.',
@@ -180,14 +179,15 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             ),
           ],
         ),
-      ).then((_) {
-        SystemUiHelper.setCustomImmersiveMode();
-      });
-      return;
-    }
+    ).then((_) {
+      FocusScope.of(context).unfocus();
+      SystemChannels.textInput.invokeMethod('TextInput.hide');
+      SystemUiHelper.setCustomImmersiveMode();
+    });
+  }
 
-    if (!currentProfile.canChangePhoto) {
-      final daysLeft = currentProfile.photoCooldownRemaining.inDays;
+    if (currentProfile == null || !currentProfile.canChangePhoto) {
+      final daysLeft = currentProfile?.photoCooldownRemaining.inDays ?? 7;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -204,15 +204,12 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     
     // Show glassmorphic picker
     FocusScope.of(context).unfocus();
+    SystemChannels.textInput.invokeMethod('TextInput.hide');
     final ImageSource? source = await showModalBottomSheet<ImageSource>(
       context: context,
       backgroundColor: Colors.transparent,
       elevation: 0,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-      transitionAnimationController: AnimationController(
-        vsync: Navigator.of(context),
-        duration: const Duration(milliseconds: 400),
-      ),
       builder: (ctx) => GlassBottomSheet(title: 'Change Profile Photo',
         icon: Icons.camera_alt,
         actions: [
@@ -229,6 +226,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       ),
     );
 
+    FocusScope.of(context).unfocus();
+    SystemChannels.textInput.invokeMethod('TextInput.hide');
     SystemUiHelper.setCustomImmersiveMode();
     if (source == null) return;
 
@@ -242,16 +241,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         if (!mounted) return;
         
         FocusScope.of(context).unfocus();
+        SystemChannels.textInput.invokeMethod('TextInput.hide');
         bool? confirm = await showModalBottomSheet<bool>(
           context: context,
           backgroundColor: Colors.transparent,
           isScrollControlled: true,
           elevation: 0,
           shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-          transitionAnimationController: AnimationController(
-            vsync: Navigator.of(context),
-            duration: const Duration(milliseconds: 400),
-          ),
           builder: (ctx) => GlassBottomSheet(title: 'Confirm Photo',
             icon: Icons.check_circle_outline,
             description: 'Set this as your profile picture? You won\'t be able to change it again for 7 days.',
@@ -269,6 +265,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             ],
           ),
         );
+        FocusScope.of(context).unfocus();
+        SystemChannels.textInput.invokeMethod('TextInput.hide');
         SystemUiHelper.setCustomImmersiveMode();
 
         if (confirm != true) {
@@ -285,7 +283,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         final profileService = Provider.of<ProfileService>(context, listen: false);
         
         final ext = pickedFile.path.split('.').last;
-        final localPath = '${avatarsDir.path}/${currentProfile.uid}_avatar_${DateTime.now().millisecondsSinceEpoch}.$ext';
+        final localPath = '${avatarsDir.path}/${currentProfile!.uid}_avatar_${DateTime.now().millisecondsSinceEpoch}.$ext';
         
         final savedImage = await File(pickedFile.path).copy(localPath);
         
@@ -295,7 +293,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         
         String finalUrl = 'file://$localPath';
         try {
-          final fileName = '${currentProfile.uid}_avatar_${DateTime.now().millisecondsSinceEpoch}.$ext';
+          final fileName = '${currentProfile!.uid}_avatar_${DateTime.now().millisecondsSinceEpoch}.$ext';
           await Supabase.instance.client.storage
               .from('avatars')
               .upload(fileName, savedImage, fileOptions: const FileOptions(cacheControl: '3600', upsert: true));
@@ -305,7 +303,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
           appLogger.e('Failed to upload avatar to Supabase: $e');
         }
         
-        final updated = currentProfile.copyWith(
+        final updated = currentProfile!.copyWith(
           photoURL: finalUrl,
           photoLastChangedAt: DateTime.now(),
         );
@@ -324,6 +322,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
   @override
   void dispose() {
+    _localDebounce?.cancel();
     _displayNameController.removeListener(_debouncedUpdate);
     _bioController.removeListener(_debouncedUpdate);
     _usernameController.dispose();
@@ -505,8 +504,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   }
 
   Widget _buildUserInfo(BuildContext context) {
-    final authService = Provider.of<AuthService>(context);
-    final userProfile = authService.userProfileModel;
+    final userProfile = context.select<AuthService, UserProfile?>((s) => s.userProfileModel);
     final photoURL = userProfile?.photoURL;
 
     final double paddingValue = ResponsiveUtils.isSmallPhone(context) ? 16.0 : 24.0;
@@ -589,49 +587,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
           const SizedBox(height: 24),
           _buildInputGroup(context, 'BIO', _bioController, maxLines: 3),
           const SizedBox(height: 24),
-          // Listening Activity Toggle
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'LISTENING ACTIVITY',
-                    style: AppTypography.labelLg.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Share what you\'re listening to with friends',
-                    style: AppTypography.bodySm.copyWith(
-                      color: AppColors.onSurfaceVariant.withValues(alpha: 0.8),
-                    ),
-                  ),
-                ],
-              ),
-              Switch(
-                value: _listeningActivity,
-                onChanged: (val) {
-                  setState(() {
-                    _listeningActivity = val;
-                    _debouncedUpdate();
-                  });
-                },
-                activeColor: AppColors.primary,
-              ),
-            ],
-          ),
         ],
       ),
     );
   }
 
   Widget _buildStatusSelector(BuildContext context) {
-    final authService = Provider.of<AuthService>(context);
-    final profile = authService.userProfileModel;
+    final profile = context.select<AuthService, UserProfile?>((s) => s.userProfileModel);
     final canChange = profile?.canChangeStatus ?? true;
     final cooldown = profile?.statusCooldownRemaining;
 
@@ -687,16 +649,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
   void _showStatusSelector(BuildContext context) {
     FocusScope.of(context).unfocus();
+    SystemChannels.textInput.invokeMethod('TextInput.hide');
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       elevation: 0,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-      transitionAnimationController: AnimationController(
-        vsync: Navigator.of(context),
-        duration: const Duration(milliseconds: 400),
-      ),
       builder: (ctx) {
         return GlassBottomSheet(
           title: 'Select Status',
@@ -719,9 +678,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                 final isSelected = _selectedStatus == option;
                 return GestureDetector(
                   onTap: () {
-                    setState(() {
-                      _selectedStatus = option;
-                    });
+                    _selectedStatus = option;
                     _debouncedUpdate();
                     Navigator.pop(ctx);
                   },
@@ -756,9 +713,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                 icon: Icons.clear,
                 isDestructive: true,
                 onPressed: () {
-                  setState(() {
-                    _selectedStatus = null;
-                  });
+                  _selectedStatus = null;
                   _debouncedUpdate();
                   Navigator.pop(ctx);
                 },
@@ -826,11 +781,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
   Widget _buildCloudStorage(BuildContext context) {
     final double paddingValue = ResponsiveUtils.isSmallPhone(context) ? 16.0 : 24.0;
-    final authService = Provider.of<AuthService>(context);
-    final musicService = Provider.of<MusicService>(context);
-    final userProfile = authService.userProfileModel;
+    final userProfile = context.select<AuthService, UserProfile?>((s) => s.userProfileModel);
+    final isScanning = context.select<MusicService, bool>((s) => s.isScanning);
+    final firebaseUser = context.select<AuthService, User?>((s) => s.firebaseUser);
+    final hasSkippedAuth = context.select<AuthService, bool>((s) => s.hasSkippedAuth);
+    final isGoogleConnected = context.select<AuthService, bool>((s) => s.isGoogleConnected);
     final email = userProfile?.email ?? 'Not connected';
-    final isGuest = authService.firebaseUser == null || authService.hasSkippedAuth || !authService.isGoogleConnected;
+    final isGuest = firebaseUser == null || hasSkippedAuth || !isGoogleConnected;
 
     // Convert bytes to GB
     final usageGb = _driveLimit > 0 ? (_driveUsage / (1024 * 1024 * 1024)).toStringAsFixed(2) : '0.00';
@@ -878,7 +835,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                                 ),
                               ),
                               Text(
-                                isGuest && authService.firebaseUser != null ? 'Connect your Gmail account' : 'Sign in to sync your music',
+                                isGuest && firebaseUser != null ? 'Connect your Gmail account' : 'Sign in to sync your music',
                                 style: AppTypography.bodyMd.copyWith(
                                   color: AppColors.onSurfaceVariant,
                                   fontSize: 14,
@@ -896,10 +853,10 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                         onPressed: _isDriveConnecting ? null : () async {
                           setState(() => _isDriveConnecting = true);
                           try {
-                            await authService.loginWithGoogle();
+                            await context.read<AuthService>().loginWithGoogle();
                             if (mounted) {
                               SystemUiHelper.setCustomImmersiveMode();
-                              await musicService.scanGoogleDrive();
+                              await context.read<MusicService>().scanGoogleDrive();
                               _initData();
                             }
                           } catch (e) {
@@ -1045,7 +1002,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                         const Icon(Icons.schedule, size: 18, color: AppColors.onSurfaceVariant),
                         const SizedBox(width: 8),
                         Text(
-                          musicService.isScanning ? 'Syncing...' : 'Last synced: Just now',
+                          isScanning ? 'Syncing...' : 'Last synced: Just now',
                           style: AppTypography.labelSm.copyWith(
                             color: AppColors.onSurfaceVariant,
                           ),
@@ -1059,7 +1016,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                           child: OutlinedButton(
                             onPressed: () async {
                               try {
-                                await musicService.scanGoogleDrive();
+                                await context.read<MusicService>().scanGoogleDrive();
                                 await _fetchDriveData();
                                 if (context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
@@ -1088,7 +1045,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                               padding: const EdgeInsets.symmetric(vertical: 16),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                             ),
-                            child: _isFetchingDrive || musicService.isScanning
+                            child: _isFetchingDrive || isScanning
                               ? const SizedBox(
                                   width: 16, height: 16,
                                   child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primaryContainer),
@@ -1108,16 +1065,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                           child: OutlinedButton(
                             onPressed: () {
                               FocusScope.of(context).unfocus();
+                              SystemChannels.textInput.invokeMethod('TextInput.hide');
                               showModalBottomSheet(
                                 context: context,
                                 backgroundColor: Colors.transparent,
                                 isScrollControlled: true,
                                 elevation: 0,
                                 shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-                                transitionAnimationController: AnimationController(
-                                  vsync: Navigator.of(context),
-                                  duration: const Duration(milliseconds: 400),
-                                ),
                                 builder: (ctx) => GlassBottomSheet(title: 'Disconnect Storage?',
                                   icon: Icons.cloud_off,
                                   description: 'Are you sure you want to disconnect? This will stop syncing your music from Google Drive.',
@@ -1136,7 +1090,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                                       onPressed: () async {
                                         Navigator.pop(ctx);
                                         SystemUiHelper.setCustomImmersiveMode();
-                                        await authService.disconnectDrive();
+                                        await context.read<AuthService>().disconnectDrive();
                                         if (context.mounted) {
                                           ScaffoldMessenger.of(context).showSnackBar(
                                             const SnackBar(
@@ -1156,6 +1110,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                                   ],
                                 ),
                               ).then((_) {
+                                FocusScope.of(context).unfocus();
+                                SystemChannels.textInput.invokeMethod('TextInput.hide');
                                 SystemUiHelper.setCustomImmersiveMode();
                               });
                             },
@@ -1209,7 +1165,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   }
 
   Widget _buildPrivacy() {
-    final settings = context.watch<SettingsService>();
+    final publicListening = context.select<SettingsService, bool>((s) => s.publicListening);
+    final recentlyPlayed = context.select<SettingsService, bool>((s) => s.recentlyPlayed);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1225,15 +1182,15 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               _buildToggleRow(
                 'Public Listening Activity',
                 'Allow friends to see what you\'re currently listening to.',
-                settings.publicListening,
-                (val) => settings.setPublicListening(val),
+                publicListening,
+                (val) => context.read<SettingsService>().setPublicListening(val),
               ),
               const Divider(color: Colors.white10, height: 1, indent: 24, endIndent: 24),
               _buildToggleRow(
                 'Recently Played',
                 'Show your recently played tracks on your public profile.',
-                settings.recentlyPlayed,
-                (val) => settings.setRecentlyPlayed(val),
+                recentlyPlayed,
+                (val) => context.read<SettingsService>().setRecentlyPlayed(val),
               ),
             ],
           ),
@@ -1403,7 +1360,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      Provider.of<AuthService>(context).userProfileModel?.email ?? 'No email is connected',
+                      context.select<AuthService, String?>((s) => s.userProfileModel?.email) ?? 'No email is connected',
                       style: AppTypography.bodyMd.copyWith(
                         color: AppColors.onSurfaceVariant,
                         fontSize: ResponsiveUtils.scale(context, 14.0),
@@ -1444,16 +1401,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   void _showLogoutSheet(BuildContext context) {
     final authService = Provider.of<AuthService>(context, listen: false);
     FocusScope.of(context).unfocus();
+    SystemChannels.textInput.invokeMethod('TextInput.hide');
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       elevation: 0,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-      transitionAnimationController: AnimationController(
-        vsync: Navigator.of(context),
-        duration: const Duration(milliseconds: 400),
-      ),
       builder: (ctx) => GlassBottomSheet(title: 'Log Out?',
         icon: Icons.logout_rounded,
         description: 'You will be signed out of your Wavvy account on this device.',
@@ -1482,6 +1436,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         ],
       ),
     ).then((_) {
+      FocusScope.of(context).unfocus();
+      SystemChannels.textInput.invokeMethod('TextInput.hide');
       SystemUiHelper.setCustomImmersiveMode();
     });
   }
@@ -1489,7 +1445,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
 
   Widget _buildShareStats() {
-    final settings = context.watch<SettingsService>();
+    final shareStats = context.select<SettingsService, bool>((s) => s.shareStats);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1518,7 +1474,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        settings.shareStats ? 'ENABLED' : 'DISABLED',
+                        shareStats ? 'ENABLED' : 'DISABLED',
                         style: AppTypography.labelSm.copyWith(
                           color: AppColors.primaryContainer,
                           fontWeight: FontWeight.bold,
@@ -1528,8 +1484,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                   ),
                 ),
                 Switch(
-                  value: settings.shareStats,
-                  onChanged: (val) => settings.setShareStats(val),
+                  value: shareStats,
+                  onChanged: (val) => context.read<SettingsService>().setShareStats(val),
                   activeThumbColor: Colors.white,
                   activeTrackColor: AppColors.primaryContainer,
                   inactiveTrackColor: AppColors.surfaceContainerHighest,
@@ -1617,7 +1573,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               displayName: dnRaw.trim(),
               bio: bioRaw.trim(),
               status: _selectedStatus,
-              listeningActivity: _listeningActivity,
               usernameLastChangedAt: isUsernameChanged ? DateTime.now() : currentProfile.usernameLastChangedAt,
               statusLastChangedAt: isStatusChanged ? DateTime.now() : currentProfile.statusLastChangedAt,
             );

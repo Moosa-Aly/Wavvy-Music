@@ -55,6 +55,7 @@ dependencies:
   flutter_displaymode: ^0.7.0
   sqflite: ^2.3.0
   path_provider: ^2.1.2
+  ffi: ^2.1.0
   cached_network_image: ^3.4.1
   shimmer: ^3.0.0
   intl: ^0.20.3

@@ -320,6 +320,16 @@ class _SocialScreenState extends State<SocialScreen> {
                 const SizedBox(height: 24),
               ],
 
+              // Friends Playing Now
+              Builder(
+                builder: (context) {
+                  final fs = Provider.of<FriendsService>(context, listen: false);
+                  return _buildFriendsPlayingNow(fs);
+                },
+              ),
+
+              const SizedBox(height: 24),
+
               // Sub-tabs
               Selector<FriendsService, (int, int, int)>(
                 selector: (context, fs) => (fs.friends.length, fs.pendingRequests.length, fs.sentRequests.length),
@@ -534,6 +544,121 @@ class _SocialScreenState extends State<SocialScreen> {
     );
   }
 
+  // ─── FRIENDS PLAYING NOW ───
+
+  Widget _buildFriendsPlayingNow(FriendsService fs) {
+    final activeFriends = fs.friends.where((f) {
+      return fs.getListeningStatus(f) != null;
+    }).toList();
+
+    if (activeFriends.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.primary.withOpacity(0.15)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.headphones_rounded, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              Text('Friends Playing Now', style: AppTypography.titleMd.copyWith(fontWeight: FontWeight.w700)),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.greenAccent.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '${activeFriends.length} listening',
+                  style: AppTypography.labelSm.copyWith(color: Colors.greenAccent),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: activeFriends.length.clamp(0, 5),
+            separatorBuilder: (_, __) => const SizedBox(height: 10),
+            itemBuilder: (context, index) {
+              final friend = activeFriends[index];
+              final status = fs.getListeningStatus(friend)!;
+              final profile = friend['profile'] as Map<String, dynamic>?;
+              final photoURL = profile?['photo_url'] as String?;
+              final displayName = profile?['display_name'] as String? ?? profile?['handle'] as String? ?? 'Friend';
+              final lastUpdated = profile?['lastUpdated'] as String?;
+
+              return Row(
+                children: [
+                  Stack(
+                    children: [
+                      CachedAvatar(radius: 22, photoUrl: photoURL),
+                      Positioned(
+                        right: 0, bottom: 0,
+                        child: Container(
+                          width: 10, height: 10,
+                          decoration: BoxDecoration(
+                            color: Colors.greenAccent,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppColors.surface, width: 2),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(displayName, style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface, fontWeight: FontWeight.w600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Icon(Icons.equalizer, size: 12, color: Colors.greenAccent),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                status['track']!,
+                                style: AppTypography.labelSm.copyWith(color: Colors.greenAccent, fontWeight: FontWeight.w500),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (status['artist'] != 'Unknown Artist' && status['artist']!.isNotEmpty)
+                          Text(
+                            status['artist']!,
+                            style: AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (lastUpdated != null)
+                    Text(
+                      _formatTimeAgo(lastUpdated),
+                      style: AppTypography.labelSm.copyWith(color: AppColors.onSurfaceVariant.withOpacity(0.6)),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   // ─── ACTIVITY FEED ───
 
   Widget _buildActivityFeed() {
@@ -555,7 +680,7 @@ class _SocialScreenState extends State<SocialScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          ...(_activities.take(3).map((activity) => _buildActivityItem(activity))),
+          ...(_activities.take(5).map((activity) => _buildActivityItem(activity))),
         ],
       ),
     );
@@ -564,7 +689,7 @@ class _SocialScreenState extends State<SocialScreen> {
   Widget _buildActivityItem(Map<String, dynamic> activity) {
     final profile = activity['friendProfile'] as Map<String, dynamic>?;
     final photoURL = profile?['photo_url'] as String?;
-    final type = activity['type'] as String? ?? '';
+    final type = activity['activity_type'] as String? ?? '';
 
     IconData icon;
     switch (type) {
@@ -818,7 +943,7 @@ class _SocialScreenState extends State<SocialScreen> {
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            'Listening to $listeningStatus',
+                            'Listening to ${listeningStatus['track']} — ${listeningStatus['artist']}',
                             style: AppTypography.labelSm.copyWith(color: Colors.greenAccent),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

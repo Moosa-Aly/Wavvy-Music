@@ -36,6 +36,7 @@ class ChameleonThemeService extends ChangeNotifier {
   // Cache
   final Map<String, _ChameleonPalette> _colorCache = {};
   String? _lastTrackId;
+  final Map<String, Uint8List> _artistArtworkCache = {};
 
   ChameleonThemeService(this._audioPlayer) {
     _audioPlayer.addListener(_onAudioUpdate);
@@ -52,6 +53,8 @@ class ChameleonThemeService extends ChangeNotifier {
   bool get isExtracting => _isExtracting;
   Uint8List? get currentArtwork => _currentArtwork;
   bool get hasCustomPalette => _hasCustomPalette;
+
+  Uint8List? getArtistArtwork(String artistName) => _artistArtworkCache[artistName];
 
   void _onAudioUpdate() {
     final track = _audioPlayer.currentTrack;
@@ -94,6 +97,12 @@ class ChameleonThemeService extends ChangeNotifier {
     if (artBytes == null || artBytes.isEmpty) {
       _applyDefaultPalette();
       return;
+    }
+
+    // Cache artwork by artist name
+    final artist = track.artist.trim();
+    if (artist.isNotEmpty && artist != 'Unknown Artist' && !_artistArtworkCache.containsKey(artist)) {
+      _artistArtworkCache[artist] = artBytes;
     }
 
     // 3. Generate palette

@@ -8,9 +8,11 @@ import androidx.core.view.WindowInsetsControllerCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import com.wavvy.music.metadata.MetadataChannelHandler
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.wavvy.music/systemui"
+    private val METADATA_CHANNEL = "com.wavvy.music/metadata"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -23,6 +25,9 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METADATA_CHANNEL)
+            .setMethodCallHandler(MetadataChannelHandler())
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,17 +47,14 @@ class MainActivity : FlutterActivity() {
 
         val controller = WindowInsetsControllerCompat(window, window.decorView)
 
-        // Hide bottom navigation bar only
-        controller.hide(WindowInsetsCompat.Type.navigationBars())
-
-        // Show status bar permanently
-        controller.show(WindowInsetsCompat.Type.statusBars())
-
-        // When user swipes up to reveal nav bar, it auto-hides after a moment
+        // Swipe se nav bar temporarily appear, phir 1-2 sec mein auto-hide
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
-        // Show both status and navigation bars permanently
-        controller.show(WindowInsetsCompat.Type.systemBars())
+        // Status bar permanently visible
+        controller.show(WindowInsetsCompat.Type.statusBars())
+
+        // Navigation bar hidden (swipe to reveal, auto-hide)
+        controller.hide(WindowInsetsCompat.Type.navigationBars())
     }
 }
