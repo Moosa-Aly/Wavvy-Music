@@ -853,7 +853,7 @@ class _SocialScreenState extends State<SocialScreen> {
     return ListView.builder(
       physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
       cacheExtent: 800,
-      padding: const EdgeInsets.only(bottom: 120),
+      padding: EdgeInsets.only(bottom: 120 + MediaQuery.of(context).viewPadding.bottom),
       itemCount: fs.friends.length,
       itemBuilder: (context, index) {
         return RepaintBoundary(
@@ -991,7 +991,7 @@ class _SocialScreenState extends State<SocialScreen> {
     return ListView.builder(
       physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
       cacheExtent: 800,
-      padding: const EdgeInsets.only(bottom: 120),
+      padding: EdgeInsets.only(bottom: 120 + MediaQuery.of(context).viewPadding.bottom),
       itemCount: fs.pendingRequests.length,
       itemBuilder: (context, index) {
         return RepaintBoundary(
@@ -1091,7 +1091,7 @@ class _SocialScreenState extends State<SocialScreen> {
     return ListView.builder(
       physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
       cacheExtent: 800,
-      padding: const EdgeInsets.only(bottom: 120),
+      padding: EdgeInsets.only(bottom: 120 + MediaQuery.of(context).viewPadding.bottom),
       itemCount: fs.sentRequests.length,
       itemBuilder: (context, index) {
         return RepaintBoundary(
@@ -1159,7 +1159,7 @@ class _SocialScreenState extends State<SocialScreen> {
 
   Widget _buildEmptyState(IconData icon, String message) {
     return Container(
-      padding: const EdgeInsets.only(left: 32, right: 32, top: 32, bottom: 120),
+      padding: EdgeInsets.only(left: 32, right: 32, top: 32, bottom: 120 + MediaQuery.of(context).viewPadding.bottom),
       alignment: Alignment.center,
       child: Center(
         child: Column(

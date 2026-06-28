@@ -29,7 +29,7 @@ class AcoustIdService {
         'fingerprint': fingerprint,
       });
 
-      final response = await http.get(uri);
+      final response = await http.get(uri).timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) return null;
 
       final data = json.decode(response.body);

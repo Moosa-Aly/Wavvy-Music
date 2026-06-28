@@ -376,12 +376,14 @@ class MusicService extends ChangeNotifier {
   }
 
   Future<bool> _requestStoragePermission() async {
+    // Android 13+: READ_EXTERNAL_STORAGE is deprecated, use READ_MEDIA_AUDIO
+    // Request audio permission first (maps to READ_MEDIA_AUDIO on API 33+)
     var audioStatus = await Permission.audio.request();
+    
+    // Storage permission for older Android or fallback
+    if (audioStatus.isGranted) return true;
+    
     var storageStatus = await Permission.storage.request();
-
-    if (storageStatus.isPermanentlyDenied) {
-      return audioStatus.isGranted;
-    }
     return storageStatus.isGranted;
   }
 

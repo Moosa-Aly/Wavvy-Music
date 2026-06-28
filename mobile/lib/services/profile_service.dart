@@ -58,8 +58,13 @@ class ProfileService extends ChangeNotifier {
         final profile = UserProfile.fromFirestore(doc);
         await setCachedProfile(profile);
         
-        // Fire-and-forget sync to Supabase so social features don't break
-        _syncToSupabase(profile);
+        // AWAIT Supabase sync so social features can find this user immediately
+        try {
+          await _syncToSupabase(profile);
+        } catch (e) {
+          // Non-fatal — profile is in Firestore, social fallback will handle it
+          appLogger.e('Supabase sync failed during fetch (non-fatal): $e');
+        }
         
         return profile;
       }
@@ -74,7 +79,14 @@ class ProfileService extends ChangeNotifier {
       final docRef = _firestore.collection('users').doc(profile.uid);
       await docRef.set(profile.toFirestore());
       await setCachedProfile(profile);
-      _syncToSupabase(profile);
+      // AWAIT the Supabase sync so profile exists before social features are used
+      try {
+        await _syncToSupabase(profile);
+      } catch (e) {
+        // Supabase failure is non-fatal — profile is still in Firestore
+        // Social features will fall back to Firestore for user lookup
+        appLogger.e('Supabase sync failed during profile creation (non-fatal): $e');
+      }
       return profile;
     } catch (e) {
       appLogger.e('Error creating profile: $e');
@@ -145,7 +157,9 @@ class ProfileService extends ChangeNotifier {
       };
       await _supabase.from('profiles').upsert(data);
     } catch (e) {
-      appLogger.w('Best effort Supabase sync failed (expected if down): $e');
+      appLogger.e('❌ Supabase profile sync FAILED: $e');
+      // Re-throw so callers can handle the failure (e.g., show retry UI)
+      rethrow;
     }
   }
 

@@ -233,7 +233,7 @@ class _WrappedScreenState extends State<WrappedScreen> {
               ],
             ),
             Positioned(
-              top: 50,
+              top: MediaQuery.of(context).viewPadding.top + 16,
               left: 20,
               right: 20,
               child: Row(

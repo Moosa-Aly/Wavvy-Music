@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide User;
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/logger.dart';
 
 /// FriendsService — mirrors the desktop FriendsContext.jsx
@@ -300,7 +301,9 @@ class FriendsService extends ChangeNotifier {
   // ═══════════════════════════════════════════════════
 
   /// Search for a user by their @handle
+  /// Tries Supabase first, falls back to Firestore if Supabase not available
   Future<Map<String, dynamic>?> searchUserByUsername(String username) async {
+    // Try Supabase first (primary social DB)
     try {
       final data = await _supabase
           .from('profiles')
@@ -308,13 +311,39 @@ class FriendsService extends ChangeNotifier {
           .eq('handle', username.toLowerCase())
           .maybeSingle();
 
-      if (data == null) return null;
-
-      return {'uid': data['id'], ...data};
+      if (data != null) {
+        return {'uid': data['id'], ...data};
+      }
     } catch (e) {
-      appLogger.e('Error searching user: $e');
-      return null;
+      appLogger.w('Supabase user search failed, trying Firestore fallback: $e');
     }
+
+    // Fallback: Search Firestore (Source of Truth for user profiles)
+    try {
+      final querySnapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .where('handle', isEqualTo: username.toLowerCase())
+          .limit(1)
+          .get();
+
+      if (querySnapshot.docs.isNotEmpty) {
+        final doc = querySnapshot.docs.first;
+        final data = doc.data();
+        return {
+          'uid': doc.id,
+          'id': doc.id,
+          'handle': data['handle'] ?? username,
+          'display_name': data['display_name'] ?? '',
+          'photo_url': data['photo_url'] ?? data['avatar_url'],
+          'email': data['email'],
+          'bio': data['bio'] ?? '',
+        };
+      }
+    } catch (e) {
+      appLogger.e('Firestore user search also failed: $e');
+    }
+
+    return null;
   }
 
   /// Send a friend request

@@ -217,6 +217,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
 
     return Scaffold(
       extendBodyBehindAppBar: true,
+      extendBody: true,
       backgroundColor: AppColors.background,
       body: WavvyBackground(
         accentOverride: chameleon.accentColor,
@@ -1007,7 +1008,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   return Stack(
                     children: [
                       Positioned(
-                        bottom: 120, // positioned right above the bar
+                        bottom: 120 + MediaQuery.of(context).viewPadding.bottom, // positioned right above the bar
                         right: 80,
                         child: Material(
                           color: Colors.transparent,

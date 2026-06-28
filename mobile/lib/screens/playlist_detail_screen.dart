@@ -284,7 +284,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> with Single
 
                   // Track list
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 120),
+                    padding: EdgeInsets.fromLTRB(12, 12, 12, 120 + MediaQuery.of(context).viewPadding.bottom),
                     sliver: widget.tracks.isEmpty
                         ? SliverToBoxAdapter(
                             child: Padding(

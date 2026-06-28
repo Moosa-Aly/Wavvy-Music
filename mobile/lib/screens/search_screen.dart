@@ -71,6 +71,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
     return Scaffold(
       extendBodyBehindAppBar: true,
+      extendBody: true,
       backgroundColor: AppColors.background,
       body: WavvyBackground(
         glowAlignment: Alignment.topRight,
@@ -182,7 +183,10 @@ class _SearchScreenState extends State<SearchScreen> {
                       : ListView.builder(
                           physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
                           cacheExtent: 800,
-                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                          padding: EdgeInsets.only(
+                            left: 24, right: 24, top: 8,
+                            bottom: 8 + MediaQuery.of(context).viewPadding.bottom,
+                          ),
                           itemCount: filteredSongs.length,
                           itemBuilder: (context, index) {
                             final song = filteredSongs[index];

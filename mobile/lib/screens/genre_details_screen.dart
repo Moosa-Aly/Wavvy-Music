@@ -67,6 +67,7 @@ class _GenreDetailsScreenState extends State<GenreDetailsScreen> with SingleTick
 
     return Scaffold(
       extendBodyBehindAppBar: true,
+      extendBody: true,
       backgroundColor: AppColors.background,
       body: Consumer2<MusicService, AudioPlayerService>(
         builder: (context, musicService, audioService, _) {
@@ -312,7 +313,7 @@ class _GenreDetailsScreenState extends State<GenreDetailsScreen> with SingleTick
 
                           // Track list
                           SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(12, 12, 12, 120),
+                            padding: EdgeInsets.fromLTRB(12, 12, 12, 120 + MediaQuery.of(context).viewPadding.bottom),
                             sliver: songs.isEmpty
                                 ? SliverToBoxAdapter(
                                     child: Padding(

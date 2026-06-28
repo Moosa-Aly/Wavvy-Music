@@ -293,7 +293,7 @@ class LibraryScreen extends StatelessWidget {
     return ListView.builder(
       physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
       cacheExtent: 500,
-      padding: const EdgeInsets.only(left: 16, right: 16, bottom: 160),
+      padding: EdgeInsets.only(left: 16, right: 16, bottom: 160 + MediaQuery.of(context).viewPadding.bottom),
       itemCount: songs.length,
       itemBuilder: (context, index) {
         final song = songs[index];

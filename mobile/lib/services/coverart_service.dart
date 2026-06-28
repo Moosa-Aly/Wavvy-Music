@@ -12,8 +12,8 @@ class CoverArtService {
       final uri = Uri.parse(
         'https://coverartarchive.org/release-group/$releaseGroupId/front-500',
       );
-      final response = await http.get(uri);
-      if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
+      final response = await http.get(uri).timeout(const Duration(seconds: 15));
+      if (response.statusCode == 200 && response.bodyBytes.length > 1024) {
         return response.bodyBytes;
       }
     } catch (e) {
@@ -33,7 +33,7 @@ class CoverArtService {
         'https://itunes.apple.com/search?term=$query&entity=album&limit=1',
       );
 
-      final response = await http.get(uri);
+      final response = await http.get(uri).timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) return null;
 
       final data = json.decode(response.body);
@@ -45,8 +45,8 @@ class CoverArtService {
 
       // Replace 100x100 with 600x600 for high-res
       final hqUrl = artworkUrl.replaceAll('100x100', '600x600');
-      final imgResponse = await http.get(Uri.parse(hqUrl));
-      if (imgResponse.statusCode == 200) {
+      final imgResponse = await http.get(Uri.parse(hqUrl)).timeout(const Duration(seconds: 15));
+      if (imgResponse.statusCode == 200 && imgResponse.bodyBytes.length > 1024) {
         return imgResponse.bodyBytes;
       }
     } catch (e) {

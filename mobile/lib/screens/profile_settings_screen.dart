@@ -349,7 +349,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               slivers: [
                 _buildAppBar(context),
                 SliverPadding(
-                  padding: const EdgeInsets.only(left: 20.0, right: 20.0, top: 32.0, bottom: 120.0),
+                  padding: EdgeInsets.only(left: 20.0, right: 20.0, top: 32.0, bottom: 120.0 + MediaQuery.of(context).viewPadding.bottom),
                   sliver: SliverList(
                     delegate: SliverChildListDelegate([
                       _buildHeader(),
@@ -384,8 +384,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     ),
                   ),
                 ),
-                padding: const EdgeInsets.only(
-                  bottom: 16,
+                padding: EdgeInsets.only(
+                  bottom: 16 + MediaQuery.of(context).viewPadding.bottom,
                   top: 16,
                   left: 20,
                   right: 20,

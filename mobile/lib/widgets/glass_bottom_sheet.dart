@@ -19,15 +19,19 @@ class GlassBottomSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            const Color(0xFF1E1E1E).withValues(alpha: 0.98),
-            const Color(0xFF131313),
-          ],
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                const Color(0xFF1E1E1E).withValues(alpha: 0.4),
+                const Color(0xFF131313).withValues(alpha: 0.4),
+              ],
         ),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
         border: Border(
@@ -44,7 +48,7 @@ class GlassBottomSheet extends StatelessWidget {
         ],
       ),
       padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).padding.bottom + 32,
+        bottom: MediaQuery.of(context).viewPadding.bottom + 16,
         top: 12,
         left: 24,
         right: 24,
@@ -105,6 +109,8 @@ class GlassBottomSheet extends StatelessWidget {
           // Actions
           ...actions,
         ],
+      ),
+    ),
       ),
     );
   }

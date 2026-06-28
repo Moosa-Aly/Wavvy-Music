@@ -68,7 +68,7 @@ class LoginScreen extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                const SizedBox(height: 72), // Notch safe
+                                SizedBox(height: 72 + MediaQuery.of(context).viewPadding.top), // Notch safe
 
                                 // ─── Logo ──────────────────────────────
                                 _buildLogo(),
@@ -84,6 +84,7 @@ class LoginScreen extends StatelessWidget {
                                 _buildCTAs(context),
 
                                 const Spacer(flex: 1),
+                                SizedBox(height: MediaQuery.of(context).viewPadding.bottom),
                               ],
                             ),
                           ),

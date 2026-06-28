@@ -64,6 +64,7 @@ class QueueSheet extends StatelessWidget {
                         ),
                       )
                     : ListView.builder(
+                        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewPadding.bottom + 16),
                         physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
                         cacheExtent: 500,
                         itemCount: upcoming.length,

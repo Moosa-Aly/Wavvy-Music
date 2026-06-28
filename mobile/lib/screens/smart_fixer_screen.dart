@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../theme/app_colors.dart';
@@ -224,6 +225,10 @@ class _SmartFixerScreenState extends State<SmartFixerScreen> with TickerProvider
                   itemBuilder: (context, index) {
                     final r = _fixer.batchResults[index];
                     final success = r.step == FixerStep.done;
+                    final coverBytes = r.result?['coverBytes'] as Uint8List?;
+                    final oldTitle = r.result?['originalTitle'] ?? r.song?.title ?? '';
+                    final newTitle = r.result?['title'] ?? oldTitle;
+
                     return Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.all(12),
@@ -234,14 +239,35 @@ class _SmartFixerScreenState extends State<SmartFixerScreen> with TickerProvider
                       ),
                       child: Row(
                         children: [
-                          Icon(success ? Icons.check_circle : Icons.cancel, color: success ? Colors.greenAccent : Colors.redAccent, size: 20),
+                          if (coverBytes != null)
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.memory(coverBytes, width: 40, height: 40, fit: BoxFit.cover),
+                            )
+                          else
+                            Icon(success ? Icons.check_circle : Icons.cancel, color: success ? Colors.greenAccent : Colors.redAccent, size: 28),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Text(
-                              r.song?.title ?? '',
-                              style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  success ? newTitle : oldTitle,
+                                  style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface, fontWeight: FontWeight.bold),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (success && oldTitle != newTitle)
+                                  Text(
+                                    oldTitle,
+                                    style: AppTypography.labelMd.copyWith(
+                                      color: AppColors.onSurfaceVariant,
+                                      decoration: TextDecoration.lineThrough,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                              ],
                             ),
                           ),
                         ],
@@ -252,6 +278,36 @@ class _SmartFixerScreenState extends State<SmartFixerScreen> with TickerProvider
               ),
 
             const SizedBox(height: 16),
+            if (_fixer.failedCount > 0)
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: OutlinedButton(
+                  onPressed: () {
+                    final failedSongs = _fixer.batchResults
+                        .where((r) => r.step == FixerStep.failed && r.song != null)
+                        .map((r) => r.song!)
+                        .toList();
+                    setState(() {
+                      _isComplete = false;
+                      _fixer.clear();
+                    });
+                    _fixer.fixBatch(
+                      songs: failedSongs,
+                      musicService: Provider.of<MusicService>(context, listen: false),
+                    ).then((_) {
+                      if (mounted) setState(() => _isComplete = true);
+                    });
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.redAccent,
+                    side: BorderSide(color: Colors.redAccent.withOpacity(0.5)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: const Text('Retry Failed', style: TextStyle(fontWeight: FontWeight.w600)),
+                ),
+              ),
+            if (_fixer.failedCount > 0) const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
               height: 52,

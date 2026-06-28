@@ -225,7 +225,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> with SingleTick
                 double scale = math.min(scaleHeight, scaleWidth);
 
                 return SingleChildScrollView(
-                  padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+                  padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).viewPadding.bottom),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(minHeight: mqHeight),
                     child: IntrinsicHeight(
@@ -239,7 +239,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> with SingleTick
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  const SizedBox(height: 24),
+                                  SizedBox(height: 24 + MediaQuery.of(context).viewPadding.top),
                                   
                                   // ─── Logo ─────────────────────────────
                                   FadeTransition(

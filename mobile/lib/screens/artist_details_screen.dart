@@ -66,6 +66,7 @@ class _ArtistDetailsScreenState extends State<ArtistDetailsScreen> with SingleTi
 
     return Scaffold(
       extendBodyBehindAppBar: true,
+      extendBody: true,
       backgroundColor: AppColors.background,
       body: Consumer3<MusicService, AudioPlayerService, ChameleonThemeService>(
         builder: (context, musicService, audioService, chameleon, _) {
@@ -272,7 +273,7 @@ class _ArtistDetailsScreenState extends State<ArtistDetailsScreen> with SingleTi
 
                           // Track list
                           SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(12, 12, 12, 120),
+                            padding: EdgeInsets.fromLTRB(12, 12, 12, 120 + MediaQuery.of(context).viewPadding.bottom),
                             sliver: songs.isEmpty
                                 ? SliverToBoxAdapter(
                                     child: Padding(

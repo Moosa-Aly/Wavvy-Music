@@ -67,7 +67,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           alignment: Alignment.center,
                           child: Column(
                             children: [
-                              const SizedBox(height: 24),
+                              SizedBox(height: 24 + MediaQuery.of(context).viewPadding.top),
                               // ─── Logo ─────────────────────────────
                               _buildLogo(),
                               
@@ -104,6 +104,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               ),
 
                               const Spacer(flex: 2),
+                              SizedBox(height: MediaQuery.of(context).viewPadding.bottom),
                             ],
                           ),
                         ),

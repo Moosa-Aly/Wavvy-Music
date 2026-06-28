@@ -48,12 +48,14 @@ class SmartFixerService extends ChangeNotifier {
   int get fixedCount => _fixedCount;
   int get failedCount => _failedCount;
 
+  bool _isBatchMode = false;
+
   /// Fix a single song. Try: filename parse → MusicBrainz text search → fingerprint lookup.
   Future<Map<String, dynamic>?> fixSong({
     required SongModel song,
     required MusicService musicService,
   }) async {
-    if (_isFixing) return null;
+    if (_isFixing && !_isBatchMode) return null;
     _isFixing = true;
     _emit(FixerStep.searching, 'Analyzing "${song.title}"...', 0.05);
 
@@ -74,7 +76,10 @@ class SmartFixerService extends ChangeNotifier {
 
     // ── Step 2: MusicBrainz text search (free, no fingerprint needed) ──
     _emit(FixerStep.searching, 'Searching MusicBrainz for "$searchTitle"...', 0.15);
-    metadata = await _musicbrainz.searchByArtistTitle(searchArtist, searchTitle);
+    metadata = await _musicbrainz.searchByArtistTitle(searchArtist, searchTitle).timeout(
+      const Duration(seconds: 15),
+      onTimeout: () => null,
+    );
 
     // ── Step 3: If text search failed, try fingerprint ──
     if (metadata == null && song.filePath != null) {
@@ -87,21 +92,24 @@ class SmartFixerService extends ChangeNotifier {
         final recordingId = await _acoustid.lookupRecordingId(
           fingerprint: fp,
           durationSeconds: (song.durationMs ?? 0) ~/ 1000,
-        );
+        ).timeout(const Duration(seconds: 15), onTimeout: () => null);
 
         if (recordingId != null) {
           _emit(FixerStep.fetchingMetadata, 'Fetching full metadata...', 0.60);
-          metadata = await _musicbrainz.lookupById(recordingId);
+          metadata = await _musicbrainz.lookupById(recordingId).timeout(
+            const Duration(seconds: 15),
+            onTimeout: () => null,
+          );
         }
       }
     }
 
     if (metadata == null) {
       _emit(FixerStep.failed, '', 1.0, error: 'Could not identify "${song.title}"');
-      _isFixing = false;
+      if (!_isBatchMode) _isFixing = false;
       _failedCount++;
       notifyListeners();
-      return _pack(song, null);
+      return null; // Don't return _pack() on failure
     }
 
     // ── Step 4: Download cover art ──
@@ -110,13 +118,16 @@ class SmartFixerService extends ChangeNotifier {
 
     final rgId = metadata['releaseGroupId'] as String?;
     if (rgId != null && rgId.isNotEmpty) {
-      coverBytes = await _coverart.fromMusicBrainz(rgId);
+      coverBytes = await _coverart.fromMusicBrainz(rgId).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => null,
+      );
     }
     if (coverBytes == null) {
       coverBytes = await _coverart.searchCover(
         metadata['artist'] as String,
         metadata['album'] as String? ?? '',
-      );
+      ).timeout(const Duration(seconds: 15), onTimeout: () => null);
     }
 
     // ── Step 5: Write ID3 tags to file ──
@@ -132,6 +143,9 @@ class SmartFixerService extends ChangeNotifier {
 
     if (song.filePath != null) {
       await MetadataBridge.writeTags(song.filePath!, tags);
+      if (coverBytes != null) {
+        await MetadataBridge.writeCoverArt(song.filePath!, coverBytes);
+      }
     }
 
     // Update in-app state
@@ -147,7 +161,7 @@ class SmartFixerService extends ChangeNotifier {
     }
 
     _emit(FixerStep.done, '✓ ${tags['title']}', 1.0);
-    _isFixing = false;
+    if (!_isBatchMode) _isFixing = false;
     _fixedCount++;
     notifyListeners();
 
@@ -163,15 +177,18 @@ class SmartFixerService extends ChangeNotifier {
     _fixedCount = 0;
     _failedCount = 0;
     _isFixing = true;
+    _isBatchMode = true;
     notifyListeners();
 
     for (int i = 0; i < songs.length; i++) {
       if (!_isFixing) break;
 
+      _emit(FixerStep.searching, 'Processing ${i + 1} of ${songs.length}...', 0.0);
       final result = await fixSong(song: songs[i], musicService: musicService);
+      
       _batchResults.add(FixerProgress(
         step: result != null ? FixerStep.done : FixerStep.failed,
-        statusText: result?['title'] as String? ?? songs[i].title,
+        statusText: result != null ? (result['title'] as String? ?? songs[i].title) : songs[i].title,
         song: songs[i],
         result: result,
       ));
@@ -184,6 +201,7 @@ class SmartFixerService extends ChangeNotifier {
     }
 
     _isFixing = false;
+    _isBatchMode = false;
     notifyListeners();
   }
 

@@ -15,7 +15,7 @@ class MusicBrainzService {
       final query = Uri.encodeComponent('"$title" AND artist:"$artist"');
       final uri = Uri.parse('$_baseUrl/recording/?query=$query&fmt=json&limit=3');
 
-      var response = await http.get(uri, headers: {'User-Agent': _userAgent});
+      var response = await http.get(uri, headers: {'User-Agent': _userAgent}).timeout(const Duration(seconds: 15));
 
       // If exact match fails, try title-only fuzzy search
       if (response.statusCode == 200) {
@@ -28,14 +28,19 @@ class MusicBrainzService {
 
       // Fallback: title-only search (no artist requirement)
       final fuzzyQuery = Uri.encodeComponent(title);
-      final fuzzyUri = Uri.parse('$_baseUrl/recording/?query=$fuzzyQuery&fmt=json&limit=3');
-      response = await http.get(fuzzyUri, headers: {'User-Agent': _userAgent});
+      final fuzzyUri = Uri.parse('$_baseUrl/recording/?query=$fuzzyQuery&fmt=json&limit=5');
+      response = await http.get(fuzzyUri, headers: {'User-Agent': _userAgent}).timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         final recordings = data['recordings'] as List?;
         if (recordings != null && recordings.isNotEmpty) {
-          return _extractMetadata(recordings.first);
+          for (final record in recordings) {
+            final metadata = _extractMetadata(record);
+            if (_isMatchSimilar(title, metadata['title'] as String)) {
+              return metadata;
+            }
+          }
         }
       }
 
@@ -46,13 +51,28 @@ class MusicBrainzService {
     }
   }
 
+  bool _isMatchSimilar(String query, String result) {
+    final qWords = query.toLowerCase().replaceAll(RegExp(r'[^\w\s]'), '').split(RegExp(r'\s+')).where((w) => w.length > 2).toSet();
+    final rWords = result.toLowerCase().replaceAll(RegExp(r'[^\w\s]'), '').split(RegExp(r'\s+')).toSet();
+    
+    if (qWords.isEmpty) return true; // Can't reliably check
+    
+    int matches = 0;
+    for (final w in qWords) {
+      if (rWords.contains(w)) matches++;
+    }
+    
+    final similarity = matches / qWords.length;
+    return similarity >= 0.5; // At least half the meaningful words must match
+  }
+
   /// Lookup recording by MusicBrainz ID.
   Future<Map<String, dynamic>?> lookupById(String recordingId) async {
     try {
       final uri = Uri.parse('$_baseUrl/recording/$recordingId')
           .replace(queryParameters: {'inc': 'artists+releases+genres+tags', 'fmt': 'json'});
 
-      final response = await http.get(uri, headers: {'User-Agent': _userAgent});
+      final response = await http.get(uri, headers: {'User-Agent': _userAgent}).timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) return null;
 
       final data = json.decode(response.body);

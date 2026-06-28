@@ -230,7 +230,7 @@ class _ScanningScreenState extends State<ScanningScreen> with TickerProviderStat
                         children: [
                           Column(
                             children: [
-                              const SizedBox(height: 24),
+                              SizedBox(height: 24 + MediaQuery.of(context).viewPadding.top),
                               // Logo row matching Onboarding
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -323,11 +323,12 @@ class _ScanningScreenState extends State<ScanningScreen> with TickerProviderStat
                               ),
                               
                               const Spacer(flex: 2),
+                              SizedBox(height: MediaQuery.of(context).viewPadding.bottom),
                             ],
                           ),
                           if (_isComplete && widget.isRescan)
                             Positioned(
-                              top: 16,
+                              top: 16 + MediaQuery.of(context).viewPadding.top,
                               right: 16,
                               child: IconButton(
                                 icon: const Icon(Icons.close, color: Colors.white, size: 32),

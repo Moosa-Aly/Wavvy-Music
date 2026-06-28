@@ -486,7 +486,7 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
                     ),
 
                   SliverPadding(
-                    padding: const EdgeInsets.only(left: 24, right: 24, bottom: 40, top: 28),
+                    padding: EdgeInsets.only(left: 24, right: 24, bottom: 40 + MediaQuery.of(context).viewPadding.bottom, top: 28),
                     sliver: SliverToBoxAdapter(
                       child: Column(
                         children: [

@@ -181,7 +181,8 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
                         ],
                       ],
                       
-                      const SliverToBoxAdapter(child: SizedBox(height: 160)), // Padding for mini-player
+                      const SliverToBoxAdapter(child: SizedBox(height: 160)), // Base padding for mini-player
+                      SliverToBoxAdapter(child: SizedBox(height: MediaQuery.of(context).viewPadding.bottom)), // Padding for system nav
                     ],
                   ),
                 ),

@@ -52,7 +52,7 @@ class SongModel {
       'driveFileId': driveFileId,
       'isDownloaded': isDownloaded ? 1 : 0,
       'playableUrl': playableUrl,
-      'artworkBytes': artworkBytes,
+      // NOTE: artworkBytes is NOT stored in SQLite — fetched on-demand during scan
     };
   }
 

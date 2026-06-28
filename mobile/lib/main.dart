@@ -36,7 +36,7 @@ void main() async {
   await Firebase.initializeApp(
     options: kIsWeb
         ? FirebaseOptions(
-            apiKey: dotenv...EY'] ?? '',
+            apiKey: dotenv.env['FIREBASE_API_KEY'] ?? '',
             authDomain: dotenv.env['FIREBASE_AUTH_DOMAIN'] ?? '',
             projectId: dotenv.env['FIREBASE_PROJECT_ID'] ?? '',
             storageBucket: dotenv.env['FIREBASE_STORAGE_BUCKET'] ?? '',
@@ -46,13 +46,15 @@ void main() async {
         : null,
   );
 
-  // Initialize Supabase in background (non-blocking — not needed for login)
-  // Saves ~3 seconds on cold start. Social features degrade gracefully if Supabase is down.
-  Supabase.initialize(
+  // Initialize Supabase with short timeout (needed for social features)
+  // Uses 1.5s timeout instead of 3s — enough for normal networks, fails fast on slow ones.
+  await Supabase.initialize(
     url: dotenv.env['SUPABASE_URL']!,
     publishableKey: dotenv.env['SUPABASE_ANON_KEY']!,
-  ).then((_) => appLogger.i('Supabase ready'))
-   .catchError((e) => appLogger.w('Supabase init failed (non-critical): $e'));
+  ).timeout(const Duration(milliseconds: 1500)).catchError((e) {
+    appLogger.w('Supabase init failed or timed out (social features may be unavailable): $e');
+  });
+
 
   // Activate Firebase App Check in background (non-blocking to avoid 2-10s startup delay)
   if (!kIsWeb) {
@@ -68,7 +70,7 @@ void main() async {
     });
   }
 
-  // Force dark status bar + hide system navigation bar completely
+  // Force dark status bar + transparent system navigation bar completely
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
@@ -77,7 +79,7 @@ void main() async {
     systemNavigationBarIconBrightness: Brightness.light,
     systemNavigationBarContrastEnforced: false,
   ));
-  // Show top status bar permanently, hide bottom navigation bar with sticky auto-hide
+  // Show both top status bar and bottom navigation bar (edge-to-edge)
   await SystemUiHelper.setCustomImmersiveMode();
   
   // Lock app to portrait mode only

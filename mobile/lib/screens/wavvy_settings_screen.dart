@@ -435,7 +435,10 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
       context: context,
       backgroundColor: AppColors.surfaceCard,
       builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24.0),
+        padding: EdgeInsets.only(
+          top: 24, left: 24, right: 24,
+          bottom: MediaQuery.of(context).viewPadding.bottom + 16,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -461,7 +464,10 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
       context: context,
       backgroundColor: AppColors.surfaceCard,
       builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24.0),
+        padding: EdgeInsets.only(
+          top: 24, left: 24, right: 24,
+          bottom: MediaQuery.of(context).viewPadding.bottom + 16,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

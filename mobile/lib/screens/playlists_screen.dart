@@ -107,7 +107,7 @@ class PlaylistsScreen extends StatelessWidget {
                 child: ListView.builder(
                   physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
                   cacheExtent: 500,
-                  padding: const EdgeInsets.only(left: 16, right: 16, bottom: 120),
+                  padding: EdgeInsets.only(left: 16, right: 16, bottom: 120 + MediaQuery.of(context).viewPadding.bottom),
                   itemCount: playlists.length + 1, // Liked Songs + Custom Playlists
                   itemBuilder: (context, index) {
                     if (index == 0) {

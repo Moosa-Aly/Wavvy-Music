@@ -133,6 +133,7 @@ class _LyricsScreenState extends State<LyricsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       extendBodyBehindAppBar: true,
+      extendBody: true,
       backgroundColor: AppColors.background,
       body: WavvyBackground(
         glowAlignment: const Alignment(0, 0), // Center ambient glow for karaoke feel

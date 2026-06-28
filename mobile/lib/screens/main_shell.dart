@@ -105,8 +105,9 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    // bottomInset is no longer needed since system nav is hidden
-    // final bottomInset = MediaQuery.of(context).viewPadding.bottom;
+    // Read the bottom padding (navigation bar height)
+    final bottomInset = MediaQuery.of(context).viewPadding.bottom;
+    
     return Scaffold(
       extendBody: true,
       resizeToAvoidBottomInset: false,
@@ -136,7 +137,7 @@ class _MainShellState extends State<MainShell> {
           Positioned(
             left: 0,
             right: 0,
-            bottom: 64, // Mini player positioned right above the bottom nav
+            bottom: 64 + bottomInset, // Mini player positioned right above the extended bottom nav
             child: MiniPlayer(
               onTap: _openNowPlaying,
             ),
@@ -149,6 +150,7 @@ class _MainShellState extends State<MainShell> {
             bottom: 0,
             child: Container(
               decoration: BoxDecoration(
+                color: const Color(0xFF131313),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.2),
@@ -157,15 +159,14 @@ class _MainShellState extends State<MainShell> {
                   ),
                 ],
               ),
+              padding: EdgeInsets.only(bottom: bottomInset, top: 4),
+              height: 64 + bottomInset,
+              alignment: Alignment.topCenter,
               child: Theme(
-                data: Theme.of(context).copyWith(
-                  splashColor: Colors.transparent,
-                  highlightColor: Colors.transparent,
-                ),
-                child: Container(
-                  height: 64,
-                  color: const Color(0xFF131313),
-                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  data: Theme.of(context).copyWith(
+                    splashColor: Colors.transparent,
+                    highlightColor: Colors.transparent,
+                  ),
                   child: BottomNavigationBar(
                     backgroundColor: Colors.transparent,
                     elevation: 0,
@@ -209,7 +210,6 @@ class _MainShellState extends State<MainShell> {
                     ],
                   ),
                 ),
-              ),
             ),
           ),
         ],

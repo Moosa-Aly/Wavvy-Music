@@ -9,18 +9,8 @@ class SystemUiHelper {
   /// On Android: uses native WindowInsetsControllerCompat via platform channel.
   /// On iOS: uses Flutter's edgeToEdge mode.
   static Future<void> setCustomImmersiveMode() async {
-    if (Platform.isAndroid) {
-      try {
-        await _channel.invokeMethod('setBottomNavHiddenSticky');
-      } catch (e) {
-        // Fallback: only show status bar, hide nav bar
-        await SystemChrome.setEnabledSystemUIMode(
-          SystemUiMode.manual,
-          overlays: [SystemUiOverlay.top],
-        );
-      }
-    } else {
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    }
+    // Show both status and navigation bars (they will be transparent)
+    // App renders behind them (edge-to-edge)
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
 }

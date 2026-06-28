@@ -101,6 +101,7 @@ class _EffectsScreenState extends State<EffectsScreen> with SingleTickerProvider
   Widget build(BuildContext context) {
     return Scaffold(
       extendBodyBehindAppBar: true,
+      extendBody: true,
       backgroundColor: AppColors.background,
       body: WavvyBackground(
         glowAlignment: Alignment.topRight,

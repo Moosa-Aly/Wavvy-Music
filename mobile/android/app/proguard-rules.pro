@@ -41,3 +41,9 @@
 -dontwarn com.google.android.play.core.splitcompat.**
 -dontwarn com.google.android.play.core.splitinstall.**
 -dontwarn com.google.android.play.core.tasks.**
+
+# -----------------------------------------------------
+# jaudiotagger (Desktop Java APIs not available on Android)
+# -----------------------------------------------------
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**

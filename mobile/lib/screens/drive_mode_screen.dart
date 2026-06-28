@@ -44,9 +44,6 @@ class _DriveModeScreenState extends State<DriveModeScreen>
     // Keep screen awake
     WakelockPlus.enable();
 
-    // Immersive mode — hide system bars
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-
     // Swipe feedback
     _swipeFeedbackController = AnimationController(
       vsync: this,
@@ -95,7 +92,6 @@ class _DriveModeScreenState extends State<DriveModeScreen>
 
   @override
   void dispose() {
-    SystemUiHelper.setCustomImmersiveMode();
     WakelockPlus.disable();
 
     _swipeFeedbackController.dispose();
@@ -142,6 +138,8 @@ class _DriveModeScreenState extends State<DriveModeScreen>
         : 0.0;
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
+      extendBody: true,
       backgroundColor: AppColors.background,
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,

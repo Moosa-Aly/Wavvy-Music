@@ -1,5 +1,6 @@
 package com.wavvy.music
 
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.core.view.WindowCompat
@@ -30,31 +31,33 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler(MetadataChannelHandler())
     }
 
+    // Apply immersive mode immediately so nav bar is hidden from the start.
+    // Status bar stays visible, nav bar hidden (swipe to reveal, auto-hides after 2-3s).
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyCustomImmersiveMode()
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) {
-            applyCustomImmersiveMode()
-        }
-    }
-
     private fun applyCustomImmersiveMode() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
+        // Force navigation bar to be fully transparent — no dark scrim
+        window.navigationBarColor = Color.TRANSPARENT
+        window.statusBarColor = Color.TRANSPARENT
+
+        // Disable the contrast-enforced dark scrim on Android 10+ (API 29+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
+
         val controller = WindowInsetsControllerCompat(window, window.decorView)
 
-        // Swipe se nav bar temporarily appear, phir 1-2 sec mein auto-hide
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        // Show both status and navigation bars (they will be transparent)
+        controller.show(WindowInsetsCompat.Type.systemBars())
 
-        // Status bar permanently visible
-        controller.show(WindowInsetsCompat.Type.statusBars())
-
-        // Navigation bar hidden (swipe to reveal, auto-hide)
-        controller.hide(WindowInsetsCompat.Type.navigationBars())
+        // Light icons on dark background
+        controller.isAppearanceLightNavigationBars = false
+        controller.isAppearanceLightStatusBars = false
     }
 }
