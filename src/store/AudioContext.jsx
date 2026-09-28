@@ -6,7 +6,7 @@ import { auth } from '../utils/firebase';
 
 import { get, set as idbSet, del as idbDel, keys as idbKeys, clear as idbClear } from 'idb-keyval';
 import { getTrackAudioUrl, isElectron, electronTrackToAppTrack } from '../utils/electronBridge';
-import { grantDriveFilePermission, getDriveStreamUrl, uploadFileToDrive } from '../utils/googleDrive';
+import { grantDriveFilePermission, getDriveStreamUrl, uploadFileToDrive, listDriveAudioFiles, updateDriveFileMetadata } from '../utils/googleDrive';
 
 export const AudioContext = createContext();
 
@@ -1317,11 +1317,35 @@ export const AudioProvider = ({ children }) => {
   const buildLibrary = (tracks) => {
     const library = {
       all: [],
+      rawAll: tracks, // Complete list of all physical files across all folders
       genres: {},
       artists: {}
     };
 
-    tracks.forEach((track) => {
+    // Sort so primary folders come before Downloads folder, ensuring primary file paths are kept in .all
+    const sortedTracks = [...tracks].sort((a, b) => {
+      const aIsDownload = (a.filePath || a.file?.path || a.file?._electronPath || '').toLowerCase().includes('downloads');
+      const bIsDownload = (b.filePath || b.file?.path || b.file?._electronPath || '').toLowerCase().includes('downloads');
+      if (aIsDownload && !bIsDownload) return 1;
+      if (!aIsDownload && bIsDownload) return -1;
+      return 0;
+    });
+
+    const seenTrackKeys = new Set();
+
+    sortedTracks.forEach((track) => {
+      const cleanTitle = (track.title || track.name || '').trim().toLowerCase();
+      const cleanArtist = (track.artist || UNKNOWN_ARTIST).trim().toLowerCase();
+      
+      const dedupKey = cleanTitle && cleanArtist && cleanArtist !== UNKNOWN_ARTIST.toLowerCase()
+        ? `${cleanArtist}:::${cleanTitle}`
+        : `${track.size || 0}:::${cleanTitle || track.originalName || track.name}`;
+
+      if (seenTrackKeys.has(dedupKey)) {
+        return;
+      }
+      seenTrackKeys.add(dedupKey);
+
       library.all.push(track);
 
       const genre = normalizeGenreLabel(track.genre);
@@ -1508,7 +1532,8 @@ export const AudioProvider = ({ children }) => {
     });
 
     setCategorizedLibrary((prev) => {
-      const updatedTracks = prev.all.map((track) => {
+      const baseTracks = prev.rawAll || prev.all;
+      const updatedTracks = baseTracks.map((track) => {
         if ((track.originalName || track.file?.name) !== trackName) return track;
         return {
           ...track,
@@ -1519,6 +1544,70 @@ export const AudioProvider = ({ children }) => {
       });
       return buildLibrary(updatedTracks);
     });
+
+    // Live Sync metadata changes to Google Drive if track exists on Drive
+    if (user) {
+      (async () => {
+        try {
+          const token = await getDriveToken(false, false);
+          if (!token) return;
+
+          const existingDriveFiles = await listDriveAudioFiles(token);
+          if (!existingDriveFiles || existingDriveFiles.length === 0) return;
+
+          const track = categorizedLibrary?.all?.find(t => (t.originalName || t.file?.name) === trackName);
+          const extMatch = (trackName || '').match(/\.[^/.]+$/);
+          const ext = extMatch ? extMatch[0] : '.mp3';
+
+          const finalTitle = cleanedTitle !== undefined ? cleanedTitle : (track?.title || trackName.replace(/\.[^/.]+$/, ''));
+          const finalArtist = cleanedArtist !== undefined ? cleanedArtist : (track?.artist || '');
+          const finalGenre = cleanedGenre !== undefined ? cleanedGenre : (track?.genre || '');
+
+          const cleanTrackName = trackName.replace(/\.[^/.]+$/, '').toLowerCase();
+          const targetDriveFile = existingDriveFiles.find(df => {
+            const dfName = (df.name || '').toLowerCase();
+            const dfClean = dfName.replace(/\.[^/.]+$/, '');
+            const dfOrig = (df.appProperties?.originalName || '').toLowerCase();
+            const dfOrigClean = dfOrig.replace(/\.[^/.]+$/, '');
+            const dfTitle = (df.appProperties?.title || '').toLowerCase();
+
+            if (dfName === trackName.toLowerCase() || dfClean === cleanTrackName) return true;
+            if (dfOrig && (dfOrig === trackName.toLowerCase() || dfOrigClean === cleanTrackName)) return true;
+            if (track?.title && dfTitle === track.title.toLowerCase()) return true;
+            return false;
+          });
+
+          if (targetDriveFile) {
+            let newDriveName = null;
+            if (finalTitle) {
+              if (finalArtist && finalArtist !== UNKNOWN_ARTIST) {
+                newDriveName = `${finalArtist} - ${finalTitle}${ext}`;
+              } else {
+                newDriveName = `${finalTitle}${ext}`;
+              }
+            }
+
+            const appProperties = {
+              ...(targetDriveFile.appProperties || {}),
+              originalName: targetDriveFile.appProperties?.originalName || trackName,
+              ...(finalTitle ? { title: finalTitle } : {}),
+              ...(finalArtist && finalArtist !== UNKNOWN_ARTIST ? { artist: finalArtist } : {}),
+              ...(finalGenre && finalGenre !== 'Unknown' ? { genre: finalGenre } : {}),
+            };
+
+            await updateDriveFileMetadata(targetDriveFile.id, token, {
+              name: newDriveName || targetDriveFile.name,
+              appProperties,
+            });
+
+            console.log(`[Drive Live Sync] Updated metadata on Drive for "${targetDriveFile.name}" -> "${newDriveName}"`);
+            window.dispatchEvent(new CustomEvent('wavvy:drive-sync-complete'));
+          }
+        } catch (err) {
+          console.warn('[Drive Live Sync] Background metadata sync to Drive failed:', err);
+        }
+      })();
+    }
   };
 
   // Direct library setter for Electron (skips metadata parsing since IPC already did it)
@@ -1709,14 +1798,42 @@ export const AudioProvider = ({ children }) => {
       if (!automatic) console.warn('Google Drive sync: please log in first');
       return { success: false, message: 'Please log in first' };
     }
-    const candidateFiles = files && files.length > 0 ? files : localAudioFiles;
+    let candidateFiles = files && files.length > 0 ? files : localAudioFiles;
     if (!candidateFiles || candidateFiles.length === 0) {
       return { success: false, message: 'No local audio files to sync' };
     }
+
+    // Never auto-upload files from the dedicated Downloads folder (they originated from Drive)
+    if (automatic) {
+      const downloadsFolder = folders.find(f => {
+        const name = (f.name || '').toLowerCase();
+        const folderBase = name.split(/[/\\]/).pop().toLowerCase();
+        return folderBase === 'downloads' || name === 'downloads';
+      });
+      const downloadsFolderId = downloadsFolder?.id;
+      const downloadsPath = downloadsFolder?.dirHandle?.path?.toLowerCase();
+
+      candidateFiles = candidateFiles.filter(item => {
+        const file = item.file || item;
+        const folderId = item.folderId || file.folderId;
+        if (downloadsFolderId && folderId === downloadsFolderId) return false;
+        const filePath = (file.path || file._electronPath || item.filePath || '').toLowerCase();
+        if (downloadsPath && filePath.startsWith(downloadsPath)) return false;
+        if (filePath.includes('\\downloads\\') || filePath.includes('/downloads/')) return false;
+        return true;
+      });
+
+      if (candidateFiles.length === 0) {
+        return { success: true, count: 0, message: 'All candidate files are from Downloads folder' };
+      }
+    }
+
     if (isSyncingDrive) return { success: false, message: 'Sync already in progress' };
 
     setIsSyncingDrive(true);
-    setDriveSyncStatus(automatic ? 'Auto-uploading new tracks...' : 'Syncing new tracks...');
+    if (!automatic) {
+      setDriveSyncStatus('Syncing new tracks...');
+    }
 
     try {
       let token = await getDriveToken(false, !automatic);
@@ -1802,10 +1919,16 @@ export const AudioProvider = ({ children }) => {
         const msg = skippedDuplicates > 0 
           ? `Drive already up to date (${skippedDuplicates} already synced)` 
           : 'Drive already up to date';
-        setDriveSyncStatus(msg);
-        if (!automatic) window.setTimeout(() => setDriveSyncStatus(''), 2500);
+        if (!automatic) {
+          setDriveSyncStatus(msg);
+          window.setTimeout(() => setDriveSyncStatus(''), 2500);
+        }
         setIsSyncingDrive(false);
         return { success: true, count: 0, message: msg };
+      }
+
+      if (automatic) {
+        setDriveSyncStatus(`Auto-uploading ${filesToUpload.length} new track${filesToUpload.length === 1 ? '' : 's'}...`);
       }
 
       const totalBytes = filesToUpload.reduce((sum, item) => {
@@ -1901,9 +2024,13 @@ export const AudioProvider = ({ children }) => {
       }
       const uploadedCount = filesToUpload.length - skippedCount;
       const skippedMsg = skippedCount > 0 ? ` (${skippedCount} duplicate${skippedCount === 1 ? '' : 's'} skipped)` : '';
-      const finalMsg = `${uploadedCount} track${uploadedCount === 1 ? '' : 's'} synced to Drive${skippedMsg}`;
-      setDriveSyncStatus(finalMsg);
-      window.setTimeout(() => setDriveSyncStatus(''), 3000);
+      const finalMsg = automatic
+        ? `Auto-uploaded ${uploadedCount} new track${uploadedCount === 1 ? '' : 's'}`
+        : `${uploadedCount} track${uploadedCount === 1 ? '' : 's'} synced to Drive${skippedMsg}`;
+      if (!automatic || uploadedCount > 0) {
+        setDriveSyncStatus(finalMsg);
+        window.setTimeout(() => setDriveSyncStatus(''), 3000);
+      }
       // Signal FolderBrowser to invalidate its Drive files cache
       window.dispatchEvent(new CustomEvent('wavvy:drive-sync-complete'));
       return { success: true, count: uploadedCount, message: finalMsg };
@@ -1913,17 +2040,18 @@ export const AudioProvider = ({ children }) => {
         localStorage.removeItem('wavvy_drive_token');
         localStorage.removeItem('wavvy_drive_token_expires_at');
         setDriveSyncStatus('Session expired. Please reconnect in settings.');
-      } else {
+        window.setTimeout(() => setDriveSyncStatus(''), 5000);
+      } else if (!automatic) {
         setDriveSyncStatus('Drive sync failed');
+        window.setTimeout(() => setDriveSyncStatus(''), 5000);
       }
-      window.setTimeout(() => setDriveSyncStatus(''), 5000);
       return { success: false, message: err.message };
     } finally {
       setIsSyncingDrive(false);
     }
   };
 
-  // Background Auto-Upload Engine (Real-time and 12-hour schedules)
+  // Background Auto-Upload Engine (Real-time with 60s buffer and 12-hour schedules)
   useEffect(() => {
     if (
       !settings.autoUpload ||
@@ -1946,20 +2074,42 @@ export const AudioProvider = ({ children }) => {
         }
       }
 
+      // Exclude Downloads folder from auto-upload candidates
+      const downloadsFolder = folders.find(f => {
+        const name = (f.name || '').toLowerCase();
+        const folderBase = name.split(/[/\\]/).pop().toLowerCase();
+        return folderBase === 'downloads' || name === 'downloads';
+      });
+      const downloadsFolderId = downloadsFolder?.id;
+      const downloadsPath = downloadsFolder?.dirHandle?.path?.toLowerCase();
+
+      const autoUploadCandidates = localAudioFiles.filter(item => {
+        const file = item.file || item;
+        const folderId = item.folderId || file.folderId;
+        if (downloadsFolderId && folderId === downloadsFolderId) return false;
+        const filePath = (file.path || file._electronPath || item.filePath || '').toLowerCase();
+        if (downloadsPath && filePath.startsWith(downloadsPath)) return false;
+        if (filePath.includes('\\downloads\\') || filePath.includes('/downloads/')) return false;
+        return true;
+      });
+
+      if (autoUploadCandidates.length === 0) return;
+
       // Check if there are any un-uploaded local files
       const uploadedFiles = readUploadedFiles();
-      const hasUnuploaded = localAudioFiles.some((f) => !uploadedFiles.has(getUploadKey(f)));
+      const hasUnuploaded = autoUploadCandidates.some((f) => !uploadedFiles.has(getUploadKey(f)));
       if (!hasUnuploaded) return;
 
-      const signature = `${settings.syncFrequency}:${localAudioFiles.map(getUploadKey).join('|')}`;
+      const signature = `${settings.syncFrequency}:${autoUploadCandidates.map(getUploadKey).join('|')}`;
       if (autoSyncSignatureRef.current === signature) return;
       autoSyncSignatureRef.current = signature;
 
       syncToDrive({ automatic: true });
     };
 
-    // Debounce initial check after library loads
-    const timer = setTimeout(checkAndRunSync, 4000);
+    // 60-second quiet buffer for Real-time sync, giving users time to edit details
+    const bufferDelayMs = settings.syncFrequency === 'realtime' ? 60000 : 15000;
+    const timer = setTimeout(checkAndRunSync, bufferDelayMs);
 
     // If 12h frequency, run a background heartbeat every 15 minutes to check if 12h elapsed
     let interval = null;
@@ -1971,7 +2121,7 @@ export const AudioProvider = ({ children }) => {
       clearTimeout(timer);
       if (interval) clearInterval(interval);
     };
-  }, [settings.autoUpload, settings.syncFrequency, user, localAudioFiles]);
+  }, [settings.autoUpload, settings.syncFrequency, user, localAudioFiles, folders, metadataOverrides]);
 
   const playTrack = async (track, contextName = "Local File", contextId = null) => {
     // track could be a raw File (from legacy code) or a parsed trackObj

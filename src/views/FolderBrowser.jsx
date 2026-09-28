@@ -144,11 +144,12 @@ const FolderBrowser = () => {
 
   const getFolderTracks = (folder) => {
     if (!folder) return [];
-    const enriched = (categorizedLibrary?.all || []).filter(t => t.folderId === folder.id);
+    const list = categorizedLibrary?.rawAll || categorizedLibrary?.all || [];
+    const enriched = list.filter(t => t.folderId === folder.id);
     if (enriched.length > 0) return enriched;
 
     return (folder.files || []).map(f => {
-      const match = (categorizedLibrary?.all || []).find(t => (t.originalName || t.file?.name) === f.name);
+      const match = list.find(t => (t.originalName || t.file?.name) === f.name);
       return match || f;
     });
   };
@@ -221,7 +222,7 @@ const FolderBrowser = () => {
         
         // Remove any existing tracks that belong to a replaced folder (same name → same id after addFolder),
         // then append the new tracks. folderId ensures perfect separation.
-        const existingTracks = categorizedLibrary.all.filter(t => t.folderId !== folder.id);
+        const existingTracks = (categorizedLibrary?.rawAll || categorizedLibrary?.all || []).filter(t => t.folderId !== folder.id);
         setElectronLibrary([...existingTracks, ...appTracks]);
         
         setActiveTab('local');
@@ -258,7 +259,7 @@ const FolderBrowser = () => {
           appTracks.forEach((t) => {
             t.folderId = folder.id;
           });
-          const existingTracks = categorizedLibrary.all.filter((t) => t.folderId !== folder.id);
+          const existingTracks = (categorizedLibrary?.rawAll || categorizedLibrary?.all || []).filter((t) => t.folderId !== folder.id);
           setElectronLibrary([...existingTracks, ...appTracks]);
         }
         return;
@@ -576,7 +577,7 @@ const FolderBrowser = () => {
           }
 
           // Merge tracks into electron library
-          const otherTracks = (categorizedLibrary?.all || []).filter(t => t.folderId !== targetFolderId);
+          const otherTracks = (categorizedLibrary?.rawAll || categorizedLibrary?.all || []).filter(t => t.folderId !== targetFolderId);
           setElectronLibrary([...otherTracks, ...appTracks]);
 
           // Track is now on disk in Downloads folder, so isDriveTrackDownloaded() matches it automatically.
@@ -610,8 +611,9 @@ const FolderBrowser = () => {
   // Get tracks for the active folder
   const getActiveFolderTracks = () => {
     if (!activeFolder) return [];
-    // We now use the unique folderId assigned to each track to perfectly match it to its folder
-    return categorizedLibrary.all.filter(t => t.folderId === activeFolder.id);
+    // Use rawAll (un-deduped) so per-folder view shows every physical file in that folder
+    const list = categorizedLibrary?.rawAll || categorizedLibrary?.all || [];
+    return list.filter(t => t.folderId === activeFolder.id);
   };
 
   const renderFolderList = () => (
@@ -1091,8 +1093,8 @@ const FolderBrowser = () => {
               ) : (!showAllDriveFiles && driveFiles.filter(file => !isDriveTrackDownloaded(file)).length === 0) ? (
                 <div className="empty-state-library">
                   <span className="material-symbols-outlined text-4xl text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>cloud_done</span>
-                  <p>All Google Drive tracks downloaded!</p>
-                  <p className="hint">View them in your Local Tracks → Downloads folder.</p>
+                  <p>All Tracks Downloaded</p>
+                  <p className="hint">Available offline in your Downloads library.</p>
                   <button
                     type="button"
                     className="drive-filter-pill active"
@@ -1100,7 +1102,7 @@ const FolderBrowser = () => {
                     onClick={() => setShowAllDriveFiles(true)}
                   >
                     <span className="material-symbols-outlined">visibility</span>
-                    <span>Show All Files ({driveFiles.length})</span>
+                    <span>View All Tracks ({driveFiles.length})</span>
                   </button>
                 </div>
               ) : (

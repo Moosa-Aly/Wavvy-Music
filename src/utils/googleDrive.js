@@ -181,3 +181,26 @@ export const getDriveStreamUrl = (fileId, accessToken) => {
   if (!fileId) return null;
   return `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&access_token=${accessToken}`;
 };
+
+export const updateDriveFileMetadata = async (fileId, accessToken, { name, appProperties } = {}) => {
+  const bodyData = {};
+  if (name) bodyData.name = name;
+  if (appProperties) bodyData.appProperties = appProperties;
+
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}`, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(bodyData),
+  });
+
+  if (!res.ok) {
+    const errorText = await res.text().catch(() => '');
+    throw new Error(`Failed to update Drive file metadata (${res.status}): ${errorText}`);
+  }
+
+  return res.json();
+};
+
