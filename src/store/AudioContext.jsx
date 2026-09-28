@@ -1814,6 +1814,7 @@ export const AudioProvider = ({ children }) => {
       }, 0);
       let uploadedBytes = 0;
       let skippedCount = 0;
+      const uploadedFiles = readUploadedFiles();
 
       for (let fileIndex = 0; fileIndex < filesToUpload.length; fileIndex += 1) {
         const item = filesToUpload[fileIndex];
@@ -1915,6 +1916,7 @@ export const AudioProvider = ({ children }) => {
       } else {
         setDriveSyncStatus('Drive sync failed');
       }
+      window.setTimeout(() => setDriveSyncStatus(''), 5000);
       return { success: false, message: err.message };
     } finally {
       setIsSyncingDrive(false);

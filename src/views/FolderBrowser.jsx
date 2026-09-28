@@ -557,10 +557,9 @@ const FolderBrowser = () => {
           const otherTracks = (categorizedLibrary?.all || []).filter(t => t.folderId !== targetFolderId);
           setElectronLibrary([...otherTracks, ...appTracks]);
 
-          // Mark downloaded to prevent re-downloads and remove from Google Drive view
+          // Mark downloaded so isDriveTrackDownloaded() shows the "Downloaded" badge.
+          // Do NOT remove from driveFiles — the track stays visible with its downloaded status.
           markDriveTrackDownloaded(driveFile);
-          setDriveFiles(prev => prev.filter(f => f.id !== driveFile.id));
-          driveFilesCache = driveFilesCache.filter(f => f.id !== driveFile.id);
 
           setDownloadStatus(`Saved to Downloads folder!`);
         } else {
@@ -573,9 +572,8 @@ const FolderBrowser = () => {
         a.download = driveFile.name;
         a.click();
         URL.revokeObjectURL(url);
+        // Mark downloaded — track stays in the Drive list with a "Downloaded" badge
         markDriveTrackDownloaded(driveFile);
-        setDriveFiles(prev => prev.filter(f => f.id !== driveFile.id));
-        driveFilesCache = driveFilesCache.filter(f => f.id !== driveFile.id);
         setDownloadStatus(`Download complete`);
       }
       setTimeout(() => setDownloadStatus(''), 3500);
