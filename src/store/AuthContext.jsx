@@ -476,6 +476,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('wavvy_drive_quota');
     localStorage.removeItem('wavvy_active_sessions');
     localStorage.removeItem('wavvy_current_session_id');
+    localStorage.removeItem('wavvy_downloaded_drive_tracks');
   };
 
   return (

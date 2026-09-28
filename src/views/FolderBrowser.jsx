@@ -32,28 +32,13 @@ const saveStoredDriveFiles = (uid, files) => {
     console.warn('Failed to cache drive files:', e);
   }
 };
+// Legacy key cleanup: remove stale cross-account downloaded tracks cache
+try {
+  localStorage.removeItem('wavvy_downloaded_drive_tracks');
+} catch {
+  /* ignore */
+}
 
-const DOWNLOADED_DRIVE_TRACKS_KEY = 'wavvy_downloaded_drive_tracks';
-
-const readDownloadedDriveTracks = () => {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(DOWNLOADED_DRIVE_TRACKS_KEY) || '[]'));
-  } catch {
-    return new Set();
-  }
-};
-
-const markDriveTrackDownloaded = (driveFile) => {
-  try {
-    const downloadedSet = readDownloadedDriveTracks();
-    if (driveFile.id) downloadedSet.add(driveFile.id);
-    if (driveFile.name) downloadedSet.add(driveFile.name.toLowerCase());
-    if (driveFile.appProperties?.title) downloadedSet.add(driveFile.appProperties.title.toLowerCase());
-    localStorage.setItem(DOWNLOADED_DRIVE_TRACKS_KEY, JSON.stringify([...downloadedSet]));
-  } catch (e) {
-    console.warn('Failed to mark drive track as downloaded:', e);
-  }
-};
 
 const FolderBrowser = () => {
   const { user, getDriveToken } = useContext(AuthContext);
@@ -101,6 +86,12 @@ const FolderBrowser = () => {
   const [selectedTrackKeys, setSelectedTrackKeys] = useState(new Set());
   const [expandedFolderIds, setExpandedFolderIds] = useState(new Set());
   const [showAllDriveFiles, setShowAllDriveFiles] = useState(false);
+  const [sessionDownloadedIds, setSessionDownloadedIds] = useState(() => new Set());
+
+  const markSessionTrackDownloaded = (trackId) => {
+    if (!trackId) return;
+    setSessionDownloadedIds(prev => new Set([...prev, trackId]));
+  };
 
   useEffect(() => {
     if (!openTrackMenu) return undefined;
@@ -376,35 +367,66 @@ const FolderBrowser = () => {
   };
 
   const isDriveTrackDownloaded = (driveFile) => {
-    // 1. Check if user has a dedicated "Downloads" folder and if the track is in it
-    const downloadsFolder = folders.find(f => f.name.toLowerCase() === 'downloads');
-    const downloadFiles = downloadsFolder?.files || [];
+    if (!driveFile) return false;
 
-    const driveCleanName = (driveFile.name || '').replace(/\.[^/.]+$/, '').toLowerCase();
-    const driveTitle = (driveFile.appProperties?.title || '').toLowerCase();
+    // 1. In-memory session check (e.g. freshly downloaded in browser mode)
+    if (sessionDownloadedIds.has(driveFile.id)) return true;
 
-    const inDownloadsFolder = downloadFiles.some(t => {
-      const tOriginal = (t.originalName || '').toLowerCase();
-      const tFileName = (t.file?.name || '').toLowerCase();
-      const tTitle = (t.title || '').toLowerCase();
-
-      if (tOriginal && (tOriginal === (driveFile.name || '').toLowerCase() || tOriginal === driveCleanName)) return true;
-      if (tFileName && (tFileName === (driveFile.name || '').toLowerCase() || tFileName === driveCleanName)) return true;
-      if (driveTitle && tTitle === driveTitle) return true;
-      return false;
+    // 2. Strict Downloads folder comparison on disk
+    const downloadsFolder = folders.find(f => {
+      const name = (f.name || '').toLowerCase();
+      const folderBase = name.split(/[/\\]/).pop().toLowerCase();
+      return folderBase === 'downloads' || name === 'downloads';
     });
 
-    if (inDownloadsFolder) return true;
+    const downloadFiles = downloadsFolder?.files || [];
+    if (downloadFiles.length === 0) return false;
 
-    // 2. Also check if it was marked as downloaded in this session and downloads folder exists
-    if (downloadsFolder) {
-      const downloadedSet = readDownloadedDriveTracks();
-      if (driveFile.id && downloadedSet.has(driveFile.id)) return true;
-      if (driveFile.name && downloadedSet.has(driveFile.name.toLowerCase())) return true;
-      if (driveFile.appProperties?.title && downloadedSet.has(driveFile.appProperties.title.toLowerCase())) return true;
-    }
+    const driveName = (driveFile.name || '').toLowerCase().trim();
+    const driveCleanName = driveName.replace(/\.[^/.]+$/, '').trim();
+    const driveTitle = (driveFile.appProperties?.title || '').toLowerCase().trim();
+    const driveArtist = (driveFile.appProperties?.artist || '').toLowerCase().trim();
+    const driveOrig = (driveFile.appProperties?.originalName || '').toLowerCase().trim();
+    const driveOrigClean = driveOrig.replace(/\.[^/.]+$/, '').trim();
 
-    return false;
+    return downloadFiles.some(t => {
+      const tOriginal = (t.originalName || '').toLowerCase().trim();
+      const tOriginalClean = tOriginal.replace(/\.[^/.]+$/, '').trim();
+      const tFileName = (t.file?.name || '').toLowerCase().trim();
+      const tFileNameClean = tFileName.replace(/\.[^/.]+$/, '').trim();
+      const tTitle = (t.title || '').toLowerCase().trim();
+      const tArtist = (t.artist || '').toLowerCase().trim();
+
+      // Tier 1: Original file name or raw name match
+      if (tOriginal && (tOriginal === driveName || tOriginalClean === driveCleanName)) return true;
+      if (tFileName && (tFileName === driveName || tFileNameClean === driveCleanName)) return true;
+      if (driveOrig && (driveOrig === tOriginal || driveOrigClean === tOriginalClean || driveOrig === tFileName || driveOrigClean === tFileNameClean)) return true;
+
+      // Tier 2: Title & Artist match
+      if (driveTitle && tTitle && driveTitle !== 'unknown' && driveTitle === tTitle) {
+        const isDriveArtistKnown = driveArtist && driveArtist !== 'unknown artist' && driveArtist !== 'google drive';
+        const isLocalArtistKnown = tArtist && tArtist !== 'unknown artist';
+        if (isDriveArtistKnown && isLocalArtistKnown) {
+          if (driveArtist === tArtist) return true;
+        } else {
+          return true;
+        }
+      }
+
+      // Tier 3: Substring match only for specific, unambiguous titles (> 3 chars)
+      if (driveTitle && driveTitle.length > 3 && driveTitle !== 'unknown') {
+        if (tFileNameClean.includes(driveTitle) || tOriginalClean.includes(driveTitle)) {
+          return true;
+        }
+      }
+      if (tTitle && tTitle.length > 3 && tTitle !== 'unknown') {
+        if (driveCleanName.includes(tTitle) || driveOrigClean.includes(tTitle)) {
+          return true;
+        }
+      }
+
+      return false;
+    });
   };
 
   const handleOpenSyncModal = (defaultFolder = null) => {
@@ -557,9 +579,8 @@ const FolderBrowser = () => {
           const otherTracks = (categorizedLibrary?.all || []).filter(t => t.folderId !== targetFolderId);
           setElectronLibrary([...otherTracks, ...appTracks]);
 
-          // Mark downloaded so isDriveTrackDownloaded() shows the "Downloaded" badge.
-          // Do NOT remove from driveFiles — the track stays visible with its downloaded status.
-          markDriveTrackDownloaded(driveFile);
+          // Track is now on disk in Downloads folder, so isDriveTrackDownloaded() matches it automatically.
+          markSessionTrackDownloaded(driveFile.id);
 
           setDownloadStatus(`Saved to Downloads folder!`);
         } else {
@@ -572,8 +593,8 @@ const FolderBrowser = () => {
         a.download = driveFile.name;
         a.click();
         URL.revokeObjectURL(url);
-        // Mark downloaded — track stays in the Drive list with a "Downloaded" badge
-        markDriveTrackDownloaded(driveFile);
+        // Mark downloaded in session state
+        markSessionTrackDownloaded(driveFile.id);
         setDownloadStatus(`Download complete`);
       }
       setTimeout(() => setDownloadStatus(''), 3500);
