@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import electron from 'vite-plugin-electron'
 import renderer from 'vite-plugin-electron-renderer'
-import { cpSync, watchFile } from 'fs'
+import { copyFileSync, mkdirSync, watchFile } from 'fs'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
 
@@ -29,7 +29,14 @@ function electronMediaGuard() {
 electronMediaGuard.postcss = true
 
 function copyElectronPreload() {
-  const copy = () => cpSync(preloadSrc, preloadDest)
+  const copy = () => {
+    try {
+      mkdirSync(dirname(preloadDest), { recursive: true })
+      copyFileSync(preloadSrc, preloadDest)
+    } catch (e) {
+      console.warn('Preload copy warning:', e.message)
+    }
+  }
 
   return {
     name: 'copy-electron-preload',

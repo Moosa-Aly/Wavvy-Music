@@ -47,8 +47,8 @@ void main() async {
   );
 
   // Initialize Supabase with short timeout (needed for social features)
-  // Uses 1.5s timeout instead of 3s — enough for normal networks, fails fast on slow ones.
-  await Supabase.initialize(
+  // Supabase init is fire-and-forget so it doesn't block the splash screen
+  Supabase.initialize(
     url: dotenv.env['SUPABASE_URL']!,
     publishableKey: dotenv.env['SUPABASE_ANON_KEY']!,
   ).timeout(const Duration(milliseconds: 1500)).catchError((e) {
@@ -162,6 +162,19 @@ class WavvyMusicApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
       home: const AuthGate(),
+      builder: (context, child) {
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: const SystemUiOverlayStyle(
+            systemNavigationBarColor: Colors.transparent,
+            systemNavigationBarDividerColor: Colors.transparent,
+            systemNavigationBarIconBrightness: Brightness.light,
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.light,
+            systemNavigationBarContrastEnforced: false,
+          ),
+          child: child!,
+        );
+      },
     );
   }
 }
@@ -173,23 +186,32 @@ class AuthGate extends StatelessWidget {
   Widget build(BuildContext context) {
     final authService = Provider.of<AuthService>(context);
 
-    if (authService.isLoading) {
-      return const SplashLoadingScreen();
-    }
-
-    if (authService.hasSkippedAuth || authService.firebaseUser != null) {
-      if (!authService.hasSkippedAuth && authService.firebaseUser != null && authService.needsProfileSetup) {
-        return const ProfileSetupScreen();
+    Widget _buildCurrentScreen() {
+      if (authService.isLoading) {
+        return const SplashLoadingScreen(key: ValueKey('splash'));
       }
 
-      if (authService.onboardingCompleted) {
-        return const MainShell();
-      } else {
-        return const OnboardingScreen();
+      if (authService.hasSkippedAuth || authService.firebaseUser != null) {
+        if (!authService.hasSkippedAuth && authService.firebaseUser != null && authService.needsProfileSetup) {
+          return const ProfileSetupScreen(key: ValueKey('profile_setup'));
+        }
+
+        if (authService.onboardingCompleted) {
+          return const MainShell(key: ValueKey('main_shell'));
+        } else {
+          return const OnboardingScreen(key: ValueKey('onboarding'));
+        }
       }
+
+      return const LoginScreen(key: ValueKey('login'));
     }
 
-    return const LoginScreen();
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 600),
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      child: _buildCurrentScreen(),
+    );
   }
 }
 
@@ -232,7 +254,7 @@ class _SplashLoadingScreenState extends State<SplashLoadingScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.surfaceContainerLowest,
       body: Center(
         child: AnimatedBuilder(
           animation: _controller,

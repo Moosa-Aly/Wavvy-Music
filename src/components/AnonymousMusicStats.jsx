@@ -13,7 +13,10 @@ const AnonymousMusicStats = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
 
     const fetchAnonymousStats = async () => {
       setLoading(true);
@@ -130,6 +133,24 @@ const AnonymousMusicStats = () => {
       setShareEnabled(!shareEnabled); // Revert on error
     }
   };
+
+  if (!user) {
+    return (
+      <div className="anonymous-music-stats" style={{ padding: 0, background: 'none', border: 'none', alignSelf: 'start', opacity: 0.65 }}>
+        <div className="sharing-toggle" style={{ margin: 0 }}>
+          <div className="toggle-info">
+            <span className="toggle-label">Share Anonymous Stats</span>
+            <span className="toggle-status" style={{ fontSize: '12px' }}>
+              Sign in to enable
+            </span>
+          </div>
+          <button className="toggle-button disabled" disabled style={{ opacity: 0.5, cursor: 'not-allowed' }}>
+            <div className="toggle-slider" />
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

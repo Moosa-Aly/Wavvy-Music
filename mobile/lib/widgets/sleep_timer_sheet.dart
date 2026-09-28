@@ -93,7 +93,8 @@ class _SleepTimerSheetState extends State<SleepTimerSheet> {
   }
 
   Widget _buildInactiveState(BuildContext context) {
-    return ClipRRect(
+    return RepaintBoundary(
+      child: ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
@@ -185,11 +186,13 @@ class _SleepTimerSheetState extends State<SleepTimerSheet> {
               ),
             ),
           ),
+          SizedBox(height: MediaQuery.of(context).padding.bottom),
         ],
       ),
     ),
       ),
-    );
+    ),
+  );
   }
 
   Widget _buildPresetTile(BuildContext context, int minutes) {
@@ -223,7 +226,8 @@ class _SleepTimerSheetState extends State<SleepTimerSheet> {
   Widget _buildActiveState(BuildContext context, SleepTimerService timer) {
     final isFading = timer.isFadingOut;
     
-    return ClipRRect(
+    return RepaintBoundary(
+      child: ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
@@ -337,11 +341,13 @@ class _SleepTimerSheetState extends State<SleepTimerSheet> {
               ),
             ],
           ),
+          SizedBox(height: MediaQuery.of(context).padding.bottom),
         ],
       ),
     ),
       ),
-    );
+    ),
+  );
   }
 }
 

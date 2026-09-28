@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../utils/page_transitions.dart';
@@ -167,6 +169,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _buildActions(BuildContext context) {
+    final isConnected = Provider.of<AuthService>(context, listen: false).isGoogleConnected;
+
     return Column(
       children: [
         // Primary: Scan Device
@@ -181,23 +185,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           },
         ),
 
-        const SizedBox(height: 24),
+        if (isConnected) ...[
+          const SizedBox(height: 24),
 
-        // Divider with "or"
-        _buildDividerRow(),
+          // Divider with "or"
+          _buildDividerRow(),
 
-        const SizedBox(height: 24),
+          const SizedBox(height: 24),
 
-        // Secondary: Sync from Google Drive
-        _SecondaryButton(
-          label: 'Sync from Google Drive',
-          onTap: () {
-            Navigator.pushReplacement(
-              context,
-              CinematicPageRoute(page: const ScanningScreen(scanType: 'drive')),
-            );
-          },
-        ),
+          // Secondary: Sync from Google Drive
+          _SecondaryButton(
+            label: 'Sync from Google Drive',
+            onTap: () {
+              Navigator.pushReplacement(
+                context,
+                CinematicPageRoute(page: const ScanningScreen(scanType: 'drive')),
+              );
+            },
+          ),
+        ],
       ],
     );
   }

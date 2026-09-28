@@ -12,6 +12,7 @@ import '../models/lyric_line.dart';
 import 'lyrics_screen.dart';
 import 'effects_screen.dart';
 import '../utils/app_haptics.dart';
+import '../utils/page_transitions.dart';
 import '../widgets/queue_sheet.dart';
 import '../widgets/playlist_selection_sheet.dart';
 import '../widgets/volume_slider_popup.dart';
@@ -20,6 +21,7 @@ import '../widgets/sleep_timer_sheet.dart';
 import '../services/sleep_timer_service.dart';
 import '../services/chameleon_theme_service.dart';
 import 'drive_mode_screen.dart';
+import '../services/room_service.dart';
 
 class NowPlayingScreen extends StatefulWidget {
   const NowPlayingScreen({super.key});
@@ -210,6 +212,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     final currentTrack = context.select<AudioPlayerService, SongModel?>((a) => a.currentTrack);
     final isLiked = context.select<MusicService, bool>((m) => currentTrack != null && m.isSongLiked(currentTrack.id));
     final chameleon = Provider.of<ChameleonThemeService>(context);
+    final roomService = context.watch<RoomService>();
+    final isGuest = roomService.roomCode != null && !roomService.isHosting;
     
     final screenHeight = MediaQuery.of(context).size.height;
     final screenWidth = MediaQuery.of(context).size.width;
@@ -288,12 +292,12 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         // Seek bar
-                        _buildSeekBar(audioService, chameleon),
+                        _buildSeekBar(audioService, chameleon, isGuest),
 
                         const SizedBox(height: 16),
 
                         // Main Controls
-                        _buildMainControls(audioService, chameleon),
+                        _buildMainControls(audioService, chameleon, isGuest),
 
                         const SizedBox(height: 24),
 
@@ -404,22 +408,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   onPressed: () {
                     AppHaptics.mediumImpact(context);
                     Navigator.of(context).push(
-                      PageRouteBuilder(
-                        transitionDuration: const Duration(milliseconds: 600),
-                        reverseTransitionDuration: const Duration(milliseconds: 400),
-                        pageBuilder: (context, animation, secondaryAnimation) =>
-                            const DriveModeScreen(),
-                        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-                          final curved = CurvedAnimation(
-                            parent: animation,
-                            curve: Curves.easeOutExpo,
-                          );
-                          return ScaleTransition(
-                            scale: Tween<double>(begin: 0.85, end: 1.0).animate(curved),
-                            child: FadeTransition(opacity: curved, child: child),
-                          );
-                        },
-                      ),
+                      SmoothPageRoute(page: const DriveModeScreen()),
                     );
                   },
                   icon: const Icon(
@@ -434,26 +423,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   constraints: const BoxConstraints(),
                   onPressed: () {
                     Navigator.of(context).push(
-                      PageRouteBuilder(
-                        transitionDuration: const Duration(milliseconds: 500),
-                        reverseTransitionDuration: const Duration(milliseconds: 400),
-                        pageBuilder: (context, animation, secondaryAnimation) =>
-                            const EffectsScreen(),
-                        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-                          final curved = CurvedAnimation(
-                            parent: animation,
-                            curve: Curves.easeOutCubic,
-                            reverseCurve: Curves.easeInCubic,
-                          );
-                          return SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(1, 0), // Slide from right
-                              end: Offset.zero,
-                            ).animate(curved),
-                            child: child,
-                          );
-                        },
-                      ),
+                      SmoothPageRoute(page: const EffectsScreen()),
                     );
                   },
                   icon: const Icon(
@@ -469,8 +439,6 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
       ),
     );
   }
-
-
 
   Widget _buildVinylSection(double discSize, SongModel? currentTrack, ChameleonThemeService chameleon) {
     final songName = currentTrack?.title ?? 'WAVVY MUSIC';
@@ -742,7 +710,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     );
   }
 
-  Widget _buildSeekBar(AudioPlayerService audioService, ChameleonThemeService chameleon) {
+  Widget _buildSeekBar(AudioPlayerService audioService, ChameleonThemeService chameleon, bool isGuest) {
     return Selector<AudioPlayerService, (Duration, Duration)>(
       selector: (context, audio) => (audio.position, audio.duration),
       builder: (context, data, child) {
@@ -760,14 +728,14 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   trackHeight: 3,
                   thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
                   overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-                  activeTrackColor: chameleon.accentColor,
-                  inactiveTrackColor: AppColors.surfaceContainerHigh,
-                  thumbColor: AppColors.primary,
+                  activeTrackColor: isGuest ? AppColors.surfaceContainerHigh : chameleon.accentColor,
+                  inactiveTrackColor: isGuest ? AppColors.surfaceContainerLowest : AppColors.surfaceContainerHigh,
+                  thumbColor: isGuest ? AppColors.onSurfaceVariant.withValues(alpha: 0.3) : chameleon.accentColor,
                   overlayColor: chameleon.accentColor.withValues(alpha: 0.15),
                 ),
                 child: Slider(
-                  value: progressFraction,
-                  onChanged: (v) {
+                  value: progressFraction.clamp(0.0, 1.0),
+                  onChanged: isGuest ? null : (v) {
                     final newPosition = Duration(milliseconds: (v * duration).round());
                     Provider.of<AudioPlayerService>(context, listen: false).seek(newPosition);
                   },
@@ -775,37 +743,37 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
               ),
               // Time labels
               Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  _formatTime(progressFraction, totalSeconds: data.$2.inSeconds),
-                  style: AppTypography.labelSm.copyWith(
-                    color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                  ),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _formatTime(progressFraction, totalSeconds: data.$2.inSeconds),
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    Text(
+                      _formatTime(1.0, totalSeconds: data.$2.inSeconds),
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  _formatTime(1.0, totalSeconds: data.$2.inSeconds),
-                  style: AppTypography.labelSm.copyWith(
-                    color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
+        );
       },
     );
   }
 
-  Widget _buildMainControls(AudioPlayerService audio, ChameleonThemeService chameleon) {
+  Widget _buildMainControls(AudioPlayerService audio, ChameleonThemeService chameleon, bool isGuest) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Row(
@@ -818,6 +786,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
             size: 22,
             onTap: _toggleShuffle,
             chameleon: chameleon,
+            isGuest: isGuest,
           ),
 
           // Previous
@@ -829,11 +798,12 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
               audio.skipPrev();
             },
             chameleon: chameleon,
+            isGuest: isGuest,
           ),
 
           // Play/Pause (hero button)
           GestureDetector(
-            onTap: _togglePlay,
+            onTap: isGuest ? null : _togglePlay,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 300),
               width: 68,
@@ -843,12 +813,15 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [
+                  colors: isGuest ? [
+                    AppColors.surfaceContainerHigh,
+                    AppColors.surfaceContainerHighest,
+                  ] : [
                     const Color(0xFFFF7A3D),
                     chameleon.accentColor,
                   ],
                 ),
-                boxShadow: [
+                boxShadow: isGuest ? [] : [
                   BoxShadow(
                     color: chameleon.accentColor.withValues(alpha: audio.isPlaying ? 0.4 : 0.2),
                     blurRadius: audio.isPlaying ? 28 : 16,
@@ -865,7 +838,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                 child: Icon(
                   audio.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
                   key: ValueKey(audio.isPlaying),
-                  color: Colors.white,
+                  color: isGuest ? AppColors.onSurfaceVariant.withValues(alpha: 0.5) : Colors.white,
                   size: 36,
                 ),
               ),
@@ -881,6 +854,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
               audio.skipNext();
             },
             chameleon: chameleon,
+            isGuest: isGuest,
           ),
 
           // Repeat
@@ -890,6 +864,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
             size: 22,
             onTap: _cycleRepeat,
             chameleon: chameleon,
+            isGuest: isGuest,
           ),
         ],
       ),
@@ -902,23 +877,26 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     double size = 24,
     required VoidCallback onTap,
     required ChameleonThemeService chameleon,
+    bool isGuest = false,
   }) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: isGuest ? null : onTap,
       child: Container(
         width: 44,
         height: 44,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: isActive
+          color: isActive && !isGuest
               ? chameleon.accentColor.withValues(alpha: 0.12)
               : Colors.transparent,
         ),
         child: Icon(
           icon,
-          color: isActive
-              ? chameleon.accentColor
-              : AppColors.onSurfaceVariant.withValues(alpha: 0.7),
+          color: isGuest
+              ? AppColors.onSurfaceVariant.withValues(alpha: 0.3)
+              : isActive
+                  ? chameleon.accentColor
+                  : AppColors.onSurfaceVariant.withValues(alpha: 0.7),
           size: size,
         ),
       ),
@@ -976,20 +954,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
           GestureDetector(
             onTap: () {
               AppHaptics.lightImpact(context);
-              Navigator.of(context).push(
-                PageRouteBuilder(
-                  transitionDuration: const Duration(milliseconds: 500),
-                  reverseTransitionDuration: const Duration(milliseconds: 400),
-                  pageBuilder: (context, animation, secondaryAnimation) => const LyricsScreen(),
-                  transitionsBuilder: (context, animation, secondaryAnimation, child) {
-                    final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-                    return SlideTransition(
-                      position: Tween<Offset>(begin: const Offset(0, 0.05), end: Offset.zero).animate(curved),
-                      child: FadeTransition(opacity: curved, child: child),
-                    );
-                  },
-                ),
-              );
+                Navigator.of(context).push(
+                  SmoothPageRoute(page: const LyricsScreen()),
+                );
             },
             child: Icon(
               Icons.lyrics_outlined,

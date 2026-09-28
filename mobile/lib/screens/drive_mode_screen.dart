@@ -140,7 +140,7 @@ class _DriveModeScreenState extends State<DriveModeScreen>
     return Scaffold(
       extendBodyBehindAppBar: true,
       extendBody: true,
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.transparent,
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onHorizontalDragEnd: (details) {

@@ -30,7 +30,10 @@ contextBridge.exposeInMainWorld('wavvyElectron', {
   writeTags: (filePath, tags) => ipcRenderer.invoke('file:write-tags', filePath, tags),
 
   /** Saves a downloaded arrayBuffer to the local music folder */
-  saveDownload: (fileName, arrayBuffer) => ipcRenderer.invoke('file:save-download', fileName, arrayBuffer),
+  saveDownload: (fileName, arrayBuffer, targetFolder) => ipcRenderer.invoke('file:save-download', fileName, arrayBuffer, targetFolder),
+
+  /** Shows a native desktop notification */
+  showNotification: (options) => ipcRenderer.invoke('app:show-notification', options),
 
   // ── Window Controls ───────────────────────────────────────────────
   minimize: () => ipcRenderer.invoke('window:minimize'),

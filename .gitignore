@@ -17,6 +17,7 @@ release
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
+.claude/
 .idea
 .DS_Store
 *.suo
@@ -42,6 +43,8 @@ mobile/android/app/build.gradle.bak
 
 # Build outputs and caches
 build-release/
+dist-release/
 dist-test-build/
 .vite-new/
 .vite/
+fix_git_permissions.bat

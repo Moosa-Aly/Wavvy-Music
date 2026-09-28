@@ -2,10 +2,11 @@ import { createContext, useState, useRef, useEffect, useContext } from 'react';
 import { AuthContext } from './AuthContext';
 import { useAppSettings } from './AppSettingsContext';
 import { supabase } from '../utils/supabase';
+import { auth } from '../utils/firebase';
 
 import { get, set as idbSet, del as idbDel, keys as idbKeys, clear as idbClear } from 'idb-keyval';
 import { getTrackAudioUrl, isElectron, electronTrackToAppTrack } from '../utils/electronBridge';
-import { grantDriveFilePermission, getDriveStreamUrl } from '../utils/googleDrive';
+import { grantDriveFilePermission, getDriveStreamUrl, uploadFileToDrive } from '../utils/googleDrive';
 
 export const AudioContext = createContext();
 
@@ -27,6 +28,34 @@ const LIKED_TRACKS_KEY = 'wavvy_liked_tracks';
 const METADATA_OVERRIDES_KEY = 'wavvy_metadata_overrides';
 const LIBRARY_CACHE_KEY = 'wavvy_library_cache';
 const FOLDERS_KEY_PREFIX = 'wavvy_folder_';
+const UPLOADED_FILES_KEY = 'wavvy_drive_uploaded_files';
+const LAST_DRIVE_SYNC_KEY = 'wavvy_last_drive_sync';
+
+const getUploadKey = (item) => {
+  const file = item?.file || item;
+  return `${file?.name || item?.originalName || item?.title || 'track'}:${file?.size || item?.size || 0}:${file?.lastModified || 0}`;
+};
+
+const formatSyncBytes = (bytes = 0) => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let size = bytes;
+  let unitIndex = 0;
+  while (size >= 1024 && unitIndex < units.length - 1) {
+    size /= 1024;
+    unitIndex += 1;
+  }
+  const precision = size >= 10 || unitIndex === 0 ? 0 : 1;
+  return `${size.toFixed(precision)} ${units[unitIndex]}`;
+};
+
+const readUploadedFiles = () => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(UPLOADED_FILES_KEY) || '[]'));
+  } catch {
+    return new Set();
+  }
+};
 const UNKNOWN_ARTIST = 'Unknown Artist';
 const UNKNOWN_GENRE = 'Unknown';
 const ARTIST_TAG_IDS = [
@@ -180,7 +209,7 @@ const loadMetadataOverrides = () => {
 
 export const AudioProvider = ({ children }) => {
   const { user, getDriveToken } = useContext(AuthContext);
-  const { settings } = useAppSettings();
+  const { settings, updateSetting } = useAppSettings();
   const [currentTrack, setCurrentTrack] = useState(null);
   const [currentContextName, setCurrentContextName] = useState("Local File");
   const [currentContextId, setCurrentContextId] = useState(null);
@@ -233,8 +262,10 @@ export const AudioProvider = ({ children }) => {
   const [queueIndex, setQueueIndex] = useState(-1);
   const [isQueueOpen, setIsQueueOpen] = useState(false);
   const [playlistRunId, setPlaylistRunId] = useState(0);
-  const [crossfadeEnabled, setCrossfadeEnabled] = useState(true);
-  const [crossfadeDuration, setCrossfadeDuration] = useState(5);
+  const crossfadeEnabled = settings.crossfadeEnabled ?? true;
+  const crossfadeDuration = settings.crossfadeDuration ?? 5;
+  const setCrossfadeEnabled = (val) => updateSetting('crossfadeEnabled', val);
+  const setCrossfadeDuration = (val) => updateSetting('crossfadeDuration', val);
   const [isShuffle, setIsShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState('off'); // 'off', 'all', 'one'
 
@@ -274,6 +305,8 @@ export const AudioProvider = ({ children }) => {
   const analyserRef = useRef(null);
   const crossfadeFrameRef = useRef(null);
   const isTransitioningRef = useRef(false);
+  const transitionRef = useRef(null);
+  const preloadedTrackUrlRef = useRef(null);
   const notifiedTrackRef = useRef('');
   const pendingPlayCountsRef = useRef({});
 
@@ -290,6 +323,7 @@ export const AudioProvider = ({ children }) => {
     if (gainNode && audioCtxRef.current) {
       const now = audioCtxRef.current.currentTime;
       gainNode.gain.cancelScheduledValues(now);
+      gainNode.gain.setValueAtTime(gainNode.gain.value, now);
       if (rampSeconds <= 0.005) {
         gainNode.gain.setValueAtTime(gainValue, now);
       } else {
@@ -307,39 +341,158 @@ export const AudioProvider = ({ children }) => {
     audioRef.current = getAudioBySlot(slot);
   };
 
-  const cancelQueuedTransition = () => {
+  const setDefaultSlotMix = () => {
+    const activeSlot = activeAudioSlotRef.current;
+    const idleSlot = getIdleSlot();
+    setSlotGain(activeSlot, 1);
+    setSlotGain(idleSlot, 0);
+  };
+
+  const recordTrackCompletion = (track) => {
+    if (!track) return;
+    const title = track.title || track.name;
+    if (!title) return;
+
+    setPlayCounts(prev => ({
+      ...prev,
+      [title]: (prev[title] || 0) + 1
+    }));
+
+    if (user) {
+      if (!pendingPlayCountsRef.current[title]) {
+        pendingPlayCountsRef.current[title] = {
+          count: 0,
+          artist: track.artist || 'Unknown Artist'
+        };
+      }
+      pendingPlayCountsRef.current[title].count += 1;
+    }
+  };
+
+  const recordRecentTrack = (track) => {
+    if (!track) return;
+    const file = track?.file || track;
+    const trackName = file?.name || track?.title || track?.name;
+    if (trackName) {
+      setRecentTracks(prev => {
+        const filtered = prev.filter(t => (t?.name || t?.title) !== trackName);
+        return [file, ...filtered].slice(0, 10);
+      });
+    }
+  };
+
+  const notifyTrack = (track) => {
+    if (!track || !settings.desktopNotifications) return;
+    const trackName = track.name || track.title;
+    if (!trackName || notifiedTrackRef.current === trackName) return;
+
+    notifiedTrackRef.current = trackName;
+    const title = 'Now playing on Wavvy';
+    const body = [track.title, track.artist].filter(Boolean).join(' - ');
+
+    // 1. Try Electron native notification (async, best experience on Windows)
+    if (window.wavvyElectron?.showNotification) {
+      try {
+        window.wavvyElectron.showNotification({ title, body });
+        return; // Native path succeeded dispatch
+      } catch (e) {
+        console.warn('Electron notification dispatch failed, falling through to web:', e);
+      }
+    }
+
+    // 2. Web Notification API fallback (works in Electron Chromium)
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try {
+        const notification = new Notification(title, {
+          body,
+          icon: '/icon.ico',
+        });
+        window.setTimeout(() => notification.close(), 4200);
+      } catch (e) {
+        console.warn('Web notification error:', e);
+      }
+    }
+  };
+
+  const buildTrackState = (track) => {
+    const file = track?.file || track;
+    const fallbackTitle = typeof file?.name === 'string' ? file.name.replace(/\.[^/.]+$/, "") : (track?.title || track?.name || "Unknown Track");
+    const trackName = file?.name || track?.name || track?.title || "Unknown Track";
+
+    return {
+      title: track?.title || fallbackTitle,
+      name: trackName,
+      artist: track?.artist || UNKNOWN_ARTIST,
+      album: track?.album || '',
+      year: track?.year || '',
+      genre: track?.genre || UNKNOWN_GENRE,
+      musicBrainzId: track?.musicBrainzId || '',
+      metadataConfidence: track?.metadataConfidence || 0,
+      metadataSource: track?.metadataSource || '',
+      coverArt: track?.coverArt || null,
+      file
+    };
+  };
+
+  const cancelQueuedTransition = (finalizeToNew = false) => {
     if (crossfadeFrameRef.current) {
       window.cancelAnimationFrame(crossfadeFrameRef.current);
       crossfadeFrameRef.current = null;
     }
+
+    const trans = transitionRef.current;
+    transitionRef.current = null;
     isTransitioningRef.current = false;
-  };
+    preloadedTrackUrlRef.current = null;
 
-  const buildTrackState = (track) => {
-    const file = track.file || track;
+    if (!trans) {
+      getIdleAudio().pause();
+      setDefaultSlotMix();
+      return;
+    }
 
-    return {
-      title: track.title || file.name.replace(/\.[^/.]+$/, ""),
-      name: file.name,
-      artist: track.artist || UNKNOWN_ARTIST,
-      album: track.album || '',
-      year: track.year || '',
-      genre: track.genre || UNKNOWN_GENRE,
-      musicBrainzId: track.musicBrainzId || '',
-      metadataConfidence: track.metadataConfidence || 0,
-      metadataSource: track.metadataSource || '',
-      coverArt: track.coverArt || null,
-      file
-    };
+    const { oldSlot, newSlot, oldAudio, newAudio, outgoingTrack, incomingTrack, outgoingQueueIndex } = trans;
+
+    if (finalizeToNew) {
+      oldAudio.pause();
+      oldAudio.currentTime = 0;
+      oldAudio.removeAttribute('src');
+
+      setActiveAudioSlot(newSlot);
+      setSlotGain(newSlot, 1, 0.005);
+      setSlotGain(oldSlot, 0, 0.005);
+      setProgress(newAudio.currentTime || 0);
+      setDuration(newAudio.duration || 0);
+
+      recordTrackCompletion(outgoingTrack);
+      recordRecentTrack(incomingTrack);
+      notifyTrack(incomingTrack);
+    } else {
+      newAudio.pause();
+      newAudio.currentTime = 0;
+      newAudio.removeAttribute('src');
+
+      setActiveAudioSlot(oldSlot);
+      setSlotGain(oldSlot, 1, 0.005);
+      setSlotGain(newSlot, 0, 0.005);
+
+      if (outgoingTrack) {
+        setCurrentTrack(buildTrackState(outgoingTrack));
+        setQueueIndex(outgoingQueueIndex);
+      }
+      setProgress(oldAudio.currentTime || 0);
+      setDuration(oldAudio.duration || 0);
+    }
   };
 
   const syncRoomTrack = async (track, playing = true, progressTime = 0) => {
     if (!isHosting || !roomCode) return;
 
     const file = track?.file || track;
+    const trackName = file?.name || track?.title || track?.name || '';
     try {
       await supabase.from('rooms').update({
-        track_name: settings.showNowPlaying && file ? file.name : '',
+        track_name: settings.showNowPlaying ? trackName : '',
         is_playing: playing,
         progress_ms: progressTime * 1000,
         allow_queue_control: settings.allowRoomQueueControl,
@@ -352,13 +505,6 @@ export const AudioProvider = ({ children }) => {
   };
 
   const canControlPlayback = () => !roomCode || isHosting || roomSettings.allowQueueControl;
-
-  const setDefaultSlotMix = () => {
-    const activeSlot = activeAudioSlotRef.current;
-    const idleSlot = getIdleSlot();
-    setSlotGain(activeSlot, 1);
-    setSlotGain(idleSlot, 0);
-  };
 
   const applyAudioProcessingSettings = () => {
     const ctx = audioCtxRef.current;
@@ -413,24 +559,22 @@ export const AudioProvider = ({ children }) => {
     return repeatMode === 'all' ? 0 : -1;
   };
 
-  const activateQueuedAudio = (slotToActivate, previousAudio) => {
-    const activeSlot = slotToActivate;
-    const idleSlot = activeSlot === 'primary' ? 'secondary' : 'primary';
+  const preloadNextTrack = (nextIdx) => {
+    if (nextIdx < 0 || !playQueue[nextIdx] || isTransitioningRef.current) return;
+    const nextTrack = playQueue[nextIdx];
+    const nextUrl = getTrackAudioUrl(nextTrack);
+    if (!nextUrl || preloadedTrackUrlRef.current === nextUrl) return;
 
-    setActiveAudioSlot(activeSlot);
-    setSlotGain(activeSlot, 1);
-    setSlotGain(idleSlot, 0);
+    const idleAudio = getIdleAudio();
+    const idleSlot = getIdleSlot();
 
-    if (previousAudio) {
-      previousAudio.pause();
-      previousAudio.currentTime = 0;
-      previousAudio.removeAttribute('src');
-    }
-
-    setProgress(audioRef.current.currentTime || 0);
-    setDuration(audioRef.current.duration || 0);
-    isTransitioningRef.current = false;
-    crossfadeFrameRef.current = null;
+    setSlotGain(idleSlot, 0, 0.001);
+    idleAudio.pause();
+    idleAudio.src = nextUrl;
+    idleAudio.preload = 'auto';
+    idleAudio.currentTime = 0;
+    idleAudio.load();
+    preloadedTrackUrlRef.current = nextUrl;
   };
 
   const startQueueTransition = async (nextIdx, fadeSeconds) => {
@@ -440,56 +584,117 @@ export const AudioProvider = ({ children }) => {
     const oldAudio = getActiveAudio();
     const newSlot = getIdleSlot();
     const newAudio = getIdleAudio();
+    const outgoingTrack = playQueue[queueIndex] || currentTrack;
     const nextTrack = playQueue[nextIdx];
     const nextUrl = getTrackAudioUrl(nextTrack);
 
     isTransitioningRef.current = true;
-    newAudio.pause();
-    newAudio.src = nextUrl;
-    newAudio.currentTime = 0;
-    newAudio.load();
+
+    // Use preloaded audio if already buffered for true 0ms latency
+    if (preloadedTrackUrlRef.current !== nextUrl || newAudio.src !== nextUrl) {
+      newAudio.pause();
+      newAudio.src = nextUrl;
+      newAudio.currentTime = 0;
+      newAudio.load();
+    } else {
+      newAudio.currentTime = 0;
+    }
+    preloadedTrackUrlRef.current = null;
     setSlotGain(newSlot, 0, 0.001);
 
+    const outgoingQueueIndex = queueIndex;
     const nextTrackState = buildTrackState(nextTrack);
+
+    transitionRef.current = {
+      oldSlot,
+      newSlot,
+      oldAudio,
+      newAudio,
+      outgoingTrack,
+      incomingTrack: nextTrack,
+      outgoingQueueIndex,
+      incomingQueueIndex: nextIdx,
+      startTime: 0,
+      fadeSeconds,
+      isPaused: false,
+      elapsedBeforePause: 0,
+    };
+
+    try {
+      await newAudio.play();
+    } catch (error) {
+      console.error("Queued playback failed", error);
+      newAudio.pause();
+      newAudio.removeAttribute('src');
+      setSlotGain(newSlot, 0, 0.005);
+      setSlotGain(oldSlot, 1, 0.005);
+      isTransitioningRef.current = false;
+      transitionRef.current = null;
+      return;
+    }
+
+    if (!isTransitioningRef.current || !transitionRef.current) {
+      newAudio.pause();
+      newAudio.removeAttribute('src');
+      return;
+    }
+
     setQueueIndex(nextIdx);
     setCurrentTrack(nextTrackState);
     setCurrentContextName(currentContextName);
     setCurrentContextId(currentContextId);
     await syncRoomTrack(nextTrack, true, 0);
 
-    try {
-      await newAudio.play();
-    } catch (error) {
-      console.error("Queued playback failed", error);
-      isTransitioningRef.current = false;
-      return;
-    }
+    // Clamp fade duration to the actual remaining time on old audio to prevent abrupt cutoffs
+    const remainingOldTime = oldAudio.duration ? Math.max(0.1, oldAudio.duration - oldAudio.currentTime) : fadeSeconds;
+    const safeFadeSeconds = Math.max(0.08, Math.min(fadeSeconds, remainingOldTime));
 
-    const safeFadeSeconds = Math.max(0.04, fadeSeconds);
     const startTime = performance.now();
+    transitionRef.current.startTime = startTime;
+    transitionRef.current.fadeSeconds = safeFadeSeconds;
 
     const fade = (timestamp) => {
-      const t = Math.min(1, (timestamp - startTime) / (safeFadeSeconds * 1000));
-      setSlotGain(oldSlot, 1 - t, 0.001);
-      setSlotGain(newSlot, t, 0.001);
+      if (!isTransitioningRef.current || !transitionRef.current) return;
+
+      const trans = transitionRef.current;
+      if (trans.isPaused) return;
+
+      const elapsed = (timestamp - trans.startTime) / 1000;
+      const t = Math.min(1, Math.max(0, elapsed / safeFadeSeconds));
+
+      // EQUAL-POWER CROSSFADE:
+      // cos(t * pi/2) for outgoing, sin(t * pi/2) for incoming
+      // cos^2 + sin^2 = 1.0 (constant 0 dB acoustic power, NO volume dip!)
+      const angle = t * 0.5 * Math.PI;
+      const gainOld = Math.cos(angle);
+      const gainNew = Math.sin(angle);
+
+      setSlotGain(oldSlot, gainOld, 0.001);
+      setSlotGain(newSlot, gainNew, 0.001);
 
       if (t < 1) {
         crossfadeFrameRef.current = window.requestAnimationFrame(fade);
         return;
       }
 
-      // Fade complete — switch active slot now
+      // --- Fade complete ---
       oldAudio.pause();
       oldAudio.currentTime = 0;
       oldAudio.removeAttribute('src');
 
       setActiveAudioSlot(newSlot);
-      setSlotGain(newSlot, 1);
-      setSlotGain(oldSlot, 0);
+      setSlotGain(newSlot, 1, 0.005);
+      setSlotGain(oldSlot, 0, 0.005);
       setProgress(newAudio.currentTime || 0);
       setDuration(newAudio.duration || 0);
+
       isTransitioningRef.current = false;
       crossfadeFrameRef.current = null;
+      transitionRef.current = null;
+
+      recordTrackCompletion(outgoingTrack);
+      recordRecentTrack(nextTrack);
+      notifyTrack(nextTrack);
     };
 
     crossfadeFrameRef.current = window.requestAnimationFrame(fade);
@@ -522,6 +727,9 @@ export const AudioProvider = ({ children }) => {
       const normalizationGain = ctx.createGain();
       const monoNode = ctx.createGain();
       const masterGain = ctx.createGain();
+      masterGain.channelCount = 2;
+      masterGain.channelCountMode = 'explicit';
+      masterGain.channelInterpretation = 'speakers';
       const analyser = ctx.createAnalyser();
 
       qualityLowShelf.type = 'lowshelf';
@@ -598,6 +806,18 @@ export const AudioProvider = ({ children }) => {
   useEffect(() => {
     const handleTimeUpdate = (e) => {
       const audio = e.target;
+
+      if (isTransitioningRef.current && transitionRef.current) {
+        // During transition, report the progress of incoming audio so UI moves forward smoothly from 0
+        if (audio === transitionRef.current.newAudio) {
+          setProgress(audio.currentTime || 0);
+          if (audio.duration && !isNaN(audio.duration)) {
+            setDuration(audio.duration);
+          }
+        }
+        return;
+      }
+
       if (audio !== getActiveAudio()) return;
 
       setProgress(audio.currentTime || 0);
@@ -607,19 +827,33 @@ export const AudioProvider = ({ children }) => {
       if (nextIdx < 0) return;
 
       const remaining = audio.duration - audio.currentTime;
-      if (crossfadeEnabled && crossfadeDuration > 0 && audio.currentTime > 1 && remaining <= crossfadeDuration && remaining > 0.25) {
-        startQueueTransition(nextIdx, crossfadeDuration);
+
+      // 1. Pre-load next track into idle audio element in advance
+      // This buffers the audio stream so gapless transitions or crossfades start with 0ms latency!
+      const preloadThreshold = Math.max(8, (crossfadeEnabled ? crossfadeDuration : 0) + 4);
+      if (remaining <= preloadThreshold && !isTransitioningRef.current && (crossfadeEnabled || settings.gaplessPlayback)) {
+        preloadNextTrack(nextIdx);
+      }
+
+      // 2. Crossfade trigger (when crossfade is active and duration > 0)
+      if (crossfadeEnabled && crossfadeDuration > 0 && audio.currentTime > 1 && remaining <= crossfadeDuration && remaining > 0.08) {
+        const targetFade = Math.min(crossfadeDuration, Math.max(0.2, remaining), audio.duration * 0.5);
+        startQueueTransition(nextIdx, targetFade);
         return;
       }
 
-      if (!crossfadeEnabled && settings.gaplessPlayback && remaining <= 0.35 && remaining > 0) {
-        startQueueTransition(nextIdx, 0.12);
+      // 3. Gapless playback trigger (when crossfade is disabled or 0, but gapless is enabled)
+      // Uses a 0.04s (40ms) micro anti-click transition with pre-buffered audio for true seamless 0ms gap
+      if ((!crossfadeEnabled || crossfadeDuration === 0) && settings.gaplessPlayback && remaining <= 0.20 && remaining > 0) {
+        startQueueTransition(nextIdx, 0.04);
       }
     };
 
     const handleLoadedMetadata = (e) => {
       const audio = e.target;
-      if (audio === getActiveAudio()) setDuration(audio.duration || 0);
+      if (audio === getActiveAudio() && !isTransitioningRef.current) {
+        setDuration(audio.duration || 0);
+      }
     };
 
     const primaryAudio = primaryAudioRef.current;
@@ -653,25 +887,20 @@ export const AudioProvider = ({ children }) => {
       if (audio !== getActiveAudio() || isTransitioningRef.current) return;
 
       if (currentTrack) {
-        setPlayCounts(prev => ({
-          ...prev,
-          [currentTrack.title]: (prev[currentTrack.title] || 0) + 1
-        }));
-        
-        if (user) {
-          const title = currentTrack.title;
-          if (!pendingPlayCountsRef.current[title]) {
-            pendingPlayCountsRef.current[title] = { count: 0, artist: currentTrack.artist || 'Unknown Artist' };
-          }
-          pendingPlayCountsRef.current[title].count += 1;
-        }
+        recordTrackCompletion(currentTrack);
       }
 
       if (repeatMode === 'one') {
         audio.currentTime = 0;
         audio.play().catch(e => console.error(e));
       } else {
-        skipNext();
+        const nextIdx = resolveNextQueueIndex();
+        // If gapless is enabled and next track was preloaded, transition instantly with 0ms gap!
+        if (settings.gaplessPlayback && nextIdx >= 0 && preloadedTrackUrlRef.current) {
+          startQueueTransition(nextIdx, 0.04);
+        } else {
+          skipNext();
+        }
       }
     };
 
@@ -685,7 +914,7 @@ export const AudioProvider = ({ children }) => {
       primaryAudio.removeEventListener('ended', handleEnded);
       secondaryAudio.removeEventListener('ended', handleEnded);
     };
-  });
+  }, [currentTrack, repeatMode, queueIndex, playQueue, isShuffle, user?.uid]);
 
   // Sync pending play counts to Firebase periodically
   useEffect(() => {
@@ -942,16 +1171,83 @@ export const AudioProvider = ({ children }) => {
     }
 
     getActiveAudio().volume = volume;
-    getIdleAudio().volume = 0;
+    if (!isTransitioningRef.current) {
+      getIdleAudio().volume = 0;
+    }
   }, [volume]);
 
   useEffect(() => {
     if (isPlaying) {
       audioCtxRef.current?.resume?.().catch(console.error);
       getActiveAudio().play().catch(e => console.error("Playback failed", e));
+
+      if (isTransitioningRef.current && transitionRef.current) {
+        const trans = transitionRef.current;
+        getIdleAudio().play().catch(e => console.error("Idle audio resume failed", e));
+
+        if (trans.isPaused) {
+          trans.isPaused = false;
+          trans.startTime = performance.now() - trans.elapsedBeforePause;
+
+          const safeFadeSeconds = trans.fadeSeconds;
+          const oldSlot = trans.oldSlot;
+          const newSlot = trans.newSlot;
+          const oldAudio = trans.oldAudio;
+          const newAudio = trans.newAudio;
+          const outgoingTrack = trans.outgoingTrack;
+          const nextTrack = trans.incomingTrack;
+
+          const resumeFade = (timestamp) => {
+            if (!isTransitioningRef.current || !transitionRef.current) return;
+            const currentTrans = transitionRef.current;
+            if (currentTrans.isPaused) return;
+
+            const elapsed = (timestamp - currentTrans.startTime) / 1000;
+            const t = Math.min(1, Math.max(0, elapsed / safeFadeSeconds));
+
+            const angle = t * 0.5 * Math.PI;
+            setSlotGain(oldSlot, Math.cos(angle), 0.001);
+            setSlotGain(newSlot, Math.sin(angle), 0.001);
+
+            if (t < 1) {
+              crossfadeFrameRef.current = window.requestAnimationFrame(resumeFade);
+              return;
+            }
+
+            oldAudio.pause();
+            oldAudio.currentTime = 0;
+            oldAudio.removeAttribute('src');
+
+            setActiveAudioSlot(newSlot);
+            setSlotGain(newSlot, 1, 0.005);
+            setSlotGain(oldSlot, 0, 0.005);
+            setProgress(newAudio.currentTime || 0);
+            setDuration(newAudio.duration || 0);
+
+            isTransitioningRef.current = false;
+            crossfadeFrameRef.current = null;
+            transitionRef.current = null;
+
+            recordTrackCompletion(outgoingTrack);
+            recordRecentTrack(nextTrack);
+            notifyTrack(nextTrack);
+          };
+
+          crossfadeFrameRef.current = window.requestAnimationFrame(resumeFade);
+        }
+      }
     } else {
       primaryAudioRef.current.pause();
       secondaryAudioRef.current.pause();
+
+      if (isTransitioningRef.current && transitionRef.current) {
+        if (crossfadeFrameRef.current) {
+          window.cancelAnimationFrame(crossfadeFrameRef.current);
+          crossfadeFrameRef.current = null;
+        }
+        transitionRef.current.isPaused = true;
+        transitionRef.current.elapsedBeforePause = performance.now() - transitionRef.current.startTime;
+      }
     }
   }, [isPlaying]);
 
@@ -1055,89 +1351,115 @@ export const AudioProvider = ({ children }) => {
   const parseAndCategorizeFiles = async (files) => {
     setIsParsingLibrary(true);
     setMetadataScanStatus('Reading local audio tags...');
-    const parsedTracks = [];
 
-    for (const file of files) {
-      let genre = UNKNOWN_GENRE;
-      let artist = UNKNOWN_ARTIST;
-      let title = file.name.replace(/\.[^/.]+$/, "");
-      let album = '';
-      let year = '';
-      let duration = 0;
-      let coverArt = null;
+    try {
+      const parsedTracks = [];
+      let musicMetadata = null;
 
-      try {
-        const musicMetadata = await import('music-metadata-browser');
-        let metadata = await musicMetadata.parseBlob(file);
-        const looksEmpty =
-          !firstTextValue(
-            metadata?.common?.artist,
-            metadata?.common?.title,
-            metadata?.common?.album,
-            metadata?.common?.genre && metadata.common.genre.length > 0 ? metadata.common.genre[0] : ''
-          );
+      for (const item of files) {
+        if (!item) continue;
 
-        // Some MP3s fail to expose tags through parseBlob in Electron/Chromium.
-        // Fallback to parseBuffer to decode ID3 tags more reliably.
-        if (looksEmpty && typeof musicMetadata.parseBuffer === 'function') {
-          try {
-            const arrayBuffer = await file.arrayBuffer();
-            metadata = await musicMetadata.parseBuffer(
-              new Uint8Array(arrayBuffer),
-              {
-                mimeType: file.type || 'audio/mpeg',
-                size: file.size,
-                path: file.name,
-              },
-              { duration: false }
-            );
-          } catch (bufferErr) {
-            console.warn(`parseBuffer fallback failed for ${file.name}`, bufferErr);
+        // If it is already a parsed appTrack with audio file, keep it with any overrides!
+        if (item.file && item.title && (item.artist !== undefined || item.genre !== undefined)) {
+          parsedTracks.push(applyMetadataOverride(item));
+          continue;
+        }
+
+        const file = item?.file || item;
+        const fileName = file?.name || item?.originalName || item?.name || item?.title || 'Unknown Track';
+        let genre = UNKNOWN_GENRE;
+        let artist = UNKNOWN_ARTIST;
+        let title = fileName.replace(/\.[^/.]+$/, '');
+        let album = '';
+        let year = '';
+        let duration = 0;
+        let coverArt = null;
+
+        try {
+          if (!musicMetadata) {
+            musicMetadata = await import('music-metadata-browser');
           }
+
+          let metadata = null;
+          if (file instanceof Blob) {
+            metadata = await musicMetadata.parseBlob(file);
+          } else if (typeof file?.arrayBuffer === 'function') {
+            try {
+              const arrayBuffer = await file.arrayBuffer();
+              metadata = await musicMetadata.parseBuffer(
+                new Uint8Array(arrayBuffer),
+                {
+                  mimeType: file.type || 'audio/mpeg',
+                  size: file.size,
+                  path: fileName,
+                },
+                { duration: false }
+              );
+            } catch (bufErr) {
+              console.warn(`parseBuffer failed for ${fileName}`, bufErr);
+            }
+          }
+
+          if (metadata) {
+            duration = metadata.format?.duration || 0;
+            const nativeTags = metadata.native || {};
+            genre = firstTextValue(
+              metadata.common?.genre && metadata.common.genre.length > 0 ? metadata.common.genre[0] : '',
+              findNativeTextValue(nativeTags, GENRE_TAG_IDS),
+              genre
+            );
+            genre = normalizeGenreLabel(genre);
+            artist = firstTextValue(
+              metadata.common?.artist,
+              metadata.common?.artists,
+              metadata.common?.albumartist,
+              metadata.common?.albumArtist,
+              metadata.common?.composer,
+              findNativeTextValue(nativeTags, ARTIST_TAG_IDS),
+              artist
+            );
+            title = firstTextValue(metadata.common?.title, findNativeTextValue(nativeTags, TITLE_TAG_IDS), title);
+            album = firstTextValue(metadata.common?.album, findNativeTextValue(nativeTags, ALBUM_TAG_IDS), album);
+            if (metadata.common?.year) {
+              year = String(metadata.common.year);
+            } else if (metadata.common?.date) {
+              year = String(metadata.common.date).slice(0, 4);
+            }
+            if (metadata.common?.picture && metadata.common.picture.length > 0) {
+              const picture = metadata.common.picture[0];
+              const blob = new Blob([picture.data], { type: picture.format });
+              coverArt = URL.createObjectURL(blob);
+            }
+          }
+        } catch (err) {
+          console.warn(`Could not parse metadata for ${fileName}`, err);
         }
 
-        duration = metadata.format?.duration || 0;
-        const nativeTags = metadata.native || {};
-        genre = firstTextValue(
-          metadata.common.genre && metadata.common.genre.length > 0 ? metadata.common.genre[0] : '',
-          findNativeTextValue(nativeTags, GENRE_TAG_IDS),
-          genre
-        );
-        genre = normalizeGenreLabel(genre);
-        artist = firstTextValue(
-          metadata.common.artist,
-          metadata.common.artists,
-          metadata.common.albumartist,
-          metadata.common.albumArtist,
-          metadata.common.composer,
-          findNativeTextValue(nativeTags, ARTIST_TAG_IDS),
-          artist
-        );
-        title = firstTextValue(metadata.common.title, findNativeTextValue(nativeTags, TITLE_TAG_IDS), title);
-        album = firstTextValue(metadata.common.album, findNativeTextValue(nativeTags, ALBUM_TAG_IDS), album);
-        if (metadata.common.year) {
-          year = String(metadata.common.year);
-        } else if (metadata.common.date) {
-          year = String(metadata.common.date).slice(0, 4);
-        }
-        if (metadata.common.picture && metadata.common.picture.length > 0) {
-          const picture = metadata.common.picture[0];
-          const blob = new Blob([picture.data], { type: picture.format });
-          coverArt = URL.createObjectURL(blob);
-        }
-      } catch (err) {
-        console.warn(`Could not parse metadata for ${file.name}`, err);
+        const parsedTrack = {
+          file,
+          title,
+          genre,
+          artist,
+          album,
+          year,
+          duration,
+          originalName: fileName,
+          coverArt,
+          folderId: item?.folderId || file?.folderId,
+          size: file?.size || item?.size || 0,
+        };
+        parsedTracks.push(applyMetadataOverride(parsedTrack));
       }
 
-      const parsedTrack = { file, title, genre, artist, album, year, duration, originalName: file.name, coverArt, folderId: file.folderId };
-      parsedTracks.push(applyMetadataOverride(parsedTrack));
+      const library = buildLibrary(parsedTracks);
+      setCategorizedLibrary(library);
+      saveCachedLibrary(library);
+    } catch (err) {
+      console.error('Error during parseAndCategorizeFiles:', err);
+    } finally {
+      setMetadataScanStatus('');
+      setIsParsingLibrary(false);
     }
-
-    const library = buildLibrary(parsedTracks);
-    setCategorizedLibrary(library);
-    saveCachedLibrary(library);
-    setMetadataScanStatus('');
-    setIsParsingLibrary(false);
   };
 
   const setTrackMetadataOverride = async (trackName, patch = {}) => {
@@ -1148,9 +1470,10 @@ export const AudioProvider = ({ children }) => {
 
     if (isElectron()) {
       const track = categorizedLibrary.all.find(t => (t.originalName || t.file?.name) === trackName);
-      if (track && track.file?.path) {
+      const targetPath = track?.filePath || track?.file?.path || track?.file?._electronPath;
+      if (targetPath) {
         try {
-          await window.wavvyElectron.writeTags(track.file.path, {
+          await window.wavvyElectron.writeTags(targetPath, {
             ...(cleanedTitle !== undefined ? { title: cleanedTitle } : {}),
             ...(cleanedArtist !== undefined ? { artist: cleanedArtist } : {}),
             ...(cleanedGenre !== undefined ? { genre: cleanedGenre } : {})
@@ -1212,12 +1535,451 @@ export const AudioProvider = ({ children }) => {
     setElectronLibraryDirect(appTracks);
   };
 
+  const rescanLibrary = async () => {
+    if (!folders || folders.length === 0) {
+      return { success: false, count: 0, message: 'Add a library folder first' };
+    }
+
+    setIsParsingLibrary(true);
+    setMetadataScanStatus('Scanning library folders...');
+
+    try {
+      if (isElectron()) {
+        const updatedFolders = [];
+        const allAppTracks = [];
+
+        for (const folder of folders) {
+          const folderPath = folder.dirHandle?.path || folder.name;
+          if (!folderPath) {
+            updatedFolders.push(folder);
+            allAppTracks.push(...(folder.files || []));
+            continue;
+          }
+
+          try {
+            const rawTracks = await window.wavvyElectron.rescanFolder(folderPath);
+            const appTracks = (rawTracks || []).map(electronTrackToAppTrack);
+            appTracks.forEach((t) => {
+              t.folderId = folder.id;
+            });
+            updatedFolders.push({
+              ...folder,
+              files: appTracks,
+              needsPermission: false,
+            });
+            allAppTracks.push(...appTracks);
+          } catch (err) {
+            console.error(`Failed to rescan folder "${folderPath}":`, err);
+            updatedFolders.push(folder);
+            allAppTracks.push(...(folder.files || []));
+          }
+        }
+
+        setFolders(updatedFolders);
+        setElectronLibraryDirect(allAppTracks);
+        setIsParsingLibrary(false);
+        setMetadataScanStatus('');
+        return {
+          success: true,
+          count: allAppTracks.length,
+          message: `Re-scanned ${allAppTracks.length} track${allAppTracks.length === 1 ? '' : 's'}`,
+        };
+      } else {
+        // Web / File System Access API
+        const updatedFolders = [];
+        const allFiles = [];
+
+        for (const folder of folders) {
+          if (!folder.dirHandle) {
+            updatedFolders.push(folder);
+            allFiles.push(...(folder.files || []));
+            continue;
+          }
+
+          let files = [];
+          let needsPermission = folder.needsPermission;
+
+          try {
+            const permission = await folder.dirHandle.queryPermission?.({ mode: 'read' });
+            if (permission === 'granted') {
+              needsPermission = false;
+              for await (const entry of folder.dirHandle.values()) {
+                if (entry.kind === 'file' && /\.(mp3|wav|flac|ogg|m4a|aac|wma|opus|webm)$/i.test(entry.name)) {
+                  const file = await entry.getFile();
+                  file.folderId = folder.id;
+                  files.push(file);
+                }
+              }
+            } else {
+              files = folder.files || [];
+            }
+          } catch (err) {
+            console.warn(`Rescan failed for web folder ${folder.name}:`, err);
+            files = folder.files || [];
+          }
+
+          updatedFolders.push({ ...folder, files, needsPermission });
+          allFiles.push(...files);
+        }
+
+        setFolders(updatedFolders);
+        if (allFiles.length > 0) {
+          await parseAndCategorizeFiles(allFiles);
+        } else {
+          const emptyLib = buildLibrary([]);
+          setCategorizedLibrary(emptyLib);
+          saveCachedLibrary(emptyLib);
+        }
+        setIsParsingLibrary(false);
+        setMetadataScanStatus('');
+        return {
+          success: true,
+          count: allFiles.length,
+          message: `Re-scanned ${allFiles.length} track${allFiles.length === 1 ? '' : 's'}`,
+        };
+      }
+    } catch (err) {
+      console.error('Rescan library error:', err);
+      return { success: false, count: 0, message: 'Re-scan failed' };
+    } finally {
+      setIsParsingLibrary(false);
+      setMetadataScanStatus('');
+    }
+  };
+
+  const clearAppCache = async () => {
+    try {
+      // 1. Clear relevant localStorage keys
+      const keysToRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (
+          key &&
+          (key.startsWith('wavvy_metadata_lookup_') ||
+            key.startsWith('wavvy_cache_') ||
+            key === 'wavvy_drive_quota')
+        ) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+
+      // 2. Clear IndexedDB library cache & artwork cache
+      await idbDel(LIBRARY_CACHE_KEY);
+
+      try {
+        const allKeys = await idbKeys();
+        for (const k of allKeys) {
+          if (
+            typeof k === 'string' &&
+            (k.startsWith('wavvy_art_') ||
+              k.startsWith('wavvy_cache_') ||
+              k === 'wavvy_album_art_cache')
+          ) {
+            await idbDel(k);
+          }
+        }
+      } catch (idbErr) {
+        console.warn('idb error clearing cache:', idbErr);
+      }
+
+      // 3. Clear CacheStorage
+      if (typeof window !== 'undefined' && 'caches' in window) {
+        try {
+          const cacheKeys = await window.caches.keys();
+          await Promise.all(cacheKeys.map((k) => window.caches.delete(k)));
+        } catch (cacheErr) {
+          console.warn('CacheStorage deletion error:', cacheErr);
+        }
+      }
+
+      return true;
+    } catch (e) {
+      console.warn('Failed to clear app cache:', e);
+      return false;
+    }
+  };
+
+  const [isSyncingDrive, setIsSyncingDrive] = useState(false);
+  const [driveSyncStatus, setDriveSyncStatus] = useState('');
+  const autoSyncSignatureRef = useRef('');
+
+  const syncToDrive = async ({ automatic = false, files = null } = {}) => {
+    if (!user) {
+      if (!automatic) console.warn('Google Drive sync: please log in first');
+      return { success: false, message: 'Please log in first' };
+    }
+    const candidateFiles = files && files.length > 0 ? files : localAudioFiles;
+    if (!candidateFiles || candidateFiles.length === 0) {
+      return { success: false, message: 'No local audio files to sync' };
+    }
+    if (isSyncingDrive) return { success: false, message: 'Sync already in progress' };
+
+    setIsSyncingDrive(true);
+    setDriveSyncStatus(automatic ? 'Auto-uploading new tracks...' : 'Syncing new tracks...');
+
+    try {
+      let token = await getDriveToken(false, !automatic);
+      if (!token) {
+        if (automatic) {
+          console.log('Drive sync: token unavailable or requires user action. Auto-sync deferred.');
+          setIsSyncingDrive(false);
+          return { success: false, message: 'Drive token unavailable' };
+        }
+        throw new Error('Could not get Google Drive access');
+      }
+
+      // Fetch the actual current list of files on Google Drive for 100% reliable duplicate detection
+      let existingDriveFiles = [];
+      try {
+        existingDriveFiles = await listDriveAudioFiles(token);
+      } catch (listErr) {
+        console.warn('Could not pre-fetch drive files before sync:', listErr);
+      }
+
+      // Check if a track already exists on Drive (by preferredName, originalName, or title & artist)
+      const isAlreadyOnDrive = (item) => {
+        const file = item.file || item;
+        const trackMeta = categorizedLibrary?.all?.find((t) => (
+          (t.originalName && (t.originalName === file.name || t.originalName === item.originalName)) ||
+          (t.file?.name && (t.file.name === file.name || t.file.name === item.originalName))
+        )) || item;
+
+        const extMatch = (file.name || item.originalName || '').match(/\.[^/.]+$/);
+        const ext = extMatch ? extMatch[0] : '.mp3';
+
+        let preferredName = null;
+        if (trackMeta.title && trackMeta.title !== (file.name || item.originalName)) {
+          if (trackMeta.artist && trackMeta.artist !== UNKNOWN_ARTIST) {
+            preferredName = `${trackMeta.artist} - ${trackMeta.title}${ext}`;
+          } else {
+            preferredName = `${trackMeta.title}${ext}`;
+          }
+        }
+
+        const candidateName = (file.name || item.originalName || '').toLowerCase();
+        const candidateCleanName = candidateName.replace(/\.[^/.]+$/, '');
+        const candidatePrefName = (preferredName || '').toLowerCase();
+        const candidateTitle = (trackMeta.title || '').toLowerCase();
+        const candidateArtist = (trackMeta.artist || '').toLowerCase();
+
+        return existingDriveFiles.some(df => {
+          const dfName = (df.name || '').toLowerCase();
+          const dfCleanName = dfName.replace(/\.[^/.]+$/, '');
+          const dfOrig = (df.appProperties?.originalName || '').toLowerCase();
+          const dfOrigClean = dfOrig.replace(/\.[^/.]+$/, '');
+          const dfTitle = (df.appProperties?.title || '').toLowerCase();
+          const dfArtist = (df.appProperties?.artist || '').toLowerCase();
+
+          // 1. Match by preferred name or original file name
+          if (candidatePrefName && dfName === candidatePrefName) return true;
+          if (candidateName && (dfName === candidateName || dfOrig === candidateName || dfOrigClean === candidateCleanName)) return true;
+
+          // 2. Title & Artist match
+          if (candidateTitle && candidateTitle !== candidateName && dfTitle === candidateTitle) {
+            if (!candidateArtist || candidateArtist === 'unknown artist' || dfArtist === candidateArtist) {
+              return true;
+            }
+          }
+
+          // 3. Clean Name contains title
+          if (candidateTitle && candidateTitle.length > 3 && dfCleanName.includes(candidateTitle)) return true;
+
+          return false;
+        });
+      };
+
+      let skippedDuplicates = 0;
+      const filesToUpload = candidateFiles.filter((item) => {
+        if (isAlreadyOnDrive(item)) {
+          skippedDuplicates += 1;
+          return false;
+        }
+        return true;
+      });
+
+      if (filesToUpload.length === 0) {
+        const msg = skippedDuplicates > 0 
+          ? `Drive already up to date (${skippedDuplicates} already synced)` 
+          : 'Drive already up to date';
+        setDriveSyncStatus(msg);
+        if (!automatic) window.setTimeout(() => setDriveSyncStatus(''), 2500);
+        setIsSyncingDrive(false);
+        return { success: true, count: 0, message: msg };
+      }
+
+      const totalBytes = filesToUpload.reduce((sum, item) => {
+        const f = item.file || item;
+        return sum + (f.size || item.size || 0);
+      }, 0);
+      let uploadedBytes = 0;
+      let skippedCount = 0;
+
+      for (let fileIndex = 0; fileIndex < filesToUpload.length; fileIndex += 1) {
+        const item = filesToUpload[fileIndex];
+        const file = item.file || item;
+        const trackMeta = categorizedLibrary?.all?.find((t) => (t.originalName === file.name || t.file?.name === file.name)) || item;
+
+        const extMatch = (file.name || '').match(/\.[^/.]+$/);
+        const ext = extMatch ? extMatch[0] : '.mp3';
+        let preferredName = null;
+        if (trackMeta.title && trackMeta.title !== file.name) {
+          if (trackMeta.artist && trackMeta.artist !== UNKNOWN_ARTIST) {
+            preferredName = `${trackMeta.artist} - ${trackMeta.title}${ext}`;
+          } else {
+            preferredName = `${trackMeta.title}${ext}`;
+          }
+        }
+
+        const appProperties = {};
+        if (trackMeta.title) appProperties.title = String(trackMeta.title);
+        if (trackMeta.artist) appProperties.artist = String(trackMeta.artist);
+        if (trackMeta.genre) appProperties.genre = String(trackMeta.genre);
+        if (trackMeta.album) appProperties.album = String(trackMeta.album);
+        appProperties.originalName = String(file.name || '');
+
+        let previousLoaded = 0;
+        let result;
+        try {
+          result = await uploadFileToDrive(
+            file,
+            token,
+            ({ loadedBytes }) => {
+              const delta = Math.max(0, loadedBytes - previousLoaded);
+              previousLoaded = loadedBytes;
+              uploadedBytes += delta;
+              const progressPercent = totalBytes > 0 ? Math.min(100, (uploadedBytes / totalBytes) * 100) : 100;
+              setDriveSyncStatus(
+                `Syncing ${fileIndex + 1}/${filesToUpload.length} (${progressPercent.toFixed(1)}%) • ` +
+                `${formatSyncBytes(uploadedBytes)} / ${formatSyncBytes(totalBytes)}`
+              );
+            },
+            Object.keys(appProperties).length > 0 ? appProperties : null,
+            preferredName
+          );
+        } catch (uploadErr) {
+          // If token expired during long batch upload, attempt refresh once
+          if (uploadErr.message && (uploadErr.message.includes('401') || uploadErr.message.includes('UNAUTHENTICATED'))) {
+            const freshToken = await getDriveToken(true, !automatic);
+            if (freshToken) {
+              token = freshToken;
+              result = await uploadFileToDrive(
+                file,
+                token,
+                () => {},
+                Object.keys(appProperties).length > 0 ? appProperties : null,
+                preferredName
+              );
+            } else {
+              throw uploadErr;
+            }
+          } else {
+            throw uploadErr;
+          }
+        }
+
+        if (result?.skipped) {
+          skippedCount += 1;
+        }
+        uploadedBytes = Math.max(
+          uploadedBytes,
+          filesToUpload.slice(0, fileIndex + 1).reduce((sum, it) => {
+            const f = it.file || it;
+            return sum + (f.size || it.size || 0);
+          }, 0)
+        );
+        const progressPercent = totalBytes > 0 ? Math.min(100, (uploadedBytes / totalBytes) * 100) : 100;
+        setDriveSyncStatus(
+          `Syncing ${fileIndex + 1}/${filesToUpload.length} (${progressPercent.toFixed(1)}%) • ` +
+          `${formatSyncBytes(uploadedBytes)} / ${formatSyncBytes(totalBytes)}`
+        );
+        uploadedFiles.add(getUploadKey(item));
+        // Persist incrementally after each file so progress is never lost on interruption
+        localStorage.setItem(UPLOADED_FILES_KEY, JSON.stringify([...uploadedFiles]));
+        localStorage.setItem(LAST_DRIVE_SYNC_KEY, String(Date.now()));
+      }
+      const uploadedCount = filesToUpload.length - skippedCount;
+      const skippedMsg = skippedCount > 0 ? ` (${skippedCount} duplicate${skippedCount === 1 ? '' : 's'} skipped)` : '';
+      const finalMsg = `${uploadedCount} track${uploadedCount === 1 ? '' : 's'} synced to Drive${skippedMsg}`;
+      setDriveSyncStatus(finalMsg);
+      window.setTimeout(() => setDriveSyncStatus(''), 3000);
+      // Signal FolderBrowser to invalidate its Drive files cache
+      window.dispatchEvent(new CustomEvent('wavvy:drive-sync-complete'));
+      return { success: true, count: uploadedCount, message: finalMsg };
+    } catch (err) {
+      console.error('Drive sync error:', err);
+      if (err.message && (err.message.includes('401') || err.message.includes('UNAUTHENTICATED'))) {
+        localStorage.removeItem('wavvy_drive_token');
+        localStorage.removeItem('wavvy_drive_token_expires_at');
+        setDriveSyncStatus('Session expired. Please reconnect in settings.');
+      } else {
+        setDriveSyncStatus('Drive sync failed');
+      }
+      return { success: false, message: err.message };
+    } finally {
+      setIsSyncingDrive(false);
+    }
+  };
+
+  // Background Auto-Upload Engine (Real-time and 12-hour schedules)
+  useEffect(() => {
+    if (
+      !settings.autoUpload ||
+      settings.syncFrequency === 'manual' ||
+      !user ||
+      !localAudioFiles ||
+      localAudioFiles.length === 0
+    ) {
+      return;
+    }
+
+    const checkAndRunSync = () => {
+      const now = Date.now();
+      const lastSync = Number(localStorage.getItem(LAST_DRIVE_SYNC_KEY) || 0);
+
+      if (settings.syncFrequency === '12h') {
+        const twelveHoursMs = 12 * 60 * 60 * 1000;
+        if (now - lastSync < twelveHoursMs) {
+          return;
+        }
+      }
+
+      // Check if there are any un-uploaded local files
+      const uploadedFiles = readUploadedFiles();
+      const hasUnuploaded = localAudioFiles.some((f) => !uploadedFiles.has(getUploadKey(f)));
+      if (!hasUnuploaded) return;
+
+      const signature = `${settings.syncFrequency}:${localAudioFiles.map(getUploadKey).join('|')}`;
+      if (autoSyncSignatureRef.current === signature) return;
+      autoSyncSignatureRef.current = signature;
+
+      syncToDrive({ automatic: true });
+    };
+
+    // Debounce initial check after library loads
+    const timer = setTimeout(checkAndRunSync, 4000);
+
+    // If 12h frequency, run a background heartbeat every 15 minutes to check if 12h elapsed
+    let interval = null;
+    if (settings.syncFrequency === '12h') {
+      interval = setInterval(checkAndRunSync, 15 * 60 * 1000);
+    }
+
+    return () => {
+      clearTimeout(timer);
+      if (interval) clearInterval(interval);
+    };
+  }, [settings.autoUpload, settings.syncFrequency, user, localAudioFiles]);
+
   const playTrack = async (track, contextName = "Local File", contextId = null) => {
     // track could be a raw File (from legacy code) or a parsed trackObj
     const url = getTrackAudioUrl(track);
-    cancelQueuedTransition();
+    cancelQueuedTransition(false);
     const activeAudio = getActiveAudio();
-    getIdleAudio().pause();
+    const idleAudio = getIdleAudio();
+    idleAudio.pause();
+    idleAudio.currentTime = 0;
+    idleAudio.removeAttribute('src');
     setDefaultSlotMix();
     activeAudio.src = url;
     activeAudio.load();
@@ -1235,12 +1997,7 @@ export const AudioProvider = ({ children }) => {
       activeAudio.play().catch(e => console.error("Playback failed", e));
     }
     
-    // Add to recents
-    const file = track.file || track;
-    setRecentTracks(prev => {
-      const filtered = prev.filter(t => t.name !== file.name);
-      return [file, ...filtered].slice(0, 10);
-    });
+    recordRecentTrack(track);
 
     // Sync to room if hosting
     await syncRoomTrack(track, true, 0);
@@ -1290,7 +2047,10 @@ export const AudioProvider = ({ children }) => {
     if (!canControlPlayback()) return;
     if (playQueue.length === 0) return;
 
-    cancelQueuedTransition();
+    if (isTransitioningRef.current) {
+      cancelQueuedTransition(true);
+    }
+
     const nextIdx = resolveNextQueueIndex();
 
     if (nextIdx < 0) {
@@ -1306,8 +2066,18 @@ export const AudioProvider = ({ children }) => {
     if (!canControlPlayback()) return;
     if (playQueue.length === 0) return;
 
+    if (isTransitioningRef.current) {
+      cancelQueuedTransition(false);
+      const active = getActiveAudio();
+      active.currentTime = 0;
+      setProgress(0);
+      if (isPlaying) {
+        active.play().catch(console.error);
+      }
+      return;
+    }
+
     const activeAudio = getActiveAudio();
-    cancelQueuedTransition();
 
     if (activeAudio.currentTime > 3) {
       // If we are more than 3 seconds in, just restart track
@@ -1349,9 +2119,7 @@ export const AudioProvider = ({ children }) => {
   const seek = (time) => {
     if (!canControlPlayback()) return;
     if (isTransitioningRef.current) {
-      cancelQueuedTransition();
-      // Make sure we're on the right slot after cancellation
-      setDefaultSlotMix();
+      cancelQueuedTransition(true);
     }
     getActiveAudio().currentTime = time;
     setProgress(time);
@@ -1566,16 +2334,9 @@ export const AudioProvider = ({ children }) => {
   }, [isHosting, roomCode, queueIndex, playQueue, isPlaying, currentTrack]);
 
   useEffect(() => {
-    if (!currentTrack || !settings.desktopNotifications || !('Notification' in window)) return;
-    if (Notification.permission !== 'granted') return;
-    if (notifiedTrackRef.current === currentTrack.name) return;
-
-    notifiedTrackRef.current = currentTrack.name;
-    const notification = new Notification('Now playing on Wavvy', {
-      body: [currentTrack.title, currentTrack.artist].filter(Boolean).join(' - '),
-      icon: '/wavvy_logo.svg',
-    });
-    window.setTimeout(() => notification.close(), 4200);
+    if (isTransitioningRef.current) return;
+    if (!currentTrack) return;
+    notifyTrack(currentTrack);
   }, [currentTrack, settings.desktopNotifications]);
 
   // Electron: wire global media key events to playback controls
@@ -1623,6 +2384,7 @@ export const AudioProvider = ({ children }) => {
 
   useEffect(() => {
     const handleUserLogout = () => {
+      cancelQueuedTransition(false);
       if (!audioCtxRef.current || !getActiveAudio()) {
         setIsPlaying(false);
         return;
@@ -1699,7 +2461,12 @@ export const AudioProvider = ({ children }) => {
       likedTracks,
       toggleLike,
       setTrackMetadataOverride,
-      setElectronLibrary
+      setElectronLibrary,
+      rescanLibrary,
+      clearAppCache,
+      isSyncingDrive,
+      driveSyncStatus,
+      syncToDrive,
     }}>
       {children}
     </AudioContext.Provider>

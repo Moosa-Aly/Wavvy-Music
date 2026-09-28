@@ -57,7 +57,7 @@ class _FriendProfileSheetState extends State<FriendProfileSheet> {
   }
 
   Future<void> _fetchHistory() async {
-    final friendUid = widget.friend['friendUid'] as String?;
+    final friendUid = widget.friend['friend_uid'] as String?;
     if (friendUid == null) {
       setState(() => _loadingHistory = false);
       return;

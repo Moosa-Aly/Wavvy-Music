@@ -23,7 +23,8 @@ class QueueSheet extends StatelessWidget {
           upcoming = queue.sublist(currentIndex + 1);
         }
 
-        return ClipRRect(
+        return RepaintBoundary(
+          child: ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
@@ -112,7 +113,8 @@ class QueueSheet extends StatelessWidget {
           ),
             ),
           ),
-        );
+        ),
+      );
       },
     );
   }

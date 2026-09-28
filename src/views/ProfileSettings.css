@@ -62,6 +62,83 @@
   margin-bottom: 72px;
 }
 
+.guest-profile-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  background: linear-gradient(135deg, rgba(255, 95, 31, 0.08) 0%, rgba(35, 25, 20, 0.5) 100%);
+  border: 1px solid rgba(255, 95, 31, 0.25);
+  border-radius: var(--radius-md);
+  padding: 18px 24px;
+  margin-bottom: 28px;
+  position: relative;
+  z-index: 2;
+}
+
+.guest-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.guest-banner-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 95, 31, 0.15);
+  border: 1px solid rgba(255, 95, 31, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.guest-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.guest-banner-tag {
+  font-family: var(--font-label);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.guest-banner-text h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.guest-banner-text p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+  line-height: 1.4;
+}
+
+.guest-signin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.privacy-panel.is-guest {
+  opacity: 0.65;
+}
+
 .profile-glow {
   position: absolute;
   top: -96px;
@@ -204,7 +281,7 @@
   font-size: 16px;
   padding: 12px 14px;
   outline: none;
-  resize: vertical;
+  resize: none;
 }
 
 .profile-form input:focus,
@@ -353,6 +430,28 @@
   gap: 10px;
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+.drive-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-on-surface-variant);
+  background: rgba(255, 255, 255, 0.04);
+  padding: 5px 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.drive-sync-indicator-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #22c55e;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.5);
 }
 
 .profile-primary-button,

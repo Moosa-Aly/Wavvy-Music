@@ -134,7 +134,7 @@ class _LyricsScreenState extends State<LyricsScreen> {
     return Scaffold(
       extendBodyBehindAppBar: true,
       extendBody: true,
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.transparent,
       body: WavvyBackground(
         glowAlignment: const Alignment(0, 0), // Center ambient glow for karaoke feel
         child: SafeArea(

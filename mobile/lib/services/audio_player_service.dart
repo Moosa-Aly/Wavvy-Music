@@ -265,22 +265,29 @@ class AudioPlayerService extends ChangeNotifier {
     if (kIsWeb && song.playableUrl != null) {
       return AudioSource.uri(Uri.parse(song.playableUrl!));
     } else if (song.source == SongSource.googleDrive && !song.isDownloaded) {
-      final token = await _authService?.getDriveToken();
+      if (song.driveFileId == null) {
+        appLogger.e("Cannot stream Drive track: null driveFileId (likely a local file from host)");
+        return null; // Guest cannot play host's local file
+      }
+      final token = await _authService?.getStreamingToken();
       if (token != null) {
         final url = 'https://www.googleapis.com/drive/v3/files/${song.driveFileId}?alt=media';
         
         // Resolve redirect manually since ExoPlayer drops headers on redirect
         String finalUrl = url;
+        final client = http.Client();
         try {
           final request = http.Request('GET', Uri.parse(url))
             ..followRedirects = false
             ..headers['Authorization'] = 'Bearer $token';
-          final response = await http.Client().send(request);
+          final response = await client.send(request);
           if (response.statusCode >= 300 && response.statusCode < 400) {
             finalUrl = response.headers['location'] ?? url;
           }
         } catch (e) {
           appLogger.e("Failed to resolve Drive redirect: $e");
+        } finally {
+          client.close();
         }
 
         final uri = Uri.parse(finalUrl);
@@ -292,7 +299,7 @@ class AudioPlayerService extends ChangeNotifier {
         );
       } else {
         appLogger.e("Cannot stream Drive track: no token");
-        return null;
+        throw Exception('Cannot stream Drive track: Authentication failed.');
       }
     } else if (song.filePath != null) {
       return AudioSource.uri(Uri.file(song.filePath!));
@@ -337,7 +344,7 @@ class AudioPlayerService extends ChangeNotifier {
       final source = await _resolveAudioSource(song);
       if (source == null) {
         appLogger.d("No playable source for track");
-        return;
+        throw Exception('No playable source found for track.');
       }
       
       await _player.setAudioSource(source);
@@ -366,10 +373,10 @@ class AudioPlayerService extends ChangeNotifier {
     try {
       await Supabase.instance.client.from('profiles').upsert({
         'id': uid,
-        'isListening': _isPlaying,
-        'currentTrack': _currentTrack?.title,
-        'currentArtist': _currentTrack?.artist,
-        'lastUpdated': DateTime.now().toIso8601String(),
+        'is_listening': _isPlaying,
+        'current_track': _currentTrack?.title,
+        'current_artist': _currentTrack?.artist,
+        'last_updated': DateTime.now().toIso8601String(),
       });
     } catch (e) {
       appLogger.w('Failed to sync listening status: $e');
@@ -456,6 +463,7 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   void skipNext() {
+    if (_roomService?.roomCode != null && _roomService?.isHosting == false) return;
     if (_playQueue.isEmpty) return;
 
     int nextIdx = _queueIndex + 1;
@@ -478,6 +486,7 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   void skipPrev() {
+    if (_roomService?.roomCode != null && _roomService?.isHosting == false) return;
     if (_playQueue.isEmpty) return;
 
     if (_position.inSeconds > 3) {
@@ -531,11 +540,13 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   void toggleShuffle() {
+    if (_roomService?.roomCode != null && _roomService?.isHosting == false) return;
     _isShuffle = !_isShuffle;
     notifyListeners();
   }
 
   void cycleRepeat() {
+    if (_roomService?.roomCode != null && _roomService?.isHosting == false) return;
     _repeatMode = (_repeatMode + 1) % 3;
     notifyListeners();
   }

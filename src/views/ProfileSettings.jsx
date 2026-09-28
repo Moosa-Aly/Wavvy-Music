@@ -53,9 +53,8 @@ const getQuotaPercent = (quota) => {
   return Math.min(100, Math.round((usage / limit) * 100));
 };
 
-const getQuotaLabel = (quota, driveConnected, driveError) => {
-  if (!driveConnected) return 'Connect to view';
-  if (driveError && !quota) return driveError;
+const getQuotaLabel = (quota, driveConnected) => {
+  if (!driveConnected) return 'Not connected';
 
   const usage = Number(quota?.storageQuota?.usage);
   const limit = Number(quota?.storageQuota?.limit);
@@ -66,7 +65,7 @@ const getQuotaLabel = (quota, driveConnected, driveError) => {
   
   if (Number.isFinite(usage)) return `${formatBytes(usage)} used`;
 
-  return 'Sync to load';
+  return 'Syncing...';
 };
 
 const formatSavedTime = (value) => {
@@ -161,48 +160,99 @@ const ToggleSwitch = ({ checked, onChange, label }) => (
 );
 
 const ProfileSettings = () => {
-  const { user, getDriveToken, logout, updateUserProfile } = useContext(AuthContext);
+  const { user, getDriveToken, logout, updateUserProfile, refreshProfile, loginWithGoogle } = useContext(AuthContext);
   const { settings, updateSetting } = useAppSettings();
-  const savedProfile = readJson(PROFILE_STORAGE_KEY, {});
+  const isGuest = !user;
+  const profileKey = user?.uid ? `wavvy_profile_settings_${user.uid}` : PROFILE_STORAGE_KEY;
+  const savedProfile = isGuest ? {} : readJson(profileKey, {});
   const savedPrivacy = savedProfile.privacy || {};
-  const cachedQuota = readJson(DRIVE_QUOTA_STORAGE_KEY, null);
+  const cachedQuota = isGuest ? null : readJson(DRIVE_QUOTA_STORAGE_KEY, null);
 
-  const [displayName, setDisplayName] = useState(user?.displayName || savedProfile.displayName || 'Guest');
-  const [bio, setBio] = useState(user?.bio || savedProfile.bio || 'Exploring lo-fi beats and sun-baked desert rock. Constantly searching for the perfect late-night driving playlist.');
+  const [displayName, setDisplayName] = useState(user?.displayName || 'Guest');
+  const [bio, setBio] = useState(user?.bio || '');
   const [username, setUsername] = useState(user?.handle || '');
   const [usernameLoading, setUsernameLoading] = useState(false);
   const [listeningActivity, setListeningActivity] = useState(savedPrivacy.listeningActivity ?? settings.showNowPlaying);
   const [recentlyPlayed, setRecentlyPlayed] = useState(savedPrivacy.recentlyPlayed ?? settings.showRecentlyPlayed);
   const [discoveryMode, setDiscoveryMode] = useState(savedPrivacy.discoveryMode ?? true);
-  const [driveConnected, setDriveConnected] = useState(() => Boolean(localStorage.getItem('wavvy_drive_token')));
+  const [driveConnected, setDriveConnected] = useState(() => isGuest ? false : Boolean(localStorage.getItem('wavvy_drive_token')));
   const [storageQuota, setStorageQuota] = useState(cachedQuota);
-  const [driveError, setDriveError] = useState('');
   const [lastSynced, setLastSynced] = useState(formatSavedTime(cachedQuota?.fetchedAt));
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [showDisconnectConfirm, setShowDisconnectConfirm] = useState(false);
   const [confirmSessionId, setConfirmSessionId] = useState(null);
   const [saveStatus, setSaveStatus] = useState('');
-  const [sessions, setSessions] = useState(() => upsertCurrentSession(user));
-  const [localAvatarUrl, setLocalAvatarUrl] = useState(user?.photoURL || savedProfile.avatarUrl || null);
+  const [showGuestSigninPrompt, setShowGuestSigninPrompt] = useState(false);
+  const [showPhotoAccountHint, setShowPhotoAccountHint] = useState(false);
+
+  const guestSession = [
+    {
+      id: 'guest-session',
+      name: getDeviceInfo().name,
+      kind: getDeviceInfo().kind,
+      detail: `${getBrowserName()} — Local Guest Session`,
+      account: 'Guest Mode',
+      lastActive: new Date().toISOString(),
+    }
+  ];
+
+  const [sessions, setSessions] = useState(() => isGuest ? guestSession : upsertCurrentSession(user));
+  const [localAvatarUrl, setLocalAvatarUrl] = useState(user?.photoURL || null);
   const photoInputRef = useRef(null);
+
+  const pendingSyncTimerRef = useRef(null);
+  const pendingUpdatesRef = useRef(null);
+  const userRef = useRef(user);
+  const updateUserProfileRef = useRef(updateUserProfile);
+  const dbBaselineProfileRef = useRef({
+    displayName: user?.displayName || '',
+    bio: user?.bio || '',
+    photoURL: user?.photoURL || null,
+    handle: user?.handle || '',
+  });
+
+  useEffect(() => {
+    userRef.current = user;
+    updateUserProfileRef.current = updateUserProfile;
+  }, [user, updateUserProfile]);
+
+  useEffect(() => {
+    if (!isGuest) {
+      refreshProfile?.();
+    }
+  }, [isGuest, refreshProfile]);
 
   useEffect(() => {
     if (user) {
-      // Always sync username from Supabase profile data
       if (user.handle) {
         setUsername(user.handle);
       }
-      setDisplayName(prev => (prev === 'Guest' || !prev) ? (user.displayName || 'Guest') : prev);
-      setBio(prev => prev.startsWith('Exploring') ? (user.bio || prev) : prev);
-      setLocalAvatarUrl(prev => prev || user.photoURL || null);
+      setDisplayName(user.displayName || 'Guest');
+      setBio(user.bio || '');
+      setLocalAvatarUrl(user.photoURL || null);
+      setSessions(upsertCurrentSession(user));
+      dbBaselineProfileRef.current = {
+        displayName: user.displayName || '',
+        bio: user.bio || '',
+        photoURL: user.photoURL || null,
+        handle: user.handle || '',
+      };
+    } else {
+      setDisplayName('Guest');
+      setBio('');
+      setLocalAvatarUrl(null);
+      setUsername('');
+      setSessions(guestSession);
+      setStorageQuota(null);
+      setDriveConnected(false);
     }
   }, [user]);
 
-  const currentSessionId = getCurrentSessionId();
+  const currentSessionId = isGuest ? 'guest-session' : getCurrentSessionId();
   const avatarSrc = localAvatarUrl || '/stitch-profile-avatar-small.png';
-  const email = storageQuota?.user?.emailAddress || user?.email || (driveConnected ? 'Google Drive connected' : 'Google Drive not connected');
-  const storageLabel = getQuotaLabel(storageQuota, driveConnected, driveError);
-  const storagePercent = getQuotaPercent(storageQuota);
+  const email = isGuest 
+    ? 'Guest Mode' 
+    : (storageQuota?.user?.emailAddress || user?.email || (driveConnected ? 'Google Drive connected' : 'Google Drive not connected'));
+  const storageLabel = isGuest ? 'Not connected' : getQuotaLabel(storageQuota, driveConnected);
+  const storagePercent = isGuest ? 0 : getQuotaPercent(storageQuota);
 
   // Cooldown logic
   const sevenDays = 7 * 24 * 60 * 60 * 1000;
@@ -216,89 +266,84 @@ const ProfileSettings = () => {
   const nextPhotoChangeDate = new Date(profilePhotoLastChanged + fourteenDays).toLocaleDateString();
 
   useEffect(() => {
+    if (isGuest) return undefined;
+
     const token = localStorage.getItem('wavvy_drive_token');
     if (!token) return undefined;
 
-    let cancelled = false;
-    getDriveStorageQuota(token)
-      .then((quota) => {
-        if (cancelled) return;
+    const expiresAt = localStorage.getItem('wavvy_drive_token_expires_at');
+    const isExpired = expiresAt ? Date.now() > Number(expiresAt) : false;
 
-        const nextQuota = { ...quota, fetchedAt: new Date().toISOString() };
-        writeJson(DRIVE_QUOTA_STORAGE_KEY, nextQuota);
-        setStorageQuota(nextQuota);
-        setDriveConnected(true);
-        setDriveError('');
-        setLastSynced(formatSavedTime(nextQuota.fetchedAt));
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setDriveError('Storage unavailable');
-        }
-      });
+    let cancelled = false;
+    if (!isExpired) {
+      getDriveStorageQuota(token)
+        .then((quota) => {
+          if (cancelled) return;
+          const nextQuota = { ...quota, fetchedAt: new Date().toISOString() };
+          writeJson(DRIVE_QUOTA_STORAGE_KEY, nextQuota);
+          setStorageQuota(nextQuota);
+          setDriveConnected(true);
+          setLastSynced(formatSavedTime(nextQuota.fetchedAt));
+        })
+        .catch(() => {
+          if (!cancelled) setDriveConnected(true);
+        });
+    } else {
+      setDriveConnected(true);
+    }
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isGuest]);
 
-  const refreshDriveQuota = async (token) => {
-    const quota = await getDriveStorageQuota(token);
-    const nextQuota = { ...quota, fetchedAt: new Date().toISOString() };
-    writeJson(DRIVE_QUOTA_STORAGE_KEY, nextQuota);
-    setStorageQuota(nextQuota);
-    setDriveConnected(true);
-    setDriveError('');
-    setLastSynced(formatSavedTime(nextQuota.fetchedAt));
-  };
+  const flushPendingSync = async () => {
+    if (pendingSyncTimerRef.current) {
+      clearTimeout(pendingSyncTimerRef.current);
+      pendingSyncTimerRef.current = null;
+    }
 
-  const handleSyncNow = async () => {
-    setIsSyncing(true);
-    setDriveError('');
+    const updates = pendingUpdatesRef.current;
+    const currentUser = userRef.current;
+    const updateFn = updateUserProfileRef.current;
+
+    if (!updates || !currentUser?.uid || !updateFn) return;
+
+    const baseline = dbBaselineProfileRef.current;
+    const hasNameChanged = updates.displayName && updates.displayName !== baseline.displayName;
+    const hasBioChanged = updates.bio !== undefined && updates.bio !== baseline.bio;
+    const hasPhotoChanged = updates.photoURL && updates.photoURL !== baseline.photoURL;
+    const hasHandleChanged = updates.handle && updates.handle !== baseline.handle;
+
+    if (!hasNameChanged && !hasBioChanged && !hasPhotoChanged && !hasHandleChanged) {
+      pendingUpdatesRef.current = null;
+      return;
+    }
 
     try {
-      const token = localStorage.getItem('wavvy_drive_token') || await getDriveToken();
-      if (!token) {
-        setDriveError('Drive permission needed');
-        return;
-      }
-
-      await refreshDriveQuota(token);
+      await updateFn(updates);
+      dbBaselineProfileRef.current = {
+        ...baseline,
+        ...updates,
+      };
+      pendingUpdatesRef.current = null;
     } catch (error) {
-      console.error('Failed to sync Google Drive storage:', error);
-
-      const message = String(error?.message || '');
-      if (/insufficient|permission|scope|401|403|unauthenticated/i.test(message)) {
-        const refreshedToken = await getDriveToken();
-        if (refreshedToken) {
-          try {
-            await refreshDriveQuota(refreshedToken);
-            return;
-          } catch (retryError) {
-            console.error('Failed to sync Google Drive storage after refreshing token:', retryError);
-          }
-        }
-      }
-
-      setDriveError('Storage unavailable');
-    } finally {
-      setIsSyncing(false);
+      console.error('Error in debounced profile sync:', error);
     }
   };
 
-  const handleDisconnectDrive = () => {
-    localStorage.removeItem('wavvy_drive_token');
-    localStorage.removeItem(DRIVE_QUOTA_STORAGE_KEY);
-    setDriveConnected(false);
-    setStorageQuota(null);
-    setDriveError('');
-    setLastSynced('Not synced yet');
-  };
+  useEffect(() => {
+    return () => {
+      if (pendingSyncTimerRef.current) {
+        flushPendingSync();
+      }
+    };
+  }, []);
 
   const handleSaveChanges = async () => {
     const nextProfile = {
-      displayName: displayName.trim() || 'Guest',
-      bio,
+      displayName: displayName.trim().slice(0, 32) || 'Guest',
+      bio: bio.trim().slice(0, 160),
       avatarUrl: localAvatarUrl,
       privacy: {
         listeningActivity,
@@ -308,36 +353,41 @@ const ProfileSettings = () => {
       updatedAt: new Date().toISOString(),
     };
 
-    writeJson(PROFILE_STORAGE_KEY, nextProfile);
+    writeJson(profileKey, nextProfile);
     updateSetting('showNowPlaying', listeningActivity);
     updateSetting('showRecentlyPlayed', recentlyPlayed);
     window.dispatchEvent(new CustomEvent('wavvy_profile_updated', { detail: nextProfile }));
     setDisplayName(nextProfile.displayName);
 
-    // Update via central profile manager (Firebase Auth + Cache + Supabase)
+    // Update via central profile manager with 30s debounce buffer
     if (user?.uid && updateUserProfile) {
-      try {
-        const profileUpdates = {
-          displayName: nextProfile.displayName,
-          bio,
-          photoURL: localAvatarUrl,
-        };
-        
-        // Only update handle/username if it changed and cooldown is respected
-        if (username.trim() && username.trim() !== user.handle && canChangeUsername) {
-          profileUpdates.handle = username.trim();
-          profileUpdates.usernameLastChanged = new Date().toISOString();
-        }
-        
-        // Only update photo last changed if avatar changed and cooldown is respected
-        if (localAvatarUrl !== user.photoURL && canChangePhoto) {
-          profileUpdates.profilePhotoLastChanged = new Date().toISOString();
-        }
-
-        await updateUserProfile(profileUpdates);
-      } catch (error) {
-        console.error('Error updating profile:', error);
+      const profileUpdates = {
+        displayName: nextProfile.displayName,
+        bio: nextProfile.bio,
+        photoURL: localAvatarUrl,
+      };
+      
+      // Only update handle/username if it changed and cooldown is respected
+      if (username.trim() && username.trim() !== user.handle && canChangeUsername) {
+        profileUpdates.handle = username.trim();
+        profileUpdates.usernameLastChanged = new Date().toISOString();
       }
+      
+      // Only update photo last changed if avatar changed and cooldown is respected
+      if (localAvatarUrl !== user.photoURL && canChangePhoto) {
+        profileUpdates.profilePhotoLastChanged = new Date().toISOString();
+      }
+
+      pendingUpdatesRef.current = profileUpdates;
+
+      if (pendingSyncTimerRef.current) {
+        clearTimeout(pendingSyncTimerRef.current);
+      }
+
+      // 30-second quiet window before sending to Supabase
+      pendingSyncTimerRef.current = setTimeout(() => {
+        flushPendingSync();
+      }, 30000);
     }
 
     setSaveStatus('Saved');
@@ -356,8 +406,25 @@ const ProfileSettings = () => {
     setSessions(nextSessions);
   };
 
+  const handleToggleRecentlyPlayed = (newVal) => {
+    setRecentlyPlayed(newVal);
+    updateSetting('showRecentlyPlayed', newVal);
+    const nextProfile = readJson(profileKey, {});
+    nextProfile.privacy = { ...(nextProfile.privacy || {}), recentlyPlayed: newVal };
+    writeJson(profileKey, nextProfile);
+  };
+
   const handlePhotoUpload = () => {
+    if (isGuest) {
+      setShowPhotoAccountHint(true);
+      return;
+    }
     photoInputRef.current?.click();
+  };
+
+  const handleGuestSignIn = () => {
+    setShowGuestSigninPrompt(false);
+    logout();
   };
 
   const handlePhotoChange = (e) => {
@@ -385,6 +452,26 @@ const ProfileSettings = () => {
 
         <section className="profile-panel profile-public-panel">
           <div className="profile-glow" />
+
+          {isGuest && (
+            <div className="guest-profile-banner">
+              <div className="guest-banner-left">
+                <div className="guest-banner-icon">
+                  <span className="material-symbols-outlined">person</span>
+                </div>
+                <div className="guest-banner-text">
+                  <span className="guest-banner-tag">Guest Mode</span>
+                  <h3>Create your Wavvy profile</h3>
+                  <p>Personalize your experience with a unique handle, bio, and cloud sync.</p>
+                </div>
+              </div>
+              <button type="button" className="profile-primary-button guest-signin-btn" onClick={() => setShowGuestSigninPrompt(true)}>
+                <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>login</span>
+                Get Started
+              </button>
+            </div>
+          )}
+
           <div className="profile-public-layout">
             <div className="profile-photo-stack">
               <button 
@@ -392,8 +479,8 @@ const ProfileSettings = () => {
                 className="profile-photo-button" 
                 aria-label="Change profile photo" 
                 onClick={handlePhotoUpload}
-                disabled={!canChangePhoto}
-                style={{ opacity: canChangePhoto ? 1 : 0.6 }}
+                disabled={!isGuest && !canChangePhoto}
+                style={{ opacity: isGuest ? 0.85 : (canChangePhoto ? 1 : 0.6) }}
               >
                 <img src={avatarSrc} alt="Profile" referrerPolicy="no-referrer" />
                 <span className="profile-photo-overlay">
@@ -404,11 +491,16 @@ const ProfileSettings = () => {
                 type="button" 
                 className="profile-text-button" 
                 onClick={handlePhotoUpload}
-                disabled={!canChangePhoto}
+                disabled={!isGuest && !canChangePhoto}
               >
                 Change Photo
               </button>
-              {!canChangePhoto && (
+              {showPhotoAccountHint && (
+                <small style={{ color: 'var(--color-primary)', fontSize: '11px', textAlign: 'center' }}>
+                  Requires account
+                </small>
+              )}
+              {!isGuest && !canChangePhoto && (
                 <small style={{ color: 'var(--color-text-dim)', fontSize: '11px', textAlign: 'center' }}>
                   Can change on {nextPhotoChangeDate}
                 </small>
@@ -428,13 +520,16 @@ const ProfileSettings = () => {
                 <div className="username-display">
                   <span className="username-prefix">@</span>
                   <input 
-                    value={username} 
+                    value={isGuest ? '' : username} 
+                    placeholder={isGuest ? 'guest' : ''}
                     onChange={(event) => setUsername(event.target.value.replace(/[^a-zA-Z0-9_]/g, ''))}
-                    disabled={usernameLoading || !canChangeUsername}
+                    disabled={isGuest || usernameLoading || !canChangeUsername}
                     maxLength={20}
                   />
                 </div>
-                {!canChangeUsername ? (
+                {isGuest ? (
+                  <small style={{ color: 'var(--color-on-surface-variant)' }}>Sign in to claim your @handle</small>
+                ) : !canChangeUsername ? (
                   <small style={{ color: 'var(--color-text-dim)' }}>
                     Can change on {nextUsernameChangeDate}
                   </small>
@@ -444,17 +539,40 @@ const ProfileSettings = () => {
               </label>
 
               <label>
-                <span>Display Name</span>
-                <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>Display Name</span>
+                  {!isGuest && (
+                    <span style={{ fontSize: '11px', color: 'var(--color-on-surface-variant)' }}>
+                      {displayName.length}/32
+                    </span>
+                  )}
+                </div>
+                <input 
+                  value={isGuest ? '' : displayName} 
+                  placeholder={isGuest ? 'Guest' : 'Display name'}
+                  onChange={(event) => setDisplayName(event.target.value.slice(0, 32))} 
+                  disabled={isGuest}
+                  maxLength={32}
+                />
               </label>
 
               <label>
-                <span>Bio</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>Bio</span>
+                  {!isGuest && (
+                    <span style={{ fontSize: '11px', color: 'var(--color-on-surface-variant)' }}>
+                      {bio.length}/160
+                    </span>
+                  )}
+                </div>
                 <textarea
                   rows="3"
-                  value={bio}
-                  onChange={(event) => setBio(event.target.value)}
-                  placeholder="Tell the world about your taste in music..."
+                  value={isGuest ? '' : bio}
+                  onChange={(event) => setBio(event.target.value.slice(0, 160))}
+                  disabled={isGuest}
+                  maxLength={160}
+                  style={{ resize: 'none' }}
+                  placeholder={isGuest ? "Sign in to personalize your profile..." : "Tell the world about your taste in music..."}
                 />
               </label>
             </div>
@@ -465,7 +583,7 @@ const ProfileSettings = () => {
           <section className="profile-stack">
             <div className="profile-section-heading">
               <h2>Cloud Storage</h2>
-              <p>Manage your Google Drive connection and sync status.</p>
+              <p>{isGuest ? 'Sign in with Google to enable cloud library backup.' : 'Manage your Google Drive connection and sync status.'}</p>
             </div>
 
             <div className="profile-panel drive-panel" style={{ overflow: 'visible' }}>
@@ -479,7 +597,7 @@ const ProfileSettings = () => {
                 </div>
                 <div>
                   <h3>{email}</h3>
-                  <p>{driveConnected ? 'Connected via Google Drive' : 'Connect Google Drive to sync your library'}</p>
+                  <p>{isGuest ? 'Sign in with Google to sync your library across devices.' : (driveConnected ? 'Connected via Google Drive' : 'Connect Google Drive to sync your library')}</p>
                 </div>
               </div>
 
@@ -491,32 +609,42 @@ const ProfileSettings = () => {
                 <div className="storage-track" aria-label={`Google Drive storage usage ${storageLabel}`}>
                   <span style={{ width: `${storagePercent}%` }} />
                 </div>
-                {driveError && <p className="drive-status-error">{driveError}</p>}
               </div>
 
               <div className="drive-actions-row">
                 <p>
-                  <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>update</span>
-                  Last synced: {lastSynced}
+                  <span className="material-symbols-outlined" style={{ fontSize: '18px', color: isGuest ? 'inherit' : 'var(--color-primary)' }}>
+                    {isGuest ? 'cloud_off' : 'cloud_done'}
+                  </span>
+                  Last synced: {isGuest ? 'Not synced yet' : lastSynced}
                 </p>
-                <div style={{ display: 'flex', gap: '10px' }}>
-                  <button type="button" className="profile-primary-button" onClick={handleSyncNow} disabled={isSyncing}>
-                    {isSyncing ? 'Syncing...' : 'Sync Now'}
-                  </button>
-                  <button type="button" className="profile-secondary-button" onClick={() => setShowDisconnectConfirm(true)}>
-                    Disconnect
-                  </button>
-                </div>
+                {!isGuest && (
+                  <div className="drive-sync-badge">
+                    <span className="drive-sync-indicator-dot" />
+                    Auto-sync active
+                  </div>
+                )}
               </div>
             </div>
 
             <div className="profile-section-heading sessions-heading">
               <h2>Active Sessions</h2>
-              <p>Devices currently logged into your Wavvy account.</p>
+              <p>{isGuest ? 'Sign in to manage devices connected to your Wavvy account.' : 'Devices currently logged into your Wavvy account.'}</p>
             </div>
 
             <div className="profile-panel sessions-panel" style={{ overflow: 'visible' }}>
-              {sessions.length === 0 ? (
+              {isGuest ? (
+                <div className="session-row">
+                  <span className="material-symbols-outlined">desktop_windows</span>
+                  <div>
+                    <h3>
+                      Windows Workstation
+                      <em>Current Session</em>
+                    </h3>
+                    <p>Local Guest Session</p>
+                  </div>
+                </div>
+              ) : sessions.length === 0 ? (
                 <p className="sessions-empty">No active sessions.</p>
               ) : (
                 sessions.map((session, index) => (
@@ -547,13 +675,17 @@ const ProfileSettings = () => {
               <p>Control what others can see on your profile.</p>
             </div>
 
-            <div className="profile-panel privacy-panel">
+            <div className={`profile-panel privacy-panel ${isGuest ? 'is-guest' : ''}`}>
               <div className="privacy-row">
                 <div>
                   <h3>Public Listening Activity</h3>
-                  <p>Allow friends to see what you're currently listening to.</p>
+                  <p>{isGuest ? 'Available when signed in with a Wavvy account.' : 'Allow friends to see what you\'re currently listening to.'}</p>
                 </div>
-                <ToggleSwitch checked={listeningActivity} onChange={() => setListeningActivity(!listeningActivity)} label="Public listening activity" />
+                <ToggleSwitch 
+                  checked={isGuest ? false : listeningActivity} 
+                  onChange={() => !isGuest && setListeningActivity(!listeningActivity)} 
+                  label="Public listening activity" 
+                />
               </div>
 
               <div className="profile-divider" />
@@ -561,9 +693,13 @@ const ProfileSettings = () => {
               <div className="privacy-row">
                 <div>
                   <h3>Recently Played</h3>
-                  <p>Show your recently played tracks on your public profile.</p>
+                  <p>Display your recently played tracks on the Home and Player view.</p>
                 </div>
-                <ToggleSwitch checked={recentlyPlayed} onChange={() => setRecentlyPlayed(!recentlyPlayed)} label="Recently played" />
+                <ToggleSwitch 
+                  checked={recentlyPlayed} 
+                  onChange={() => handleToggleRecentlyPlayed(!recentlyPlayed)} 
+                  label="Recently played" 
+                />
               </div>
             </div>
 
@@ -577,28 +713,35 @@ const ProfileSettings = () => {
         </div>
 
         <div className="profile-save-row">
-          <button type="button" className="profile-save-button" onClick={handleSaveChanges}>
-            {saveStatus || 'Save Changes'}
+          <button 
+            type="button" 
+            className="profile-save-button" 
+            onClick={isGuest ? () => setShowGuestSigninPrompt(true) : handleSaveChanges}
+            disabled={!isGuest && usernameLoading}
+          >
+            {isGuest ? 'Sign In with Google' : (saveStatus || 'Save Changes')}
           </button>
         </div>
       </div>
 
-      {showDisconnectConfirm && createPortal(
-        <div className="profile-modal-overlay" onClick={() => setShowDisconnectConfirm(false)}>
+      {showGuestSigninPrompt && createPortal(
+        <div className="profile-modal-overlay" onClick={() => setShowGuestSigninPrompt(false)}>
           <div className="profile-modal" onClick={e => e.stopPropagation()}>
-            <h3>Disconnect Google Drive</h3>
-            <p>Are you sure you want to disconnect? Your library will no longer sync across devices.</p>
+            <h3>Sign In to Wavvy</h3>
+            <p>Signing in unlocks your personalized profile, @handle, cloud backup, and library sync across devices.</p>
             <div className="profile-modal-actions">
-              <button type="button" className="profile-secondary-button" onClick={() => setShowDisconnectConfirm(false)}>Cancel</button>
-              <button type="button" className="profile-danger-button" onClick={() => {
-                setShowDisconnectConfirm(false);
-                handleDisconnectDrive();
-              }}>Disconnect</button>
+              <button type="button" className="profile-secondary-button" onClick={() => setShowGuestSigninPrompt(false)}>
+                Stay as Guest
+              </button>
+              <button type="button" className="profile-primary-button" onClick={handleGuestSignIn}>
+                Go to Sign In
+              </button>
             </div>
           </div>
         </div>,
         document.body
       )}
+
 
       {confirmSessionId && createPortal(
         <div className="profile-modal-overlay" onClick={() => setConfirmSessionId(null)}>
@@ -614,28 +757,10 @@ const ProfileSettings = () => {
                   const id = confirmSessionId;
                   setConfirmSessionId(null);
                   if (id === currentSessionId) {
-                    const overlay = document.createElement('div');
-                    overlay.style.position = 'fixed';
-                    overlay.style.inset = '0';
-                    overlay.style.backgroundColor = '#0a0a0a';
-                    overlay.style.zIndex = '999999';
-                    overlay.style.opacity = '0';
-                    overlay.style.transition = 'opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1)';
-                    overlay.style.pointerEvents = 'none';
-                    document.body.appendChild(overlay);
-                    
-                    void overlay.offsetHeight;
-                    overlay.style.opacity = '1';
-                    
-                    setTimeout(() => {
-                      logout();
-                      setTimeout(() => {
-                        overlay.style.opacity = '0';
-                        setTimeout(() => document.body.removeChild(overlay), 500);
-                      }, 100);
-                    }, 500);
+                    logout();
+                  } else if (id) {
+                    handleRevokeSession(sessions.find(s => s.id === id));
                   }
-                  else handleRevokeSession(sessions.find(s => s.id === id));
                 }}
               >
                 {confirmSessionId === currentSessionId ? 'Log Out' : 'Revoke'}

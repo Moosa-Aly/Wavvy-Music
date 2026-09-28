@@ -65,14 +65,13 @@ class _ScanningScreenState extends State<ScanningScreen> with TickerProviderStat
     _pulseController.stop();
     _rotationController.stop();
 
-    if (count == 0) {
-      return;
-    }
+    // Delay slightly to let the user see the result, even if 0 tracks were found
 
     await Future.delayed(const Duration(seconds: 2));
 
     if (mounted && !widget.isRescan) {
-      Provider.of<AuthService>(context, listen: false).completeOnboarding();
+      await Provider.of<AuthService>(context, listen: false).completeOnboarding();
+      if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,
         CinematicPageRoute(page: const AuthGate()),

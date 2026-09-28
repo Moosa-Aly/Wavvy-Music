@@ -134,8 +134,8 @@ class _SocialScreenState extends State<SocialScreen> {
       final friends = Provider.of<FriendsService>(context, listen: false).friends;
       final sentRequests = Provider.of<FriendsService>(context, listen: false).sentRequests;
 
-      final alreadyFriends = friends.any((f) => f['friendUid'] == result['uid']);
-      final alreadySent = sentRequests.any((r) => r['toUid'] == result['uid']);
+      final alreadyFriends = friends.any((f) => f['friend_uid'] == result['uid']);
+      final alreadySent = sentRequests.any((r) => r['to_uid'] == result['uid']);
 
       setState(() {
         _searchResult = {...result, 'alreadyFriends': alreadyFriends, 'alreadySent': alreadySent};

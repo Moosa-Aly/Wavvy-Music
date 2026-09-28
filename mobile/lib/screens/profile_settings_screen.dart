@@ -1060,75 +1060,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () {
-                              FocusScope.of(context).unfocus();
-                              SystemChannels.textInput.invokeMethod('TextInput.hide');
-                              showModalBottomSheet(
-                                context: context,
-                                backgroundColor: Colors.transparent,
-                                isScrollControlled: true,
-                                elevation: 0,
-                                shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-                                builder: (ctx) => GlassBottomSheet(title: 'Disconnect Storage?',
-                                  icon: Icons.cloud_off,
-                                  description: 'Are you sure you want to disconnect? This will stop syncing your music from Google Drive.',
-                                  actions: [
-                                    GlassButton(title: 'Cancel',
-                                      icon: Icons.close,
-                                      onPressed: () {
-                                        Navigator.pop(ctx);
-                                        SystemUiHelper.setCustomImmersiveMode();
-                                      },
-                                      isDestructive: false,
-                                    ),
-                                    const SizedBox(height: 12),
-                                    GlassButton(title: 'Disconnect',
-                                      icon: Icons.power_settings_new,
-                                      onPressed: () async {
-                                        Navigator.pop(ctx);
-                                        SystemUiHelper.setCustomImmersiveMode();
-                                        await context.read<AuthService>().disconnectDrive();
-                                        if (context.mounted) {
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            const SnackBar(
-                                              content: Text('Google Drive disconnected'),
-                                              behavior: SnackBarBehavior.floating,
-                                              margin: EdgeInsets.only(bottom: 100, left: 16, right: 16),
-                                            ),
-                                          );
-                                          setState(() {
-                                            _driveUsage = 0;
-                                            _driveLimit = 0;
-                                          });
-                                        }
-                                      },
-                                      isDestructive: true,
-                                    ),
-                                  ],
-                                ),
-                              ).then((_) {
-                                FocusScope.of(context).unfocus();
-                                SystemChannels.textInput.invokeMethod('TextInput.hide');
-                                SystemUiHelper.setCustomImmersiveMode();
-                              });
-                            },
-                            style: OutlinedButton.styleFrom(
-                              side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                            ),
-                            child: Text(
-                              'DISCONNECT',
-                              style: AppTypography.labelSm.copyWith(
-                                color: AppColors.onSurface,
-                                letterSpacing: 1.0,
-                              ),
-                            ),
-                          ),
-                        ),
+
                       ],
                     ),
                   ],

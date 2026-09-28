@@ -71,10 +71,14 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
       final prefs = await _getPrefs();
       appLogger.i('[Auth] SharedPreferences loaded in ${stopwatch.elapsedMilliseconds}ms');
 
-      final oldToken = prefs.getString('wavvy_drive_token');
-      if (oldToken != null) {
-        await _secureStorage.write(key: 'wavvy_drive_token', value: oldToken);
-        await prefs.remove('wavvy_drive_token');
+      try {
+        final oldToken = prefs.getString('wavvy_drive_token');
+        if (oldToken != null) {
+          await _secureStorage.write(key: 'wavvy_drive_token', value: oldToken);
+          await prefs.remove('wavvy_drive_token');
+        }
+      } catch (e) {
+        appLogger.e('Failed to migrate drive token: $e');
       }
 
       final skipped = prefs.getBool('wavvy_skip_auth') ?? false;
@@ -83,8 +87,13 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
       }
 
       // Check if drive token exists to set initial Google connection state
-      final hasDriveToken = await _secureStorage.read(key: 'wavvy_drive_token') != null;
-      _isGoogleConnected = hasDriveToken;
+      try {
+        final hasDriveToken = await _secureStorage.read(key: 'wavvy_drive_token') != null;
+        _isGoogleConnected = hasDriveToken;
+      } catch (e) {
+        appLogger.e('Failed to read drive token: $e');
+        _isGoogleConnected = false;
+      }
 
       final onboarding = prefs.getBool('wavvy_onboarding_completed') ?? false;
       _onboardingCompleted = onboarding;
@@ -139,32 +148,30 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
           if (!_hasSkippedAuth) {
             final hasLoggedInBefore = prefs.getBool('wavvy_has_logged_in') == true;
             if (hasLoggedInBefore) {
-              // PERF: Only attempt silent sign-in if last login was within 1 hour
-              // Google tokens expire after ~1hr; beyond that, silent sign-in will fail anyway
-              final lastLoginMs = prefs.getInt('wavvy_last_login_time') ?? 0;
-              final oneHourAgo = DateTime.now().millisecondsSinceEpoch - 3600000;
-              if (lastLoginMs > oneHourAgo) {
               try {
                 final silentStopwatch = Stopwatch()..start();
-                final googleUser = await _googleSignIn.signInSilently();
-              appLogger.i('[Auth] signInSilently took ${silentStopwatch.elapsedMilliseconds}ms');
-              if (googleUser != null) {
-                final googleAuth = await googleUser.authentication;
-                if (googleAuth.accessToken != null) {
-                  _secureStorage.write(key: 'wavvy_drive_token', value: googleAuth.accessToken!);
-                }
-                final credential = GoogleAuthProvider.credential(
-                  accessToken: googleAuth.accessToken,
-                  idToken: googleAuth.idToken,
+                // Attempt silent sign-in with a short timeout to prevent hanging
+                final googleUser = await _googleSignIn.signInSilently().timeout(
+                  const Duration(seconds: 3),
+                  onTimeout: () => null,
                 );
-                await _auth.signInWithCredential(credential);
-                return; // Let the next stream event handle the successful login
-              }
-            } catch (e) {
-              appLogger.w('Silent sign-in failed: $e');
-            }
-              } else {
-                appLogger.i('[Auth] Last login > 1 hour ago, skipping silent sign-in');
+                appLogger.i('[Auth] signInSilently took ${silentStopwatch.elapsedMilliseconds}ms');
+                if (googleUser != null) {
+                  final googleAuth = await googleUser.authentication;
+                  if (googleAuth.accessToken != null) {
+                    _secureStorage.write(key: 'wavvy_drive_token', value: googleAuth.accessToken!);
+                  }
+                  final credential = GoogleAuthProvider.credential(
+                    accessToken: googleAuth.accessToken,
+                    idToken: googleAuth.idToken,
+                  );
+                  await _auth.signInWithCredential(credential);
+                  // Refresh last login time so token validity stays fresh conceptually
+                  await prefs.setInt('wavvy_last_login_time', DateTime.now().millisecondsSinceEpoch);
+                  return; // Let the next stream event handle the successful login
+                }
+              } catch (e) {
+                appLogger.w('Silent Google sign-in failed: $e');
               }
             }
           }
@@ -220,6 +227,7 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
     } catch (e) {
       appLogger.e('Error fetching/syncing user profile: $e');
+      rethrow;
     }
   }
 
@@ -266,18 +274,15 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
       appLogger.i('[Auth] Phase 3 - Firebase signInWithCredential: ${phase3.elapsedMilliseconds}ms');
 
       if (user != null) {
-        // Mark that user has logged in (enables fast silent sign-in on next launch)
         final prefs = await _getPrefs();
-        await prefs.setBool('wavvy_has_logged_in', true);
 
-        // FIX: Supabase auth is truly fire-and-forget — don't block login on it
+        // Ensure Supabase session exists BEFORE profile operations that need it
         if (googleAuth.idToken != null) {
-          _supabase.auth.signInWithIdToken(
+          await _supabase.auth.signInWithIdToken(
             provider: OAuthProvider.google,
             idToken: googleAuth.idToken!,
             accessToken: googleAuth.accessToken,
-          ).then((_) => appLogger.i('Supabase Auth sign-in successful'))
-           .catchError((e) => appLogger.e('Supabase Auth sign-in failed (expected if down): $e'));
+          );
         }
 
         // Phase 4: Fetch profile (cache-first — fast path for returning users)
@@ -287,23 +292,24 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
           _userProfileModel = cachedProfile;
           _needsProfileSetup = cachedProfile.username.isEmpty;
           notifyListeners();
+          _fetchAndSyncProfile(user).catchError((_) {}); // fire-and-forget — background
         } else {
-          _fetchAndSyncProfile(user); // fire-and-forget — background
-          _needsProfileSetup = true;
+          await _fetchAndSyncProfile(user).timeout(
+            const Duration(seconds: 3),
+            onTimeout: () => appLogger.w('Profile fetch timed out, will retry later'),
+          );
         }
         appLogger.i('[Auth] Phase 4 - Profile fetch (cache ${cachedProfile != null ? "hit" : "miss"}): ${phase4.elapsedMilliseconds}ms');
         
-        // Remove skip auth state if user logs in
         _hasSkippedAuth = false;
-        await prefs.remove('wavvy_skip_auth');
-
-        // Store last login timestamp for smart silent sign-in gating
-        await prefs.setInt('wavvy_last_login_time', DateTime.now().millisecondsSinceEpoch);
-
-        // PERF: Drive scope is now included in initial sign-in scopes.
-        // Google remembers the grant — no second dialog needed.
-        // Token is already stored from Phase 2 above.
         _isGoogleConnected = true;
+
+        // Batch SharedPreferences writes to avoid sequential disk flushing delays
+        Future.wait([
+          prefs.setBool('wavvy_has_logged_in', true),
+          prefs.remove('wavvy_skip_auth'),
+          prefs.setInt('wavvy_last_login_time', DateTime.now().millisecondsSinceEpoch),
+        ]).catchError((e) => appLogger.e('Failed to save auth preferences: $e'));
       }
 
       appLogger.i('[Auth] ✅ TOTAL loginWithGoogle: ${totalStopwatch.elapsedMilliseconds}ms');
@@ -326,21 +332,14 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
           : await _googleSignIn.signInSilently();
 
       if (googleUser != null) {
-        // Request Drive scope lazily so it doesn't slow down the main login
-        bool isAuthorized = await _googleSignIn.requestScopes(['https://www.googleapis.com/auth/drive.file']);
-        
-        if (isAuthorized) {
-          final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
-          if (googleAuth.accessToken != null) {
-            await _secureStorage.write(key: 'wavvy_drive_token', value: googleAuth.accessToken!);
-            if (!_isGoogleConnected) {
-              _isGoogleConnected = true;
-              notifyListeners();
-            }
-            return googleAuth.accessToken;
+        final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+        if (googleAuth.accessToken != null) {
+          await _secureStorage.write(key: 'wavvy_drive_token', value: googleAuth.accessToken!);
+          if (!_isGoogleConnected) {
+            _isGoogleConnected = true;
+            notifyListeners();
           }
-        } else {
-          appLogger.w('Google Drive permission denied by user');
+          return googleAuth.accessToken;
         }
       }
     } catch (e) {
@@ -349,15 +348,21 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
     return null;
   }
 
-  Future<void> disconnectDrive() async {
+  Future<String?> getStreamingToken() async {
     try {
-      await _secureStorage.delete(key: 'wavvy_drive_token');
-      await _googleSignIn.disconnect();
-      _isGoogleConnected = false;
-      notifyListeners();
-      appLogger.i('Disconnected Google Drive');
+      final GoogleSignInAccount? googleUser = await _googleSignIn.signInSilently();
+      if (googleUser != null) {
+        final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+        if (googleAuth.accessToken != null) {
+          return googleAuth.accessToken;
+        }
+      }
+      
+      // Fallback to secure storage if silent sign in failed but we have a token
+      return await _secureStorage.read(key: 'wavvy_drive_token');
     } catch (e) {
-      appLogger.e('Failed to disconnect Google Drive: $e');
+      appLogger.e('Failed to get streaming token: $e');
+      return await _secureStorage.read(key: 'wavvy_drive_token');
     }
   }
 

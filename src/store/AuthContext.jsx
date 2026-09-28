@@ -3,6 +3,12 @@ import { signInWithPopup, onAuthStateChanged, signOut, GoogleAuthProvider, updat
 import { auth, googleProvider, db } from '../utils/firebase';
 import { supabase } from '../utils/supabase';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
+import {
+  cacheDriveQuota,
+  persistDriveAccessToken,
+  requestGoogleDriveToken,
+  DRIVE_FILE_SCOPE,
+} from '../utils/googleDriveAuth';
 
 // Request Google Drive access
 googleProvider.addScope('https://www.googleapis.com/auth/drive.file');
@@ -12,23 +18,77 @@ const PROFILE_CACHE_KEY = 'wavvy_user_profile_cache';
 // ─── localStorage Cache Helpers ───────────────────────────────────────────────
 
 const getCachedProfile = (uid) => {
+  if (!uid) return null;
   try {
-    const raw = localStorage.getItem(PROFILE_CACHE_KEY);
-    if (!raw) return null;
-    const cached = JSON.parse(raw);
-    if (cached && cached.uid === uid) return cached;
+    const raw = localStorage.getItem(`${PROFILE_CACHE_KEY}_${uid}`);
+    if (raw) {
+      const cached = JSON.parse(raw);
+      if (cached && cached.uid === uid) return cached;
+    }
+    // Fallback to legacy key if exists
+    const legacyRaw = localStorage.getItem(PROFILE_CACHE_KEY);
+    if (legacyRaw) {
+      const legacyCached = JSON.parse(legacyRaw);
+      if (legacyCached && legacyCached.uid === uid) return legacyCached;
+    }
   } catch { /* ignore */ }
   return null;
 };
 
 const setCachedProfile = (profileObj) => {
   try {
-    localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profileObj));
+    if (profileObj?.uid) {
+      localStorage.setItem(`${PROFILE_CACHE_KEY}_${profileObj.uid}`, JSON.stringify(profileObj));
+    }
   } catch { /* ignore */ }
 };
 
-const clearCachedProfile = () => {
+const clearCachedProfile = (uid) => {
+  if (uid) {
+    localStorage.removeItem(`${PROFILE_CACHE_KEY}_${uid}`);
+  }
   localStorage.removeItem(PROFILE_CACHE_KEY);
+};
+
+// ─── Supabase Auth Bridge ─────────────────────────────────────────────────
+
+const ensureSupabaseAuth = async (googleIdToken, googleAccessToken, firebaseUser) => {
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (sessionData?.session) return sessionData.session;
+
+    let token = googleIdToken;
+    if (!token && firebaseUser?.getIdToken) {
+      try {
+        token = await firebaseUser.getIdToken();
+      } catch (e) {
+        console.warn('Could not get idToken from firebaseUser:', e);
+      }
+    }
+    if (!token && auth.currentUser?.getIdToken) {
+      try {
+        token = await auth.currentUser.getIdToken();
+      } catch (e) {
+        console.warn('Could not get idToken from auth.currentUser:', e);
+      }
+    }
+    if (!token) return null;
+
+    const { data, error } = await supabase.auth.signInWithIdToken({
+      provider: 'google',
+      token,
+      access_token: googleAccessToken || undefined,
+    });
+    if (error) {
+      console.warn('Supabase Auth sign-in failed:', error.message);
+      return null;
+    }
+    console.log('✅ Supabase Auth session established');
+    return data?.session;
+  } catch (e) {
+    console.error('Supabase Auth bridge error:', e);
+    return null;
+  }
 };
 
 // ─── Context ──────────────────────────────────────────────────────────────────
@@ -41,6 +101,7 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [loginInProgress, setLoginInProgress] = useState(false);
   const mountedRef = useRef(true);
+  const driveTokenPromiseRef = useRef(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -79,24 +140,51 @@ export const AuthProvider = ({ children }) => {
         console.error("Firestore fetch error:", err);
       }
 
-      // Immediately set user state from Firebase/Firestore (FAST)
-      const freshUser = buildUserObj(firebaseUser.uid, firebaseUser, null, null, firestoreData);
+      // 2. Ensure Supabase Auth session is active and fetch profile
+      let dbData = null;
+      try {
+        await ensureSupabaseAuth(null, null, firebaseUser);
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', firebaseUser.uid)
+          .maybeSingle();
+        if (error) {
+          console.warn("Supabase profile fetch error in syncProfileFromDB:", error.message);
+        } else {
+          dbData = data;
+        }
+      } catch (err) {
+        console.error("Supabase profile fetch exception:", err);
+      }
+
+      // Immediately set user state from Firebase/Firestore/Supabase
+      const freshUser = buildUserObj(firebaseUser.uid, firebaseUser, dbData, null, firestoreData);
       if (mountedRef.current) {
         setUser(freshUser);
         setCachedProfile(freshUser);
       }
 
-      // 2. Fire-and-forget background sync to Supabase (so social features don't break)
+      // 3. Fire-and-forget background sync to Supabase (so social features don't break)
+      const { data: sessionData } = await supabase.auth.getSession();
+      const supabaseUid = sessionData?.session?.user?.id || null;
+
       const newProfile = {
         id: firebaseUser.uid,
-        display_name: firebaseUser.displayName || 'Guest',
+        display_name: dbData?.display_name || firebaseUser.displayName || 'Guest',
         email: firebaseUser.email || null,
-        handle: firestoreData?.handle || '',
-        photo_url: firebaseUser.photoURL || null,
-        avatar_url: firebaseUser.photoURL || null,
+        handle: firestoreData?.handle || dbData?.handle || '',
+        photo_url: dbData?.photo_url || firebaseUser.photoURL || null,
+        avatar_url: dbData?.avatar_url || firebaseUser.photoURL || null,
         status: 'online',
         last_active: new Date().toISOString(),
       };
+      if (dbData?.bio !== undefined && dbData?.bio !== null) {
+        newProfile.bio = dbData.bio;
+      }
+      if (supabaseUid) {
+        newProfile.supabase_uid = supabaseUid;
+      }
       
       // We don't await this so it doesn't block login
       supabase.from('profiles').upsert(newProfile).then(({ error }) => {
@@ -155,7 +243,11 @@ export const AuthProvider = ({ children }) => {
     }
 
     // 4. Sync to Supabase (upsert — creates row if missing, updates if exists)
+    const { data: sessionData } = await supabase.auth.getSession();
+    const supabaseUid = sessionData?.session?.user?.id || null;
+
     const dbUpdates = { id: currentUser.uid };
+    if (supabaseUid) dbUpdates.supabase_uid = supabaseUid;
     if (updates.displayName !== undefined) dbUpdates.display_name = updates.displayName;
     if (updates.handle !== undefined) dbUpdates.handle = updates.handle;
     if (updates.bio !== undefined) dbUpdates.bio = updates.bio;
@@ -225,18 +317,13 @@ export const AuthProvider = ({ children }) => {
           syncProfileFromDB(firebaseUser);
 
         } else {
-          // 🔄 SLOW PATH: New device — no cache
-          // Set user immediately from Firebase Auth data (name + photo available)
-          const firebaseBasicUser = buildUserObj(firebaseUser.uid, firebaseUser, null, null, null);
-          if (mountedRef.current) {
-            setUser(firebaseBasicUser);
-            setCachedProfile(firebaseBasicUser);
-            setHasSkippedAuth(true);
-            localStorage.setItem('wavvy_skip_auth', 'true');
-          }
-          // Now try to enrich from Supabase (handle, bio, etc.) — shown during splash
+          // 🔄 SLOW PATH: Fresh login / no cache
+          setLoading(true);
+          // Wait for profile to load from DB before revealing main UI
           await syncProfileFromDB(firebaseUser);
           if (mountedRef.current) {
+            setHasSkippedAuth(true);
+            localStorage.setItem('wavvy_skip_auth', 'true');
             setLoading(false);
           }
         }
@@ -260,9 +347,17 @@ export const AuthProvider = ({ children }) => {
       const result = await signInWithPopup(auth, googleProvider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
       if (credential) {
-        localStorage.setItem('wavvy_drive_token', credential.accessToken);
+        persistDriveAccessToken(credential.accessToken, 3600);
+        cacheDriveQuota(credential.accessToken);
+        // Establish Supabase Auth session with Google idToken
+        const session = await ensureSupabaseAuth(credential.idToken, credential.accessToken, result.user);
+        if (session?.user?.id && auth.currentUser) {
+          await supabase.from('profiles').update({ supabase_uid: session.user.id }).eq('id', auth.currentUser.uid);
+        }
       }
-      // onAuthStateChanged handles profile loading
+      if (auth.currentUser) {
+        await syncProfileFromDB(auth.currentUser);
+      }
       setHasSkippedAuth(true);
       localStorage.setItem('wavvy_skip_auth', 'true');
     } catch (error) {
@@ -274,23 +369,91 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const getDriveToken = async () => {
+  const getDriveToken = async (force = false, allowPopup = true) => {
     try {
       const cachedToken = localStorage.getItem('wavvy_drive_token');
-      if (cachedToken) return cachedToken;
-      const result = await signInWithPopup(auth, googleProvider);
-      const credential = GoogleAuthProvider.credentialFromResult(result);
-      if (credential) {
-        localStorage.setItem('wavvy_drive_token', credential.accessToken);
-        return credential.accessToken;
+      const expiresAt = localStorage.getItem('wavvy_drive_token_expires_at');
+      const isExpired = expiresAt ? Date.now() > (Number(expiresAt) - 60000) : !cachedToken;
+
+      if (!force && cachedToken && !isExpired) {
+        return cachedToken;
       }
+
+      if (driveTokenPromiseRef.current) {
+        return await driveTokenPromiseRef.current;
+      }
+
+      const email = auth.currentUser?.email || user?.email || '';
+
+      driveTokenPromiseRef.current = (async () => {
+        try {
+          const persistFromGis = (response) => {
+            persistDriveAccessToken(response.access_token, Number(response.expires_in) || 3600);
+            cacheDriveQuota(response.access_token);
+            return response.access_token;
+          };
+
+          // Silent path: reuse the existing Google session (no account picker).
+          // Firebase Auth persistence is independent of Drive access tokens (~1h TTL).
+          try {
+            const silent = await requestGoogleDriveToken({ email, prompt: 'none' });
+            if (silent?.access_token) return persistFromGis(silent);
+          } catch {
+            /* interaction required or GIS unavailable */
+          }
+
+          if (!allowPopup) return null;
+
+          // Interactive GIS with login hint — still skips "Choose an account" when possible.
+          try {
+            const interactive = await requestGoogleDriveToken({ email, prompt: '' });
+            if (interactive?.access_token) return persistFromGis(interactive);
+          } catch {
+            /* fall through to Firebase popup */
+          }
+
+          const refreshProvider = new GoogleAuthProvider();
+          refreshProvider.addScope(DRIVE_FILE_SCOPE);
+          if (email) {
+            refreshProvider.setCustomParameters({ login_hint: email });
+          }
+
+          const result = await signInWithPopup(auth, refreshProvider);
+          const credential = GoogleAuthProvider.credentialFromResult(result);
+          if (credential?.accessToken) {
+            persistDriveAccessToken(credential.accessToken, 3600);
+            cacheDriveQuota(credential.accessToken);
+            if (credential.idToken) {
+              ensureSupabaseAuth(credential.idToken, credential.accessToken, result.user).catch(() => {});
+            }
+            return credential.accessToken;
+          }
+          return null;
+        } finally {
+          driveTokenPromiseRef.current = null;
+        }
+      })();
+
+      return await driveTokenPromiseRef.current;
     } catch (err) {
-      console.error("Failed to get drive token", err);
+      if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') {
+        console.error("Failed to get drive token", err);
+      }
     }
     return null;
   };
 
+  const getDriveTokenRef = useRef(getDriveToken);
+  getDriveTokenRef.current = getDriveToken;
+
+  useEffect(() => {
+    if (!user?.uid) return undefined;
+    getDriveTokenRef.current(false, false).catch(() => {});
+    return undefined;
+  }, [user?.uid]);
+
   const skipAuth = async () => {
+    try { await supabase.auth.signOut(); } catch { /* ignore */ }
     try { await signOut(auth); } catch { /* ignore */ }
     setUser(null);
     setHasSkippedAuth(true);
@@ -299,15 +462,20 @@ export const AuthProvider = ({ children }) => {
 
   const logout = async () => {
     window.dispatchEvent(new CustomEvent('user-logout'));
+    try { await supabase.auth.signOut(); } catch { /* ignore */ }
     try { await signOut(auth); } catch { /* ignore */ }
     setUser(null);
     setHasSkippedAuth(false);
     setLoading(false);
-    // NOTE: Do NOT clear profile cache here!
-    // Cache is UID-keyed — if same user re-logs in, FAST PATH uses it instantly.
-    // If a different user logs in, getCachedProfile(uid) won't match and returns null.
+    clearCachedProfile();
     localStorage.removeItem('wavvy_skip_auth');
     localStorage.removeItem('wavvy_drive_token');
+    localStorage.removeItem('wavvy_drive_token_expires_at');
+    localStorage.removeItem('wavvy_profile_settings');
+    localStorage.removeItem('wavvy_profile_completed');
+    localStorage.removeItem('wavvy_drive_quota');
+    localStorage.removeItem('wavvy_active_sessions');
+    localStorage.removeItem('wavvy_current_session_id');
   };
 
   return (

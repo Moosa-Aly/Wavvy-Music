@@ -58,13 +58,10 @@ class ProfileService extends ChangeNotifier {
         final profile = UserProfile.fromFirestore(doc);
         await setCachedProfile(profile);
         
-        // AWAIT Supabase sync so social features can find this user immediately
-        try {
-          await _syncToSupabase(profile);
-        } catch (e) {
-          // Non-fatal — profile is in Firestore, social fallback will handle it
+        // Fire-and-forget Supabase sync so it doesn't block the auth flow
+        _syncToSupabase(profile).catchError((e) {
           appLogger.e('Supabase sync failed during fetch (non-fatal): $e');
-        }
+        });
         
         return profile;
       }
@@ -79,14 +76,10 @@ class ProfileService extends ChangeNotifier {
       final docRef = _firestore.collection('users').doc(profile.uid);
       await docRef.set(profile.toFirestore());
       await setCachedProfile(profile);
-      // AWAIT the Supabase sync so profile exists before social features are used
-      try {
-        await _syncToSupabase(profile);
-      } catch (e) {
-        // Supabase failure is non-fatal — profile is still in Firestore
-        // Social features will fall back to Firestore for user lookup
+      // Fire-and-forget the Supabase sync so profile creation doesn't hang
+      _syncToSupabase(profile).catchError((e) {
         appLogger.e('Supabase sync failed during profile creation (non-fatal): $e');
-      }
+      });
       return profile;
     } catch (e) {
       appLogger.e('Error creating profile: $e');
@@ -140,8 +133,15 @@ class ProfileService extends ChangeNotifier {
   // Supabase Background Sync (Best Effort)
   Future<void> _syncToSupabase(UserProfile profile) async {
     try {
+      final session = _supabase.auth.currentSession;
+      if (session == null) {
+        appLogger.w('No Supabase session — skipping profile sync');
+        return;
+      }
+
       final data = {
         'id': profile.uid, // Supabase allows text ID, so firebase uid can be used safely
+        'supabase_uid': session.user.id,
         'display_name': profile.displayName,
         'email': profile.email,
         'handle': profile.username,
@@ -167,9 +167,9 @@ class ProfileService extends ChangeNotifier {
     try {
       final data = {
         'id': uid,
-        'isListening': isListening,
-        'currentTrack': currentTrack,
-        'lastUpdated': DateTime.now().toIso8601String(),
+        'is_listening': isListening,
+        'current_track': currentTrack,
+        'last_updated': DateTime.now().toIso8601String(),
       };
       await _supabase.from('profiles').upsert(data);
     } catch (e) {

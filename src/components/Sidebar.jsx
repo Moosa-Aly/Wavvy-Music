@@ -134,7 +134,7 @@ const Sidebar = ({ activeView, setActiveView }) => {
           </span>
         )}
         <h2 style={{ fontFamily: "'Outfit', sans-serif", fontWeight: 600, letterSpacing: '-0.02em', fontSize: '20px', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {savedDisplayName || (user ? (user.displayName || 'User') : 'Guest')}
+          {user?.displayName || savedDisplayName || (user ? 'User' : 'Guest')}
         </h2>
       </div>
       
@@ -281,26 +281,7 @@ const Sidebar = ({ activeView, setActiveView }) => {
                 className="profile-danger-button" 
                 onClick={() => {
                   setShowLogoutConfirm(false);
-                  const overlay = document.createElement('div');
-                  overlay.style.position = 'fixed';
-                  overlay.style.inset = '0';
-                  overlay.style.backgroundColor = '#0a0a0a';
-                  overlay.style.zIndex = '999999';
-                  overlay.style.opacity = '0';
-                  overlay.style.transition = 'opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1)';
-                  overlay.style.pointerEvents = 'none';
-                  document.body.appendChild(overlay);
-                  
-                  void overlay.offsetHeight;
-                  overlay.style.opacity = '1';
-                  
-                  setTimeout(() => {
-                    logout();
-                    setTimeout(() => {
-                      overlay.style.opacity = '0';
-                      setTimeout(() => document.body.removeChild(overlay), 500);
-                    }, 100);
-                  }, 500);
+                  logout();
                 }}
               >
                 Log Out

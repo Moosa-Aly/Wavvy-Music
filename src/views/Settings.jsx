@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useState } from 'react';
 import { AudioContext } from '../store/AudioContext';
 import { AuthContext } from '../store/AuthContext';
 import { useAppSettings } from '../store/AppSettingsContext';
+import { isElectron } from '../utils/electronBridge';
 import WavvyCornerBrand from '../components/WavvyCornerBrand';
 import SettingsSelect from '../components/SettingsSelect';
 import { TermsAndConditions, PrivacyPolicy, ReportIssue } from '../components/LegalModal';
@@ -11,7 +12,7 @@ const DRIVE_QUOTA_STORAGE_KEY = 'wavvy_drive_quota';
 
 const formatBytes = (value) => {
   const bytes = Number(value);
-  if (!Number.isFinite(bytes)) return '0 MB';
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
 
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let size = bytes;
@@ -59,6 +60,9 @@ const Settings = ({ onOpenLibrary, onOpenProfile }) => {
     folders,
     parseAndCategorizeFiles,
     isParsingLibrary,
+    metadataScanStatus,
+    rescanLibrary,
+    clearAppCache,
   } = useContext(AudioContext);
   const { user, getDriveToken } = useContext(AuthContext);
   const { settings, updateSetting } = useAppSettings();
@@ -85,44 +89,64 @@ const Settings = ({ onOpenLibrary, onOpenProfile }) => {
   }, [cacheStatus, localAudioFiles.length]);
 
   const localLibrarySize = useMemo(
-    () => localAudioFiles.reduce((sum, file) => sum + (file.size || 0), 0),
+    () => localAudioFiles.reduce((sum, file) => sum + (file.size || file.file?.size || 0), 0),
     [localAudioFiles]
   );
 
   const folderLabel = folders?.length 
     ? `${folders.length} folder${folders.length === 1 ? '' : 's'} added` 
     : 'No folders added';
-  const storageUsed = storageEstimate?.usage ? formatBytes(storageEstimate.usage) : formatBytes(localLibrarySize);
-  const storageQuota = storageEstimate?.quota ? formatBytes(storageEstimate.quota) : 'Browser managed';
+  
+  const storageTitle = 'App Storage & Cache';
+  const storageUsed = storageEstimate?.usage
+    ? formatBytes(storageEstimate.usage)
+    : (localLibrarySize > 0 ? formatBytes(localLibrarySize) : '0 B');
+  const storageQuota = storageEstimate?.quota
+    ? formatBytes(storageEstimate.quota)
+    : 'Managed by OS';
+  const storageQuotaLabel = storageEstimate?.quota
+    ? `${storageQuota} available disk space`
+    : 'Managed by OS';
   const driveLabel = user?.email || (driveConnected ? 'Google Drive connected' : 'Local only');
 
   const handleRescanLibrary = async () => {
-    if (localAudioFiles.length === 0) {
+    if (!folders || folders.length === 0) {
       setLibraryStatus('Add a library folder first');
-      window.setTimeout(() => setLibraryStatus(''), 2200);
+      window.setTimeout(() => setLibraryStatus(''), 2500);
       return;
     }
 
-    setLibraryStatus('Scanning...');
-    await parseAndCategorizeFiles(localAudioFiles);
-    setLibraryStatus('Library refreshed');
-    window.setTimeout(() => setLibraryStatus(''), 2200);
+    setLibraryStatus('Scanning folders on disk...');
+    try {
+      const result = await rescanLibrary();
+      setLibraryStatus(result.message || 'Library refreshed');
+    } catch (err) {
+      console.error('Re-scan error:', err);
+      setLibraryStatus('Re-scan failed');
+    }
+    window.setTimeout(() => setLibraryStatus(''), 3000);
   };
 
   const handleClearCache = async () => {
-    Object.keys(localStorage).forEach((key) => {
-      if (key.startsWith('wavvy_metadata_lookup_') || key === DRIVE_QUOTA_STORAGE_KEY) {
-        localStorage.removeItem(key);
+    setCacheStatus('Clearing cache...');
+    try {
+      await clearAppCache();
+      if (navigator.storage?.estimate) {
+        const estimate = await navigator.storage.estimate();
+        setStorageEstimate(estimate);
       }
-    });
-
-    setCacheStatus('Cache cleared');
-    window.setTimeout(() => setCacheStatus(''), 2200);
+      setCacheStatus('Cache cleared successfully');
+    } catch (err) {
+      console.error('Clear cache error:', err);
+      setCacheStatus('Failed to clear cache');
+    }
+    window.setTimeout(() => setCacheStatus(''), 2500);
   };
 
   const handleDriveConnection = async () => {
     if (driveConnected) {
       localStorage.removeItem('wavvy_drive_token');
+      localStorage.removeItem('wavvy_drive_token_expires_at');
       localStorage.removeItem(DRIVE_QUOTA_STORAGE_KEY);
       setDriveConnected(false);
       return;
@@ -132,8 +156,43 @@ const Settings = ({ onOpenLibrary, onOpenProfile }) => {
     setDriveConnected(Boolean(token));
   };
 
-  const handleDesktopNotifications = () => {
-    updateSetting('desktopNotifications', !settings.desktopNotifications);
+  const handleDesktopNotifications = async () => {
+    const nextVal = !settings.desktopNotifications;
+    if (nextVal) {
+      // Try Electron native notification first
+      let nativeSent = false;
+      if (window.wavvyElectron?.showNotification) {
+        try {
+          window.wavvyElectron.showNotification({
+            title: 'Wavvy Music',
+            body: 'Desktop notifications are now enabled!',
+          });
+          nativeSent = true;
+        } catch (e) {
+          console.warn('Electron notification test failed:', e);
+        }
+      }
+      // Web fallback if native didn't work
+      if (!nativeSent && 'Notification' in window) {
+        if (Notification.permission !== 'granted') {
+          try {
+            const res = await Notification.requestPermission();
+            if (res !== 'granted') return;
+          } catch {
+            // ignore
+          }
+        }
+        try {
+          const n = new Notification('Wavvy Music', {
+            body: 'Desktop notifications are now enabled!',
+          });
+          window.setTimeout(() => n.close(), 4200);
+        } catch {
+          // ignore
+        }
+      }
+    }
+    updateSetting('desktopNotifications', nextVal);
   };
 
   return (
@@ -238,37 +297,59 @@ const Settings = ({ onOpenLibrary, onOpenProfile }) => {
                   <span>Scan Folder</span>
                   <strong>{folderLabel}</strong>
                 </div>
-                <em>{localAudioFiles.length} tracks</em>
+                <em>
+                  {localAudioFiles.length} {localAudioFiles.length === 1 ? 'track' : 'tracks'}
+                  {localLibrarySize > 0 ? ` • ${formatBytes(localLibrarySize)}` : ''}
+                </em>
               </div>
 
               <div className="settings-meter">
                 <div>
-                  <span>Browser Storage</span>
+                  <span>{storageTitle}</span>
                   <strong>{storageUsed} used</strong>
                 </div>
                 <div className="settings-meter-track">
-                  <span style={{ width: storageEstimate?.quota ? `${Math.min(100, (storageEstimate.usage / storageEstimate.quota) * 100)}%` : '18%' }} />
+                  <span
+                    style={{
+                      width: storageEstimate?.quota && storageEstimate.quota > 0
+                        ? `${Math.max(2, Math.min(100, (storageEstimate.usage / storageEstimate.quota) * 100))}%`
+                        : (storageEstimate?.usage > 0 ? '12%' : '2%')
+                    }}
+                  />
                 </div>
-                <small>{storageQuota}</small>
+                <small>{storageQuotaLabel}</small>
               </div>
 
               <div className="settings-action-row">
-                <button type="button" className="settings-secondary-button" onClick={handleRescanLibrary} disabled={isParsingLibrary}>
-                  <span className="material-symbols-outlined">refresh</span>
+                <button
+                  type="button"
+                  className="settings-secondary-button"
+                  onClick={handleRescanLibrary}
+                  disabled={isParsingLibrary}
+                  title="Re-scan all added folders for new or deleted audio files"
+                >
+                  <span className={`material-symbols-outlined ${isParsingLibrary ? 'spinning' : ''}`}>refresh</span>
                   {isParsingLibrary ? 'Scanning...' : 'Re-scan Library'}
                 </button>
                 <button type="button" className="settings-secondary-button" onClick={onOpenLibrary}>
                   <span className="material-symbols-outlined">library_music</span>
                   Manage Folders
                 </button>
-                <button type="button" className="settings-danger-button" onClick={handleClearCache}>
+                <button
+                  type="button"
+                  className="settings-danger-button"
+                  onClick={handleClearCache}
+                  title="Clear temporary cache and metadata index"
+                >
                   <span className="material-symbols-outlined">delete_sweep</span>
                   Clear Cache
                 </button>
               </div>
 
-              {(libraryStatus || cacheStatus) && (
-                <p className="settings-status" role="status">{libraryStatus || cacheStatus}</p>
+              {(libraryStatus || cacheStatus || metadataScanStatus) && (
+                <p className="settings-status" role="status">
+                  {libraryStatus || cacheStatus || metadataScanStatus}
+                </p>
               )}
             </div>
           </section>
@@ -286,9 +367,6 @@ const Settings = ({ onOpenLibrary, onOpenProfile }) => {
                   <strong>Google Drive</strong>
                   <small>{driveLabel}</small>
                 </div>
-                <button type="button" className={driveConnected ? 'settings-danger-link' : 'settings-text-link'} onClick={handleDriveConnection}>
-                  {driveConnected ? 'Disconnect' : 'Connect'}
-                </button>
               </div>
 
               <div className="settings-toggle-list">
@@ -373,7 +451,7 @@ const Settings = ({ onOpenLibrary, onOpenProfile }) => {
               </div>
 
               <div className="settings-info-strip">
-                <span>Version 0.0.0</span>
+                <span>Version 1.0.0</span>
                 <button type="button" onClick={onOpenProfile}>Profile Settings</button>
                 <button type="button" onClick={() => setShowTermsModal(true)}>Terms and Conditions</button>
                 <button type="button" onClick={() => setShowPrivacyModal(true)}>Privacy Policy</button>

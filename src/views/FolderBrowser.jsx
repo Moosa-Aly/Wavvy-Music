@@ -2,50 +2,65 @@ import { useState, useContext, useEffect, useRef } from 'react';
 import { AudioContext } from '../store/AudioContext';
 import { AuthContext } from '../store/AuthContext';
 import { useAppSettings } from '../store/AppSettingsContext';
-import { uploadFileToDrive, listDriveAudioFiles, downloadFileFromDrive } from '../utils/googleDrive';
+import { listDriveAudioFiles, downloadFileFromDrive } from '../utils/googleDrive';
 import { set } from 'idb-keyval';
 import { FolderOpen, LockOpen, Trash2 } from 'lucide-react';
 import { electronTrackToAppTrack, isElectron } from '../utils/electronBridge';
 import ConfirmModal from '../components/ConfirmModal';
 import './FolderBrowser.css';
 
-// Cache drive files so they survive tab switches
+// Cache drive files so they survive tab switches & app restarts
 let driveFilesCache = [];
-const UPLOADED_FILES_KEY = 'wavvy_drive_uploaded_files';
-const LAST_DRIVE_SYNC_KEY = 'wavvy_last_drive_sync';
 
-const getUploadKey = (item) => {
-  const file = item.file || item;
-  return `${file.name}:${file.size || 0}:${file.lastModified || 0}`;
-};
-const formatBytes = (bytes = 0) => {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let size = bytes;
-  let unitIndex = 0;
-  while (size >= 1024 && unitIndex < units.length - 1) {
-    size /= 1024;
-    unitIndex += 1;
-  }
-  const precision = size >= 10 || unitIndex === 0 ? 0 : 1;
-  return `${size.toFixed(precision)} ${units[unitIndex]}`;
-};
+const DRIVE_FILES_CACHE_PREFIX = 'wavvy_drive_files_cache_';
 
-const readUploadedFiles = () => {
+const getStoredDriveFiles = (uid) => {
+  if (!uid) return [];
   try {
-    return new Set(JSON.parse(localStorage.getItem(UPLOADED_FILES_KEY) || '[]'));
+    const raw = localStorage.getItem(`${DRIVE_FILES_CACHE_PREFIX}${uid}`);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+};
+
+const saveStoredDriveFiles = (uid, files) => {
+  if (!uid) return;
+  try {
+    localStorage.setItem(`${DRIVE_FILES_CACHE_PREFIX}${uid}`, JSON.stringify(files || []));
+  } catch (e) {
+    console.warn('Failed to cache drive files:', e);
+  }
+};
+
+const DOWNLOADED_DRIVE_TRACKS_KEY = 'wavvy_downloaded_drive_tracks';
+
+const readDownloadedDriveTracks = () => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(DOWNLOADED_DRIVE_TRACKS_KEY) || '[]'));
   } catch {
     return new Set();
   }
 };
 
+const markDriveTrackDownloaded = (driveFile) => {
+  try {
+    const downloadedSet = readDownloadedDriveTracks();
+    if (driveFile.id) downloadedSet.add(driveFile.id);
+    if (driveFile.name) downloadedSet.add(driveFile.name.toLowerCase());
+    if (driveFile.appProperties?.title) downloadedSet.add(driveFile.appProperties.title.toLowerCase());
+    localStorage.setItem(DOWNLOADED_DRIVE_TRACKS_KEY, JSON.stringify([...downloadedSet]));
+  } catch (e) {
+    console.warn('Failed to mark drive track as downloaded:', e);
+  }
+};
+
 const FolderBrowser = () => {
-  const [driveFiles, setDriveFiles] = useState(driveFilesCache);
+  const { user, getDriveToken } = useContext(AuthContext);
+  const [driveFiles, setDriveFiles] = useState(() => (user?.uid ? getStoredDriveFiles(user.uid) : driveFilesCache));
+  const [driveSessionExpired, setDriveSessionExpired] = useState(false);
   const [activeTab, setActiveTab] = useState('local');
-  const [isSyncing, setIsSyncing] = useState(false);
   const [isLoadingDrive, setIsLoadingDrive] = useState(false);
-  const [syncStatus, setSyncStatus] = useState('');
-  const autoSyncSignatureRef = useRef('');
   const [activeFolder, setActiveFolder] = useState(null);
   const [confirmRemove, setConfirmRemove] = useState(null);
   
@@ -66,14 +81,26 @@ const FolderBrowser = () => {
     setTrackMetadataOverride,
     setElectronLibrary,
     folders,
+    setFolders,
     addFolder,
     removeFolder,
+    isSyncingDrive,
+    driveSyncStatus,
+    syncToDrive,
   } = useContext(AudioContext);
-  const { user, getDriveToken } = useContext(AuthContext);
+
+  const isSyncing = isSyncingDrive;
+  const syncStatus = driveSyncStatus;
   const { settings } = useAppSettings();
   const [openTrackMenu, setOpenTrackMenu] = useState(null);
   const [editTrack, setEditTrack] = useState(null);
   const [editDraft, setEditDraft] = useState({ title: '', artist: '', genre: '' });
+  const [downloadStatus, setDownloadStatus] = useState('');
+  const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
+  const [selectedFolderIds, setSelectedFolderIds] = useState(new Set());
+  const [selectedTrackKeys, setSelectedTrackKeys] = useState(new Set());
+  const [expandedFolderIds, setExpandedFolderIds] = useState(new Set());
+  const [showAllDriveFiles, setShowAllDriveFiles] = useState(false);
 
   useEffect(() => {
     if (!openTrackMenu) return undefined;
@@ -81,6 +108,93 @@ const FolderBrowser = () => {
     window.addEventListener('click', handle);
     return () => window.removeEventListener('click', handle);
   }, [openTrackMenu]);
+
+  const refreshDriveFiles = async () => {
+    if (!user) return;
+    try {
+      const token = await getDriveToken(false, false);
+      if (token) {
+        setDriveSessionExpired(false);
+        const files = await listDriveAudioFiles(token);
+        driveFilesCache = files || [];
+        if (user.uid) saveStoredDriveFiles(user.uid, driveFilesCache);
+        setDriveFiles(driveFilesCache);
+      } else {
+        setDriveSessionExpired(true);
+      }
+    } catch (e) {
+      console.warn('Background drive fetch error:', e);
+      if (e.message?.includes('401') || e.message?.includes('UNAUTHENTICATED')) {
+        setDriveSessionExpired(true);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (user?.uid) {
+      const cached = getStoredDriveFiles(user.uid);
+      if (cached.length > 0) {
+        driveFilesCache = cached;
+        setDriveFiles(cached);
+      }
+    }
+    refreshDriveFiles();
+  }, [user]);
+
+  // Invalidate Drive files cache and re-fetch when a sync upload completes
+  useEffect(() => {
+    const handleSyncComplete = () => {
+      driveFilesCache = [];
+      refreshDriveFiles();
+    };
+    window.addEventListener('wavvy:drive-sync-complete', handleSyncComplete);
+    return () => window.removeEventListener('wavvy:drive-sync-complete', handleSyncComplete);
+  }, [user]);
+
+  const getFolderTracks = (folder) => {
+    if (!folder) return [];
+    const enriched = (categorizedLibrary?.all || []).filter(t => t.folderId === folder.id);
+    if (enriched.length > 0) return enriched;
+
+    return (folder.files || []).map(f => {
+      const match = (categorizedLibrary?.all || []).find(t => (t.originalName || t.file?.name) === f.name);
+      return match || f;
+    });
+  };
+
+  const isTrackOnDrive = (track) => {
+    if (!driveFiles || driveFiles.length === 0) return false;
+
+    const tOriginal = (track.originalName || track.file?.name || '').toLowerCase();
+    const tOriginalClean = tOriginal.replace(/\.[^/.]+$/, '');
+    const tTitle = (track.title || '').toLowerCase();
+    const tArtist = (track.artist || '').toLowerCase();
+
+    return driveFiles.some(df => {
+      const dfName = (df.name || '').toLowerCase();
+      const dfCleanName = dfName.replace(/\.[^/.]+$/, '');
+      const dfTitle = (df.appProperties?.title || '').toLowerCase();
+      const dfArtist = (df.appProperties?.artist || '').toLowerCase();
+      const dfOrig = (df.appProperties?.originalName || '').toLowerCase();
+      const dfOrigClean = dfOrig.replace(/\.[^/.]+$/, '');
+
+      // 1. Matches originalName stored in appProperties or file name
+      if (dfOrig && (dfOrig === tOriginal || dfOrigClean === tOriginalClean)) return true;
+      if (dfName === tOriginal || dfCleanName === tOriginalClean) return true;
+
+      // 2. Matches updated title & artist
+      if (dfTitle && tTitle && dfTitle === tTitle) {
+        if (!tArtist || tArtist === 'unknown artist' || !dfArtist || dfArtist === 'unknown artist' || dfArtist === tArtist) {
+          return true;
+        }
+      }
+
+      // 3. Name contains Title
+      if (tTitle && tTitle.length > 3 && dfCleanName.includes(tTitle)) return true;
+
+      return false;
+    });
+  };
 
   const openEditDetails = (trackObj) => {
     setEditTrack(trackObj);
@@ -149,8 +263,12 @@ const FolderBrowser = () => {
       if (isElectron()) {
         if (folder.dirHandle.path) {
           const tracks = await window.wavvyElectron.rescanFolder(folder.dirHandle.path);
-          const appTracks = tracks.map(electronTrackToAppTrack);
-          setElectronLibrary(appTracks);
+          const appTracks = (tracks || []).map(electronTrackToAppTrack);
+          appTracks.forEach((t) => {
+            t.folderId = folder.id;
+          });
+          const existingTracks = categorizedLibrary.all.filter((t) => t.folderId !== folder.id);
+          setElectronLibrary([...existingTracks, ...appTracks]);
         }
         return;
       }
@@ -186,121 +304,55 @@ const FolderBrowser = () => {
     }
   };
 
-  const syncToDrive = async ({ automatic = false } = {}) => {
-    if (!user) {
-      if (!automatic) alert("Please log in first!");
-      return;
-    }
-    if (localAudioFiles.length === 0) return;
-    
-    setIsSyncing(true);
-    setSyncStatus(automatic ? 'Auto-uploading new tracks...' : 'Syncing new tracks...');
-    try {
-      const token = await getDriveToken();
-      if (!token) throw new Error("Could not get Google Drive access");
-
-      const uploadedFiles = readUploadedFiles();
-      const filesToUpload = localAudioFiles.filter((file) => !uploadedFiles.has(getUploadKey(file)));
-
-      if (filesToUpload.length === 0) {
-        setSyncStatus('Drive already up to date');
-        if (!automatic) window.setTimeout(() => setSyncStatus(''), 2200);
-        return;
-      }
-
-      const totalBytes = filesToUpload.reduce((sum, item) => {
-        const f = item.file || item;
-        return sum + (f.size || 0);
-      }, 0);
-      let uploadedBytes = 0;
-      let skippedCount = 0;
-
-      for (let fileIndex = 0; fileIndex < filesToUpload.length; fileIndex += 1) {
-        const item = filesToUpload[fileIndex];
-        const file = item.file || item;
-        
-        const trackMeta = categorizedLibrary?.all?.find(t => (t.originalName === file.name || t.file?.name === file.name)) || item;
-
-        const appProperties = {};
-        if (trackMeta.title) appProperties.title = String(trackMeta.title);
-        if (trackMeta.artist) appProperties.artist = String(trackMeta.artist);
-        if (trackMeta.genre) appProperties.genre = String(trackMeta.genre);
-
-        let previousLoaded = 0;
-        const result = await uploadFileToDrive(file, token, ({ loadedBytes }) => {
-          const delta = Math.max(0, loadedBytes - previousLoaded);
-          previousLoaded = loadedBytes;
-          uploadedBytes += delta;
-          const progressPercent = totalBytes > 0 ? Math.min(100, (uploadedBytes / totalBytes) * 100) : 100;
-          setSyncStatus(
-            `Syncing ${fileIndex + 1}/${filesToUpload.length} (${progressPercent.toFixed(1)}%) • ` +
-            `${formatBytes(uploadedBytes)} / ${formatBytes(totalBytes)}`
-          );
-        }, Object.keys(appProperties).length > 0 ? appProperties : null);
-        if (result?.skipped) {
-          skippedCount += 1;
-        }
-        uploadedBytes = Math.max(uploadedBytes, filesToUpload.slice(0, fileIndex + 1).reduce((sum, it) => {
-          const f = it.file || it;
-          return sum + (f.size || 0);
-        }, 0));
-        const progressPercent = totalBytes > 0 ? Math.min(100, (uploadedBytes / totalBytes) * 100) : 100;
-        setSyncStatus(
-          `Syncing ${fileIndex + 1}/${filesToUpload.length} (${progressPercent.toFixed(1)}%) • ` +
-          `${formatBytes(uploadedBytes)} / ${formatBytes(totalBytes)}`
-        );
-        uploadedFiles.add(getUploadKey(file));
-      }
-      localStorage.setItem(UPLOADED_FILES_KEY, JSON.stringify([...uploadedFiles]));
-      localStorage.setItem(LAST_DRIVE_SYNC_KEY, String(Date.now()));
-      driveFilesCache = [];
-      const uploadedCount = filesToUpload.length - skippedCount;
-      const skippedMsg = skippedCount > 0 ? ` (${skippedCount} duplicate${skippedCount === 1 ? '' : 's'} skipped)` : '';
-      setSyncStatus(`${uploadedCount} track${uploadedCount === 1 ? '' : 's'} synced to Drive${skippedMsg}`);
-      window.setTimeout(() => setSyncStatus(''), 2600);
-    } catch (err) {
-      console.error(err);
-      if (err.message && (err.message.includes('401') || err.message.includes('UNAUTHENTICATED'))) {
-        localStorage.removeItem('wavvy_drive_token');
-        setSyncStatus("Session expired. Click Sync again to reconnect.");
-        if (!automatic) alert("Your Google Drive session has expired. Please click 'Sync to Drive' again to re-authenticate.");
-      } else {
-        setSyncStatus("Drive sync failed");
-        if (!automatic) alert("Error syncing: " + err.message);
-      }
-    } finally {
-      setIsSyncing(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!settings.autoUpload || settings.syncFrequency === 'manual' || !user || localAudioFiles.length === 0) {
-      return;
-    }
-    const now = Date.now();
-    const lastSync = Number(localStorage.getItem(LAST_DRIVE_SYNC_KEY) || 0);
-    if (settings.syncFrequency === '12h' && now - lastSync < 12 * 60 * 60 * 1000) {
-      return;
-    }
-    const signature = `${settings.syncFrequency}:${localAudioFiles.map(getUploadKey).join('|')}`;
-    if (autoSyncSignatureRef.current === signature) return;
-    autoSyncSignatureRef.current = signature;
-    syncToDrive({ automatic: true });
-  }, [settings.autoUpload, settings.syncFrequency, user, localAudioFiles]);
-
-  const fetchDriveFiles = async () => {
+  const fetchDriveFiles = async (interactive = false) => {
     if (!user) return alert("Please log in first!");
     setActiveTab('drive');
-    if (driveFilesCache.length > 0) return;
-    setIsLoadingDrive(true);
+
+    // 1. Interactive flow: user explicitly clicked "Reconnect"
+    if (interactive) {
+      setIsLoadingDrive(true);
+      try {
+        const token = await getDriveToken(true, true);
+        if (!token) return;
+        setDriveSessionExpired(false);
+        const files = await listDriveAudioFiles(token);
+        driveFilesCache = files || [];
+        if (user.uid) saveStoredDriveFiles(user.uid, driveFilesCache);
+        setDriveFiles(driveFilesCache);
+      } catch (err) {
+        console.error("Interactive Google Drive connect failed:", err);
+      } finally {
+        setIsLoadingDrive(false);
+      }
+      return;
+    }
+
+    // 2. Non-interactive tab switch:
+    // Load from cache first so user immediately sees their tracks without flash
+    const cached = driveFiles.length > 0 ? driveFiles : (user.uid ? getStoredDriveFiles(user.uid) : []);
+    if (cached.length > 0) {
+      driveFilesCache = cached;
+      setDriveFiles(cached);
+    }
+
+    // Silent check (allowPopup = false). NEVER popup on tab navigation!
     try {
-      const token = await getDriveToken();
-      if (!token) throw new Error("Could not get Google Drive access");
+      const token = await getDriveToken(false, false);
+      if (!token) {
+        setDriveSessionExpired(true);
+        return;
+      }
+      setDriveSessionExpired(false);
+      if (cached.length === 0) setIsLoadingDrive(true);
       const files = await listDriveAudioFiles(token);
       driveFilesCache = files || [];
+      if (user.uid) saveStoredDriveFiles(user.uid, driveFilesCache);
       setDriveFiles(driveFilesCache);
     } catch (err) {
-      console.error(err);
+      console.warn("Background Drive fetch error:", err);
+      if (err.message?.includes('401') || err.message?.includes('UNAUTHENTICATED')) {
+        setDriveSessionExpired(true);
+      }
     } finally {
       setIsLoadingDrive(false);
     }
@@ -313,6 +365,7 @@ const FolderBrowser = () => {
       setDownloadingTrackId(driveFile.id);
       const token = await getDriveToken();
       if (!token) { setDownloadingTrackId(null); return; }
+      setDriveSessionExpired(false);
       const file = await downloadFileFromDrive(driveFile.id, driveFile.name, driveFile.mimeType, token);
       playTrack(file, "Google Drive");
     } catch (err) {
@@ -322,26 +375,196 @@ const FolderBrowser = () => {
     }
   };
 
+  const isDriveTrackDownloaded = (driveFile) => {
+    // 1. Check if user has a dedicated "Downloads" folder and if the track is in it
+    const downloadsFolder = folders.find(f => f.name.toLowerCase() === 'downloads');
+    const downloadFiles = downloadsFolder?.files || [];
+
+    const driveCleanName = (driveFile.name || '').replace(/\.[^/.]+$/, '').toLowerCase();
+    const driveTitle = (driveFile.appProperties?.title || '').toLowerCase();
+
+    const inDownloadsFolder = downloadFiles.some(t => {
+      const tOriginal = (t.originalName || '').toLowerCase();
+      const tFileName = (t.file?.name || '').toLowerCase();
+      const tTitle = (t.title || '').toLowerCase();
+
+      if (tOriginal && (tOriginal === (driveFile.name || '').toLowerCase() || tOriginal === driveCleanName)) return true;
+      if (tFileName && (tFileName === (driveFile.name || '').toLowerCase() || tFileName === driveCleanName)) return true;
+      if (driveTitle && tTitle === driveTitle) return true;
+      return false;
+    });
+
+    if (inDownloadsFolder) return true;
+
+    // 2. Also check if it was marked as downloaded in this session and downloads folder exists
+    if (downloadsFolder) {
+      const downloadedSet = readDownloadedDriveTracks();
+      if (driveFile.id && downloadedSet.has(driveFile.id)) return true;
+      if (driveFile.name && downloadedSet.has(driveFile.name.toLowerCase())) return true;
+      if (driveFile.appProperties?.title && downloadedSet.has(driveFile.appProperties.title.toLowerCase())) return true;
+    }
+
+    return false;
+  };
+
+  const handleOpenSyncModal = (defaultFolder = null) => {
+    if (!user) {
+      alert("Please log in to your Google Drive account first!");
+      return;
+    }
+
+    refreshDriveFiles();
+
+    if (defaultFolder) {
+      setSelectedFolderIds(new Set([defaultFolder.id]));
+      const folderTracks = getFolderTracks(defaultFolder);
+      // Pre-select ONLY tracks that are NOT already uploaded!
+      const unUploadedKeys = new Set(
+        folderTracks.filter(t => !isTrackOnDrive(t)).map(t => t.originalName || t.file?.name || t.title)
+      );
+      setSelectedTrackKeys(unUploadedKeys);
+      setExpandedFolderIds(new Set([defaultFolder.id]));
+    } else {
+      const allFolderIds = new Set(folders.map(f => f.id));
+      setSelectedFolderIds(allFolderIds);
+
+      const unUploadedKeys = new Set();
+      folders.forEach(f => {
+        const folderTracks = getFolderTracks(f);
+        folderTracks.forEach(t => {
+          if (!isTrackOnDrive(t)) {
+            unUploadedKeys.add(t.originalName || t.file?.name || t.title);
+          }
+        });
+      });
+      setSelectedTrackKeys(unUploadedKeys);
+      if (folders.length > 0) {
+        setExpandedFolderIds(new Set([folders[0].id]));
+      }
+    }
+    setIsSyncModalOpen(true);
+  };
+
+  const toggleFolderSelect = (folder) => {
+    const nextFolderIds = new Set(selectedFolderIds);
+    const nextTrackKeys = new Set(selectedTrackKeys);
+    const folderTracks = getFolderTracks(folder);
+
+    if (nextFolderIds.has(folder.id)) {
+      nextFolderIds.delete(folder.id);
+      folderTracks.forEach(t => {
+        nextTrackKeys.delete(t.originalName || t.file?.name || t.title);
+      });
+    } else {
+      nextFolderIds.add(folder.id);
+      folderTracks.forEach(t => {
+        nextTrackKeys.add(t.originalName || t.file?.name || t.title);
+      });
+    }
+
+    setSelectedFolderIds(nextFolderIds);
+    setSelectedTrackKeys(nextTrackKeys);
+  };
+
+  const toggleTrackSelect = (track, folder) => {
+    const nextTrackKeys = new Set(selectedTrackKeys);
+    const key = track.originalName || track.file?.name || track.title;
+
+    if (nextTrackKeys.has(key)) {
+      nextTrackKeys.delete(key);
+    } else {
+      nextTrackKeys.add(key);
+    }
+
+    const nextFolderIds = new Set(selectedFolderIds);
+    const folderTracks = getFolderTracks(folder);
+    const anySelected = folderTracks.some(t => nextTrackKeys.has(t.originalName || t.file?.name || t.title));
+    if (anySelected) {
+      nextFolderIds.add(folder.id);
+    } else {
+      nextFolderIds.delete(folder.id);
+    }
+
+    setSelectedTrackKeys(nextTrackKeys);
+    setSelectedFolderIds(nextFolderIds);
+  };
+
+  const toggleFolderExpand = (folderId) => {
+    setExpandedFolderIds(prev => {
+      const next = new Set(prev);
+      if (next.has(folderId)) next.delete(folderId);
+      else next.add(folderId);
+      return next;
+    });
+  };
+
+  const handleStartSync = async () => {
+    const selectedTracksToUpload = [];
+    folders.forEach(f => {
+      const folderTracks = getFolderTracks(f);
+      folderTracks.forEach(t => {
+        const key = t.originalName || t.file?.name || t.title;
+        if (selectedTrackKeys.has(key)) {
+          selectedTracksToUpload.push(t);
+        }
+      });
+    });
+
+    if (selectedTracksToUpload.length === 0) {
+      alert("Please select at least one track to upload.");
+      return;
+    }
+
+    setIsSyncModalOpen(false);
+    await syncToDrive({ files: selectedTracksToUpload });
+  };
+
   const downloadAndSaveDriveTrack = async (driveFile) => {
     try {
       setDownloadingTrackId(driveFile.id);
-      setSyncStatus(`Downloading ${driveFile.name}...`);
+      const trackTitle = driveFile.appProperties?.title || driveFile.name;
+      setDownloadStatus(`Downloading ${trackTitle}...`);
       const token = await getDriveToken();
       if (!token) throw new Error("No Drive token");
       const file = await downloadFileFromDrive(driveFile.id, driveFile.name, driveFile.mimeType, token);
       if (isElectron()) {
         const arrayBuffer = await file.arrayBuffer();
-        const result = await window.wavvyElectron.saveDownload(driveFile.name, arrayBuffer);
+        
+        // Find existing "Downloads" folder path if user already has one
+        const existingDownloadsFolder = folders.find(f => f.name.toLowerCase() === 'downloads');
+        const targetFolderPath = existingDownloadsFolder?.dirHandle?.path || null;
+        
+        const result = await window.wavvyElectron.saveDownload(driveFile.name, arrayBuffer, targetFolderPath);
         if (result && result.allTracks) {
-           const appTracks = result.allTracks.map(electronTrackToAppTrack);
-           // Tag with first folder's ID since saveDownload uses the saved musicFolderPath
-           const targetFolder = folders[0];
-           if (targetFolder) appTracks.forEach(t => t.folderId = targetFolder.id);
-           const otherTracks = categorizedLibrary.all.filter(t => t.folderId !== targetFolder?.id);
-           setElectronLibrary([...otherTracks, ...appTracks]);
-           setSyncStatus(`Saved to Local Library!`);
+          const appTracks = result.allTracks.map(electronTrackToAppTrack);
+          
+          let downloadFolder = folders.find(f => f.name.toLowerCase() === 'downloads' || f.dirHandle?.path === result.folderPath);
+          let targetFolderId;
+          
+          if (downloadFolder) {
+            targetFolderId = downloadFolder.id;
+            appTracks.forEach(t => { t.folderId = targetFolderId; });
+            const updatedFolder = { ...downloadFolder, files: appTracks };
+            setFolders(prev => prev.map(f => f.id === targetFolderId ? updatedFolder : f));
+          } else {
+            const folderHandle = { name: 'Downloads', path: result.folderPath };
+            const newFolder = await addFolder(folderHandle, appTracks);
+            targetFolderId = newFolder.id;
+            appTracks.forEach(t => { t.folderId = targetFolderId; });
+          }
+
+          // Merge tracks into electron library
+          const otherTracks = (categorizedLibrary?.all || []).filter(t => t.folderId !== targetFolderId);
+          setElectronLibrary([...otherTracks, ...appTracks]);
+
+          // Mark downloaded to prevent re-downloads and remove from Google Drive view
+          markDriveTrackDownloaded(driveFile);
+          setDriveFiles(prev => prev.filter(f => f.id !== driveFile.id));
+          driveFilesCache = driveFilesCache.filter(f => f.id !== driveFile.id);
+
+          setDownloadStatus(`Saved to Downloads folder!`);
         } else {
-           throw new Error("Local folder not set or save failed.");
+          throw new Error("Save failed or local folder inaccessible.");
         }
       } else {
         const url = URL.createObjectURL(file);
@@ -350,13 +573,16 @@ const FolderBrowser = () => {
         a.download = driveFile.name;
         a.click();
         URL.revokeObjectURL(url);
-        setSyncStatus(`Download complete`);
+        markDriveTrackDownloaded(driveFile);
+        setDriveFiles(prev => prev.filter(f => f.id !== driveFile.id));
+        driveFilesCache = driveFilesCache.filter(f => f.id !== driveFile.id);
+        setDownloadStatus(`Download complete`);
       }
-      setTimeout(() => setSyncStatus(''), 3000);
+      setTimeout(() => setDownloadStatus(''), 3500);
     } catch (err) {
       console.error(err);
-      setSyncStatus("Download failed");
-      setTimeout(() => setSyncStatus(''), 3000);
+      setDownloadStatus("Download failed");
+      setTimeout(() => setDownloadStatus(''), 3000);
     } finally {
       setDownloadingTrackId(null);
     }
@@ -410,9 +636,21 @@ const FolderBrowser = () => {
     const tracks = getActiveFolderTracks();
     return (
       <div key={`folder-${activeFolder.id}`} className="fade-in-section" style={{ display: 'flex', flexDirection: 'column' }}>
-        <div className="folder-detail-header-minimal">
-          <h2 className="folder-detail-name">{activeFolder.name.split(/[/\\]/).pop()}</h2>
-          <span className="folder-detail-count">{tracks.length} tracks</span>
+        <div className="folder-detail-header-minimal" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div>
+            <h2 className="folder-detail-name">{activeFolder.name.split(/[/\\]/).pop()}</h2>
+            <span className="folder-detail-count">{tracks.length} tracks</span>
+          </div>
+          {tracks.length > 0 && (
+            <button
+              className="primary-btn glow-effect"
+              onClick={() => handleOpenSyncModal(activeFolder)}
+              disabled={isSyncing}
+            >
+              <span className="material-symbols-outlined">cloud_upload</span>
+              <span>Sync This Folder</span>
+            </button>
+          )}
         </div>
         <div className="track-list-premium">
           {tracks.length === 0 ? (
@@ -522,10 +760,10 @@ const FolderBrowser = () => {
           <div className="library-tabs-row">
             <div className="library-tabs">
               <button className={`library-tab ${activeTab === 'local' ? 'active' : ''}`} onClick={() => { setActiveTab('local'); setActiveFolder(null); }}>Local Tracks</button>
-              <button className={`library-tab ${activeTab === 'drive' ? 'active' : ''}`} onClick={fetchDriveFiles}>Google Drive</button>
+              <button className={`library-tab ${activeTab === 'drive' ? 'active' : ''}`} onClick={() => fetchDriveFiles(false)}>Google Drive</button>
             </div>
             {activeTab === 'local' && localAudioFiles.length > 0 && (
-              <button className="primary-btn glow-effect sync-drive-btn" onClick={() => syncToDrive()} disabled={isSyncing}>
+              <button className="primary-btn glow-effect sync-drive-btn" onClick={() => handleOpenSyncModal()} disabled={isSyncing}>
                 <span className="material-symbols-outlined">cloud_upload</span>
                 <span>{isSyncing ? 'Syncing...' : 'Sync to Drive'}</span>
               </button>
@@ -545,6 +783,12 @@ const FolderBrowser = () => {
           <div className="metadata-scan-banner">
             <span className={`material-symbols-outlined ${isSyncing ? 'animate-spin' : ''}`}>{isSyncing ? 'sync' : 'cloud_done'}</span>
             <span>{syncStatus}</span>
+          </div>
+        )}
+        {downloadStatus && (
+          <div className="metadata-scan-banner">
+            <span className={`material-symbols-outlined ${downloadingTrackId ? 'animate-spin' : ''}`}>{downloadingTrackId ? 'sync' : 'cloud_done'}</span>
+            <span>{downloadStatus}</span>
           </div>
         )}
 
@@ -607,62 +851,300 @@ const FolderBrowser = () => {
           </div>
         )}
 
-        {activeTab === 'drive' && (
-          <div className="track-list-premium">
-            {isLoadingDrive ? (
-              <div className="empty-state-library">
-                <span className="material-symbols-outlined text-4xl text-tertiary animate-spin">sync</span>
-                <p>Fetching from Google Drive...</p>
+        {/* Sync to Google Drive Selection Modal */}
+        {isSyncModalOpen && (
+          <div className="track-edit-overlay" role="dialog" aria-modal="true" onClick={() => setIsSyncModalOpen(false)}>
+            <div className="sync-modal-container" onClick={(e) => e.stopPropagation()}>
+              <div className="sync-modal-header">
+                <div className="sync-modal-title-wrap">
+                  <div className="sync-modal-icon">
+                    <span className="material-symbols-outlined">cloud_upload</span>
+                  </div>
+                  <div>
+                    <h3>Sync to Google Drive</h3>
+                    <p>Select folders or individual tracks to upload</p>
+                  </div>
+                </div>
+                <button type="button" className="track-edit-close" onClick={() => setIsSyncModalOpen(false)} aria-label="Close">
+                  <span className="material-symbols-outlined">close</span>
+                </button>
               </div>
-            ) : driveFiles.length === 0 ? (
-              <div className="empty-state-library">
-                <span className="material-symbols-outlined text-4xl text-tertiary">cloud_off</span>
-                <p>No tracks found in your Google Drive.</p>
-                <p className="hint">Sync local folders to access them anywhere.</p>
+
+              <div className="sync-modal-toolbar">
+                <button
+                  type="button"
+                  className="sync-toolbar-btn"
+                  onClick={() => {
+                    const allFolderIds = new Set(folders.map(f => f.id));
+                    const allKeys = new Set(folders.flatMap(f => getFolderTracks(f).map(t => t.originalName || t.file?.name || t.title)));
+                    setSelectedFolderIds(allFolderIds);
+                    setSelectedTrackKeys(allKeys);
+                  }}
+                >
+                  Select All
+                </button>
+                <button
+                  type="button"
+                  className="sync-toolbar-btn"
+                  onClick={() => {
+                    setSelectedFolderIds(new Set());
+                    setSelectedTrackKeys(new Set());
+                  }}
+                >
+                  Deselect All
+                </button>
+                <span className="sync-toolbar-count">
+                  {selectedTrackKeys.size} track{selectedTrackKeys.size === 1 ? '' : 's'} selected
+                </span>
               </div>
-            ) : (
-              driveFiles.map((file) => {
-                const isActive = currentTrack?.title === file.name.replace(/\.[^/.]+$/, "");
-                return (
-                  <div 
-                    key={file.id} 
-                    className={`track-row group glow-hover ${isActive ? 'active' : ''}`}
-                    onClick={() => { if (isActive) togglePlayPause(); else playDriveTrack(file); }}
-                  >
-                    <div className="track-row-bg"></div>
-                    <div className="track-icon-wrapper shadow-lg">
-                      {isActive && isPlaying ? (
-                        <div className="eq-bars"><span></span><span></span><span></span></div>
-                      ) : (
-                        <span className="material-symbols-outlined text-on-primary-container text-3xl" style={{ fontVariationSettings: "'FILL' 1" }}>cloud</span>
+
+              <div className="sync-modal-list">
+                {folders.map(folder => {
+                  const folderTracks = getFolderTracks(folder);
+                  const isFolderExpanded = expandedFolderIds.has(folder.id);
+                  const selectedInFolder = folderTracks.filter(t => selectedTrackKeys.has(t.originalName || t.file?.name || t.title));
+                  const isFullySelected = folderTracks.length > 0 && selectedInFolder.length === folderTracks.length;
+                  const isPartiallySelected = selectedInFolder.length > 0 && selectedInFolder.length < folderTracks.length;
+                  const folderTotalBytes = folderTracks.reduce((sum, t) => sum + (t.size || t.file?.size || 0), 0);
+
+                  return (
+                    <div key={folder.id} className="sync-folder-group">
+                      <div className="sync-folder-row" onClick={() => toggleFolderSelect(folder)}>
+                        <input
+                          type="checkbox"
+                          className="sync-checkbox"
+                          checked={isFullySelected}
+                          ref={el => { if (el) el.indeterminate = isPartiallySelected; }}
+                          onChange={() => toggleFolderSelect(folder)}
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                        <span className="material-symbols-outlined sync-folder-icon" style={{ fontVariationSettings: "'FILL' 1" }}>folder</span>
+                        <div className="sync-folder-info">
+                          <span className="sync-folder-name">{folder.name.split(/[/\\]/).pop()}</span>
+                          <span className="sync-folder-meta">
+                            {folderTracks.length} track{folderTracks.length === 1 ? '' : 's'} • {(folderTotalBytes / (1024 * 1024)).toFixed(1)} MB
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="sync-expand-btn"
+                          onClick={(e) => { e.stopPropagation(); toggleFolderExpand(folder.id); }}
+                          aria-label="Toggle tracks"
+                        >
+                          <span className="material-symbols-outlined">
+                            {isFolderExpanded ? 'expand_less' : 'expand_more'}
+                          </span>
+                        </button>
+                      </div>
+
+                      {isFolderExpanded && (
+                        <div className="sync-track-list">
+                          {folderTracks.map(trackObj => {
+                            const key = trackObj.originalName || trackObj.file?.name || trackObj.title;
+                            const isTrackSelected = selectedTrackKeys.has(key);
+                            const isUploaded = isTrackOnDrive(trackObj);
+                            const trackBytes = trackObj.size || trackObj.file?.size || 0;
+
+                            return (
+                              <div
+                                key={key}
+                                className={`sync-track-row ${isTrackSelected ? 'selected' : ''}`}
+                                onClick={() => toggleTrackSelect(trackObj, folder)}
+                              >
+                                <input
+                                  type="checkbox"
+                                  className="sync-checkbox"
+                                  checked={isTrackSelected}
+                                  onChange={() => toggleTrackSelect(trackObj, folder)}
+                                  onClick={(e) => e.stopPropagation()}
+                                />
+                                <div className="sync-track-info">
+                                  <span className="sync-track-title truncate">{trackObj.title || key}</span>
+                                  <span className="sync-track-artist truncate">
+                                    {[
+                                      (trackObj.artist && trackObj.artist !== 'Unknown Artist') ? trackObj.artist : '',
+                                      (trackObj.genre && trackObj.genre !== 'Unknown') ? trackObj.genre : ''
+                                    ].filter(Boolean).join(' • ') || 'Local Audio'}
+                                  </span>
+                                </div>
+                                <div className="sync-track-end">
+                                  {isUploaded && (
+                                    <span className="sync-badge-uploaded">
+                                      <span className="material-symbols-outlined">cloud_done</span>
+                                      <span>Uploaded</span>
+                                    </span>
+                                  )}
+                                  <span className="sync-track-size">
+                                    {(trackBytes / (1024 * 1024)).toFixed(1)} MB
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
                       )}
                     </div>
-                    <div className="track-info">
-                      <h3 className="track-title truncate">{file.name}</h3>
-                      <div className="track-meta-row">
-                        <p className="track-meta truncate">Google Drive</p>
-                        <span className="track-size-chip" aria-label="File size">
-                          {file.size ? (file.size / (1024 * 1024)).toFixed(2) + ' MB' : '—'}
-                        </span>
-                      </div>
-                    </div>
-                    <button 
-                      className="track-play-btn shadow-[0_0_20px_rgba(255,95,31,0.3)]"
-                      disabled={downloadingTrackId === file.id}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (isActive && isPlaying) { togglePlayPause(); }
-                        else { downloadAndSaveDriveTrack(file); }
-                      }}
+                  );
+                })}
+              </div>
+
+              <div className="sync-modal-footer">
+                <button type="button" className="track-edit-secondary" onClick={() => setIsSyncModalOpen(false)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="primary-btn glow-effect"
+                  disabled={selectedTrackKeys.size === 0 || isSyncing}
+                  onClick={handleStartSync}
+                >
+                  <span className="material-symbols-outlined">cloud_upload</span>
+                  <span>Upload Selected ({selectedTrackKeys.size})</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'drive' && (
+          <div className="fade-in-section" style={{ display: 'flex', flexDirection: 'column' }}>
+            {driveFiles.length > 0 && (
+              <div className="drive-tab-toolbar">
+                <span className="drive-tab-count">
+                  {driveFiles.length} track{driveFiles.length === 1 ? '' : 's'} on Google Drive
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  {driveSessionExpired && (
+                    <button
+                      type="button"
+                      className="drive-filter-pill"
+                      style={{ borderColor: 'rgba(245, 158, 11, 0.5)', color: '#fbbf24', background: 'rgba(245, 158, 11, 0.08)' }}
+                      onClick={() => fetchDriveFiles(true)}
+                      title="Google Drive session expired. Click to refresh connection."
                     >
-                      <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>
-                        {downloadingTrackId === file.id ? 'syncing' : (isActive && isPlaying ? 'pause' : 'download')}
-                      </span>
+                      <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>sync_problem</span>
+                      <span>Session Expired • Reconnect</span>
                     </button>
-                  </div>
-                );
-              })
+                  )}
+                  <button
+                    type="button"
+                    className={`drive-filter-pill ${showAllDriveFiles ? 'active' : ''}`}
+                    onClick={() => setShowAllDriveFiles(prev => !prev)}
+                  >
+                    <span className="material-symbols-outlined">{showAllDriveFiles ? 'visibility' : 'filter_list'}</span>
+                    <span>{showAllDriveFiles ? 'Showing all tracks' : 'Hide downloaded'}</span>
+                  </button>
+                </div>
+              </div>
             )}
+
+            <div className="track-list-premium">
+              {isLoadingDrive ? (
+                <div className="empty-state-library">
+                  <span className="material-symbols-outlined text-4xl text-tertiary animate-spin">sync</span>
+                  <p>Fetching from Google Drive...</p>
+                </div>
+              ) : driveFiles.length === 0 ? (
+                <div className="empty-state-library">
+                  {driveSessionExpired ? (
+                    <>
+                      <span className="material-symbols-outlined text-4xl text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>cloud_sync</span>
+                      <p>Google Drive Session Expired</p>
+                      <p className="hint">Your Google Drive session has expired. Reconnect to load your cloud music library.</p>
+                      <button
+                        type="button"
+                        className="primary-btn glow-effect"
+                        style={{ marginTop: '16px' }}
+                        onClick={() => fetchDriveFiles(true)}
+                      >
+                        <span className="material-symbols-outlined">login</span>
+                        <span>Reconnect Google Drive</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="material-symbols-outlined text-4xl text-tertiary">cloud_off</span>
+                      <p>No tracks found in your Google Drive.</p>
+                      <p className="hint">Sync local folders to access them anywhere.</p>
+                    </>
+                  )}
+                </div>
+              ) : (!showAllDriveFiles && driveFiles.filter(file => !isDriveTrackDownloaded(file)).length === 0) ? (
+                <div className="empty-state-library">
+                  <span className="material-symbols-outlined text-4xl text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>cloud_done</span>
+                  <p>All Google Drive tracks downloaded!</p>
+                  <p className="hint">View them in your Local Tracks → Downloads folder.</p>
+                  <button
+                    type="button"
+                    className="drive-filter-pill active"
+                    style={{ marginTop: '14px' }}
+                    onClick={() => setShowAllDriveFiles(true)}
+                  >
+                    <span className="material-symbols-outlined">visibility</span>
+                    <span>Show All Files ({driveFiles.length})</span>
+                  </button>
+                </div>
+              ) : (
+                (showAllDriveFiles ? driveFiles : driveFiles.filter(file => !isDriveTrackDownloaded(file))).map((file) => {
+                  const displayTitle = file.appProperties?.title || file.name.replace(/\.[^/.]+$/, "");
+                  const displayArtist = (file.appProperties?.artist && file.appProperties.artist !== 'Unknown Artist')
+                    ? file.appProperties.artist
+                    : 'Google Drive';
+                  const displayGenre = (file.appProperties?.genre && file.appProperties.genre !== 'Unknown')
+                    ? file.appProperties.genre
+                    : '';
+                  const metaString = [displayArtist, displayGenre].filter(Boolean).join(' • ');
+                  const isActive = currentTrack?.title === displayTitle || currentTrack?.title === file.name.replace(/\.[^/.]+$/, "");
+                  const isDownloaded = isDriveTrackDownloaded(file);
+
+                  return (
+                    <div 
+                      key={file.id} 
+                      className={`track-row group glow-hover ${isActive ? 'active' : ''}`}
+                      onClick={() => { if (isActive) togglePlayPause(); else playDriveTrack(file); }}
+                    >
+                      <div className="track-row-bg"></div>
+                      <div className="track-icon-wrapper shadow-lg">
+                        {isActive && isPlaying ? (
+                          <div className="eq-bars"><span></span><span></span><span></span></div>
+                        ) : (
+                          <span className="material-symbols-outlined text-on-primary-container text-3xl" style={{ fontVariationSettings: "'FILL' 1" }}>cloud</span>
+                        )}
+                      </div>
+                      <div className="track-info">
+                        <h3 className="track-title truncate">{displayTitle}</h3>
+                        <div className="track-meta-row">
+                          <p className="track-meta truncate">{metaString}</p>
+                          <span className="track-size-chip" aria-label="File size">
+                            {file.size ? (file.size / (1024 * 1024)).toFixed(2) + ' MB' : '—'}
+                          </span>
+                        </div>
+                      </div>
+                      {isDownloaded ? (
+                        <div className="track-downloaded-pill" title="Saved to Downloads folder">
+                          <span className="material-symbols-outlined">check_circle</span>
+                          <span>Downloaded</span>
+                        </div>
+                      ) : (
+                        <button 
+                          className="track-play-btn shadow-[0_0_20px_rgba(255,95,31,0.3)]"
+                          disabled={downloadingTrackId === file.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (isActive && isPlaying) { togglePlayPause(); }
+                            else { downloadAndSaveDriveTrack(file); }
+                          }}
+                        >
+                          <span className={`material-symbols-outlined ${downloadingTrackId === file.id ? 'animate-spin' : ''}`} style={{ fontVariationSettings: "'FILL' 1" }}>
+                            {downloadingTrackId === file.id ? 'sync' : (isActive && isPlaying ? 'pause' : 'download')}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         )}
       </div>

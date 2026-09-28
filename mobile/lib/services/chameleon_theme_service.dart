@@ -83,15 +83,18 @@ class ChameleonThemeService extends ChangeNotifier {
     notifyListeners();
 
     Uint8List? artBytes;
-    try {
-      artBytes = await _audioQuery.queryArtwork(
-        int.parse(track.id),
-        ArtworkType.AUDIO,
-        size: 200,
-        quality: 50,
-      );
-    } catch (e) {
-      appLogger.d("Error extracting artwork for chameleon: $e");
+    final int? audioId = int.tryParse(track.id);
+    if (audioId != null) {
+      try {
+        artBytes = await _audioQuery.queryArtwork(
+          audioId,
+          ArtworkType.AUDIO,
+          size: 200,
+          quality: 50,
+        );
+      } catch (e) {
+        appLogger.d("Error extracting artwork for chameleon: $e");
+      }
     }
 
     if (artBytes == null || artBytes.isEmpty) {

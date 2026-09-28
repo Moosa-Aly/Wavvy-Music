@@ -5,6 +5,8 @@ export const SETTINGS_STORAGE_KEY = 'wavvy_app_settings';
 export const defaultAppSettings = {
   audioQuality: 'original',
   gaplessPlayback: true,
+  crossfadeEnabled: true,
+  crossfadeDuration: 5,
   volumeNormalization: true,
   monoAudio: false,
   autoUpload: false,

@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 import '../services/listening_stats_service.dart';
+import '../utils/page_transitions.dart';
 import 'wrapped_screen.dart';
 
 class MainShell extends StatefulWidget {
@@ -22,6 +23,7 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
+  final Set<int> _visitedIndices = {0};
 
   final List<Widget> _screens = [
     const HomeScreen(),
@@ -80,26 +82,7 @@ class _MainShellState extends State<MainShell> {
 
   void _openNowPlaying() {
     Navigator.of(context).push(
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 500),
-        reverseTransitionDuration: const Duration(milliseconds: 400),
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            const NowPlayingScreen(),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          );
-          return SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 1),
-              end: Offset.zero,
-            ).animate(curved),
-            child: child,
-          );
-        },
-      ),
+      SmoothPageRoute(page: const NowPlayingScreen()),
     );
   }
 
@@ -126,7 +109,7 @@ class _MainShellState extends State<MainShell> {
                   curve: isSelected ? Curves.easeOutCubic : Curves.easeInCubic,
                   child: TickerMode(
                     enabled: isSelected,
-                    child: _screens[index],
+                    child: _visitedIndices.contains(index) ? _screens[index] : const SizedBox.shrink(),
                   ),
                 ),
               );
@@ -159,10 +142,13 @@ class _MainShellState extends State<MainShell> {
                   ),
                 ],
               ),
-              padding: EdgeInsets.only(bottom: bottomInset, top: 4),
+              padding: EdgeInsets.only(bottom: bottomInset),
               height: 64 + bottomInset,
-              alignment: Alignment.topCenter,
-              child: Theme(
+              alignment: Alignment.center,
+              child: MediaQuery.removePadding(
+                context: context,
+                removeBottom: true,
+                child: Theme(
                   data: Theme.of(context).copyWith(
                     splashColor: Colors.transparent,
                     highlightColor: Colors.transparent,
@@ -179,6 +165,7 @@ class _MainShellState extends State<MainShell> {
                     onTap: (index) {
                       setState(() {
                         _currentIndex = index;
+                        _visitedIndices.add(index);
                       });
                     },
                     items: const [
@@ -210,6 +197,7 @@ class _MainShellState extends State<MainShell> {
                     ],
                   ),
                 ),
+              ),
             ),
           ),
         ],

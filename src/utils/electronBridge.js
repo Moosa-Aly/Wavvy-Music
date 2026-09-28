@@ -7,7 +7,12 @@
 
 /** Returns true if running inside Electron. */
 export const isElectron = () => {
-  return typeof window !== 'undefined' && !!window.wavvyElectron;
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    window.wavvyElectron ||
+    window.process?.versions?.electron ||
+    (typeof navigator !== 'undefined' && /electron/i.test(navigator.userAgent || ''))
+  );
 };
 
 /**
@@ -22,6 +27,7 @@ export class ElectronFile {
   constructor({ name, filePath, size, lastModified }) {
     this.name = name;
     this._electronPath = filePath;
+    this.path = filePath;
     this.size = size || 0;
     this.lastModified = lastModified || Date.now();
     this.type = ElectronFile._getMimeType(name);
@@ -69,6 +75,7 @@ export const electronTrackToAppTrack = (rawTrack) => {
     duration: rawTrack.duration || 0,
     coverArt: rawTrack.coverArt || null,
     originalName: rawTrack.name,
+    size: rawTrack.size || file.size || 0,
   };
 };
 
@@ -78,9 +85,37 @@ export const electronTrackToAppTrack = (rawTrack) => {
  * - Browser : uses `URL.createObjectURL(file)` (standard blob URL)
  */
 export const getTrackAudioUrl = (fileOrTrack) => {
-  const file = fileOrTrack?.file || fileOrTrack;
+  if (!fileOrTrack) return '';
+
+  // Direct string URL passed
+  if (typeof fileOrTrack === 'string') return fileOrTrack;
+
+  // Direct properties on track object
+  if (typeof fileOrTrack.url === 'string') return fileOrTrack.url;
+  if (typeof fileOrTrack.audioUrl === 'string') return fileOrTrack.audioUrl;
+  if (typeof fileOrTrack.streamUrl === 'string') return fileOrTrack.streamUrl;
+  if (typeof fileOrTrack.src === 'string') return fileOrTrack.src;
+
+  const file = fileOrTrack.file || fileOrTrack;
+
+  // String URL assigned to file property (Listen Together / Drive streaming)
+  if (typeof file === 'string') return file;
+
+  // Electron local file streaming protocol
   if (file?._electronPath) {
     return 'wavvy-file://track/' + encodeURIComponent(file._electronPath);
   }
-  return URL.createObjectURL(file);
+
+  // Native Blob / File instance
+  if (file instanceof Blob) {
+    return URL.createObjectURL(file);
+  }
+
+  // Nested URL property on file object
+  if (typeof file?.url === 'string') return file.url;
+  if (typeof file?.audioUrl === 'string') return file.audioUrl;
+  if (typeof file?.src === 'string') return file.src;
+
+  console.warn('getTrackAudioUrl: unrecognized file or track object', fileOrTrack);
+  return '';
 };

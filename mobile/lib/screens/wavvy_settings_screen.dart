@@ -389,46 +389,6 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
     );
   }
 
-  void _showDisconnectSheet(BuildContext context, AuthService auth) {
-    FocusScope.of(context).unfocus();
-    SystemChannels.textInput.invokeMethod('TextInput.hide');
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) => GlassBottomSheet(title: 'Disconnect Google Drive?',
-        icon: Icons.link_off,
-        description: 'This will sign you out and stop syncing files. Your downloaded tracks will remain on the device.',
-        actions: [
-          GlassButton(title: 'Cancel',
-            icon: Icons.close,
-            onPressed: () => Navigator.pop(ctx),
-            isDestructive: false,
-          ),
-          const SizedBox(height: 12),
-          GlassButton(title: 'Disconnect',
-            icon: Icons.power_settings_new,
-            onPressed: () {
-              Navigator.pop(ctx);
-              auth.logout();
-              if (context.mounted) {
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(builder: (_) => const AuthGate()),
-                  (route) => false,
-                );
-              }
-            },
-            isDestructive: true,
-          ),
-        ],
-      ),
-    ).then((_) {
-      if (!context.mounted) return;
-      FocusScope.of(context).unfocus();
-      SystemChannels.textInput.invokeMethod('TextInput.hide');
-    });
-  }
 
   void _showTermsSheet(BuildContext context) {
     showModalBottomSheet(
@@ -593,20 +553,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        GestureDetector(
-                          onTap: () => _showDisconnectSheet(context, context.read<AuthService>()),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                            child: Text('Disconnect', 
-                              style: AppTypography.bodySm.copyWith(
-                                color: AppColors.primaryContainer,
-                                fontSize: 12.0 * scaleFactor,
-                                fontWeight: FontWeight.w600,
-                              )
-                            ),
-                          ),
-                        ),
+
                       ],
                     ),
                   ),

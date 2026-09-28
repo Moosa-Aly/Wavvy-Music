@@ -4,6 +4,7 @@ const uploadMediaWithProgress = (file, accessToken, onProgress) => (
     xhr.open('POST', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=media');
     xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
     xhr.setRequestHeader('Content-Type', file.type || 'audio/mpeg');
+    xhr.timeout = 180000; // 3 min timeout per track
 
     xhr.upload.onprogress = (event) => {
       if (!event.lengthComputable || typeof onProgress !== 'function') return;
@@ -22,17 +23,21 @@ const uploadMediaWithProgress = (file, accessToken, onProgress) => (
         }
         return;
       }
-      reject(new Error(`Failed to upload file to Google Drive: ${xhr.responseText || xhr.statusText}`));
+      reject(new Error(`Failed to upload file to Google Drive (${xhr.status}): ${xhr.responseText || xhr.statusText}`));
     };
 
     xhr.onerror = () => reject(new Error('Network error during Google Drive upload'));
+    xhr.ontimeout = () => reject(new Error('Google Drive upload timed out after 3 minutes'));
     xhr.send(file);
   })
 );
 
-export const uploadFileToDrive = async (file, accessToken, onProgress, appProperties = null) => {
+export const uploadFileToDrive = async (file, accessToken, onProgress, appProperties = null, preferredName = null) => {
+  const fileName = preferredName || file?.name || file?.title || 'track.mp3';
+  const fileSize = Number(file?.size || 0);
+
   // 1. Check if file with same name already exists on Drive
-  const escapedName = file.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  const escapedName = fileName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
   const query = encodeURIComponent(
     `name='${escapedName}' and mimeType contains 'audio/' and trashed=false`
   );
@@ -43,9 +48,14 @@ export const uploadFileToDrive = async (file, accessToken, onProgress, appProper
     );
     if (checkRes.ok) {
       const existing = await checkRes.json();
-      // If same name AND same size exists, skip (it's a duplicate)
-      if (existing.files?.some(f => Number(f.size) === file.size)) {
-        return { id: existing.files[0].id, name: file.name, skipped: true };
+      const matchingFile = existing.files?.find(f => {
+        if (fileSize > 0 && Number(f.size) > 0) {
+          return Math.abs(Number(f.size) - fileSize) < 1024 * 1024;
+        }
+        return true;
+      });
+      if (matchingFile) {
+        return { id: matchingFile.id, name: fileName, skipped: true };
       }
     }
   } catch (e) {
@@ -53,12 +63,19 @@ export const uploadFileToDrive = async (file, accessToken, onProgress, appProper
     console.warn('Drive duplicate check failed, uploading anyway:', e);
   }
 
+  // Convert ElectronFile or non-Blob object to Blob so XHR sends real audio data
+  let uploadPayload = file;
+  if (!(file instanceof Blob) && typeof file?.arrayBuffer === 'function') {
+    const buffer = await file.arrayBuffer();
+    uploadPayload = new Blob([buffer], { type: file.type || 'audio/mpeg' });
+  }
+
   // 2. Simple media upload with real transfer progress
-  const data = await uploadMediaWithProgress(file, accessToken, onProgress);
+  const data = await uploadMediaWithProgress(uploadPayload, accessToken, onProgress);
   const fileId = data.id;
 
   // 3. Update metadata to set correct file name
-  const bodyData = { name: file.name };
+  const bodyData = { name: fileName };
   if (appProperties) {
     bodyData.appProperties = appProperties;
   }
@@ -74,7 +91,7 @@ export const uploadFileToDrive = async (file, accessToken, onProgress, appProper
 
   if (!metaRes.ok) {
     const errorText = await metaRes.text();
-    throw new Error(`Failed to update file metadata: ${errorText}`);
+    throw new Error(`Failed to update file metadata (${metaRes.status}): ${errorText}`);
   }
 
   return metaRes.json();
@@ -82,18 +99,27 @@ export const uploadFileToDrive = async (file, accessToken, onProgress, appProper
 
 export const listDriveAudioFiles = async (accessToken) => {
   const query = encodeURIComponent("mimeType contains 'audio/' and trashed = false");
-  const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,mimeType,size)`, {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
+  const allFiles = [];
+  let pageToken = null;
 
-  if (!res.ok) {
-    throw new Error('Failed to list files from Google Drive');
-  }
+  do {
+    const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+    const res = await fetch(
+      `https://www.googleapis.com/drive/v3/files?q=${query}&fields=nextPageToken,files(id,name,mimeType,size,appProperties)&pageSize=1000&orderBy=name${tokenParam}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    );
 
-  const data = await res.json();
-  return data.files;
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Failed to list files from Google Drive (${res.status}): ${errText || res.statusText}`);
+    }
+
+    const data = await res.json();
+    if (data.files) allFiles.push(...data.files);
+    pageToken = data.nextPageToken || null;
+  } while (pageToken);
+
+  return allFiles;
 };
 
 export const getDriveStorageQuota = async (accessToken) => {
@@ -105,8 +131,8 @@ export const getDriveStorageQuota = async (accessToken) => {
   });
 
   if (!res.ok) {
-    const errorText = await res.text();
-    throw new Error(`Failed to load Google Drive storage quota: ${errorText}`);
+    const errorText = await res.text().catch(() => '');
+    throw new Error(`Failed to load Google Drive storage quota (${res.status}): ${errorText}`);
   }
 
   return res.json();
@@ -120,7 +146,8 @@ export const downloadFileFromDrive = async (fileId, fileName, mimeType, accessTo
   });
 
   if (!res.ok) {
-    throw new Error('Failed to download file from Google Drive');
+    const errorText = await res.text().catch(() => '');
+    throw new Error(`Failed to download file from Google Drive (${res.status}): ${errorText}`);
   }
 
   const blob = await res.blob();

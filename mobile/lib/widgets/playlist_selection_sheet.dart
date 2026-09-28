@@ -19,7 +19,8 @@ class PlaylistSelectionSheet extends StatelessWidget {
       selector: (context, music) => music.playlists,
       builder: (context, playlists, child) {
 
-        return ClipRRect(
+        return RepaintBoundary(
+          child: ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
@@ -116,7 +117,8 @@ class PlaylistSelectionSheet extends StatelessWidget {
           ),
             ),
           ),
-        );
+        ),
+      );
       },
     );
   }

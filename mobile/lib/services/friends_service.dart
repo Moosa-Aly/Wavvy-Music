@@ -498,7 +498,7 @@ class FriendsService extends ChangeNotifier {
     for (var row in data) {
       final friend = _friends.firstWhere(
         (f) => f['friend_uid'] == row['user_id'],
-        orElse: () => {},
+        orElse: () => <String, dynamic>{},
       );
       allActivities.add({
         ...row,
@@ -553,13 +553,13 @@ class FriendsService extends ChangeNotifier {
     final profile = friend['profile'] as Map<String, dynamic>?;
     if (profile == null) return null;
     
-    final isListening = profile['isListening'] as bool? ?? false;
-    final currentTrack = profile['currentTrack'] as String?;
+    final isListening = profile['is_listening'] as bool? ?? false;
+    final currentTrack = profile['current_track'] as String?;
     
     if (!isListening || currentTrack == null) return null;
 
     // Check if last update was within 5 minutes
-    final lastUpdated = profile['lastUpdated'];
+    final lastUpdated = profile['last_updated'];
     if (lastUpdated != null) {
       DateTime lastDate;
       lastDate = DateTime.tryParse(lastUpdated.toString()) ?? DateTime.now();
@@ -570,7 +570,7 @@ class FriendsService extends ChangeNotifier {
 
     return {
       'track': currentTrack,
-      'artist': (profile['currentArtist'] as String?) ?? 'Unknown Artist',
+      'artist': (profile['current_artist'] as String?) ?? 'Unknown Artist',
     };
   }
 

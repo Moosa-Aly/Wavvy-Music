@@ -1,7 +1,10 @@
 import fs from 'fs';
 import fsp from 'fs/promises';
 import path from 'path';
-import { app, dialog, ipcMain } from 'electron';
+import { fileURLToPath } from 'url';
+import { app, dialog, ipcMain, Notification } from 'electron';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 import NodeID3 from 'node-id3';
 import {
   isWindowMaximized,
@@ -220,18 +223,21 @@ export function registerIpcHandlers(mainWindow) {
   });
 
   // ── Save Downloaded File ──────────────────────────────────────────
-  ipcMain.handle('file:save-download', async (_event, fileName, arrayBuffer) => {
+  ipcMain.handle('file:save-download', async (_event, fileName, arrayBuffer, customFolder) => {
     try {
-      const store = readStore();
-      if (!store.musicFolderPath) return null;
+      const defaultDownloadsDir = path.join(app.getPath('music'), 'Downloads');
+      const folderPath = customFolder || defaultDownloadsDir;
       
-      const filePath = path.join(store.musicFolderPath, fileName);
+      await fsp.mkdir(folderPath, { recursive: true });
+      const filePath = path.join(folderPath, fileName);
       const buffer = Buffer.from(arrayBuffer);
       await fsp.writeFile(filePath, buffer);
       
-      // Rescan and return both the single track data and the full library
-      const tracks = await scanFolder(store.musicFolderPath);
+      // Rescan and return both the single track data, the full library, and folderPath
+      const tracks = await scanFolder(folderPath);
       return {
+        folderPath,
+        folderName: 'Downloads',
         newTrack: tracks.find(t => t.name === fileName) || null,
         allTracks: tracks
       };
@@ -273,5 +279,30 @@ export function registerIpcHandlers(mainWindow) {
     mainWindow.setAlwaysOnTop(true, 'floating');
     enterMiniPlayerMode(mainWindow);
     return true;
+  });
+
+  ipcMain.handle('app:show-notification', (_event, { title, body }) => {
+    try {
+      if (Notification.isSupported()) {
+        const iconCandidates = [
+          path.join(__dirname, '../public/icon.ico'),
+          path.join(__dirname, '../dist/icon.ico'),
+          path.join(app.getAppPath(), 'public/icon.ico'),
+          path.join(app.getAppPath(), 'dist/icon.ico'),
+        ];
+        const iconPath = iconCandidates.find((p) => fs.existsSync(p));
+        const notif = new Notification({
+          title: title || 'Wavvy Music',
+          body: body || '',
+          icon: iconPath,
+          silent: false,
+        });
+        notif.show();
+        return true;
+      }
+    } catch (err) {
+      console.warn('Native notification failed:', err);
+    }
+    return false;
   });
 }

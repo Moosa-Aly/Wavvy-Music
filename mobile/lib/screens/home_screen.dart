@@ -35,12 +35,15 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
       vsync: this,
       duration: const Duration(milliseconds: 1400),
     );
-    
-    // Play entry animation immediately on mount
-    _animationController.forward();
+    // Defer entry animation slightly to allow heavy initial layout to breathe
+    Future.delayed(const Duration(milliseconds: 200), () {
+      if (mounted) {
+        _animationController.forward();
+      }
+    });
 
-    // Precache static genre images to avoid staggered loading
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    // Precache static genre images sequentially to avoid staggering the UI thread
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       final images = [
         'assets/genres/pop.jpg',
         'assets/genres/jazz.jpg',
@@ -50,7 +53,8 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
         'assets/genres/hiphop.jpg',
       ];
       for (var img in images) {
-        precacheImage(AssetImage(img), context);
+        if (!mounted) return;
+        await precacheImage(AssetImage(img), context);
       }
     });
   }

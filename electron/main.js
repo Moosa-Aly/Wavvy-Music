@@ -16,6 +16,11 @@ const isDev = !!process.env.VITE_DEV_SERVER_URL;
 let mainWindow = null;
 let tray = null;
 
+// Register App User Model ID for Windows Toast Notifications
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.wavvy.music');
+}
+
 // ── Single Instance Lock ──────────────────────────────────────────────
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -204,18 +209,24 @@ function createWindow() {
     }
   });
 
-  // Open external links in default browser, EXCEPT Firebase Auth popups
+  const isGoogleAuthUrl = (url = '') =>
+    url.includes('firebaseapp.com/__/auth') || url.includes('accounts.google.com');
+  const isSilentGooglePrompt = (url = '') => /prompt(=|%3D)none/i.test(url);
+
+  // Open external links in default browser, EXCEPT Firebase Auth / Google OAuth popups
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.includes('firebaseapp.com/__/auth') || url.includes('accounts.google.com')) {
-      return { 
+    if (isGoogleAuthUrl(url)) {
+      const silent = isSilentGooglePrompt(url);
+      return {
         action: 'allow',
         overrideBrowserWindowOptions: {
+          show: !silent,
           frame: true,
           title: 'Wavvy Login',
           autoHideMenuBar: true,
           transparent: false,
-          width: 460,
-          height: 560,
+          width: silent ? 1 : 460,
+          height: silent ? 1 : 560,
           center: true,
           titleBarStyle: 'default',
           backgroundColor: '#ffffff',
@@ -233,6 +244,18 @@ function createWindow() {
       return { action: 'deny' };
     }
     return { action: 'allow' };
+  });
+
+  mainWindow.webContents.on('did-create-window', (childWindow, details) => {
+    const syncSilentVisibility = (url = '') => {
+      if (!childWindow || childWindow.isDestroyed()) return;
+      if (isSilentGooglePrompt(url)) {
+        childWindow.hide();
+      }
+    };
+    syncSilentVisibility(details?.url || '');
+    childWindow.webContents.on('will-navigate', (_event, url) => syncSilentVisibility(url));
+    childWindow.webContents.on('did-navigate', (_event, url) => syncSilentVisibility(url));
   });
 
   // Register IPC handlers

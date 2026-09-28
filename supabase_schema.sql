@@ -193,86 +193,281 @@ ALTER TABLE public.rooms ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.listening_sessions ENABLE ROW LEVEL SECURITY;
 
--- Note: Since this is an MVP migration from Firebase and we want to ensure everything works
--- without complicated RLS debugging initially, we will set up permissive policies for authenticated users.
--- In a production environment, you should tighten these policies so users can only read/write their own data 
--- or data of their friends.
+-- ═══════════════════════════════════════════════════════════════
+-- UID Mapping & Helper Function
+-- ═══════════════════════════════════════════════════════════════
 
--- Policies for Profiles
-CREATE POLICY "Profiles are viewable by all authenticated users" ON public.profiles FOR SELECT TO anon USING (true);
-CREATE POLICY "Users can insert their own profile" ON public.profiles FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "Users can update their own profile" ON public.profiles FOR UPDATE TO anon USING (true);
+ALTER TABLE public.profiles 
+  ADD COLUMN IF NOT EXISTS supabase_uid text UNIQUE;
 
--- Policies for other tables (Permissive for authenticated users for MVP)
-CREATE POLICY "All authenticated users can select" ON public.friends FOR SELECT TO anon USING (true);
-CREATE POLICY "All authenticated users can insert" ON public.friends FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "All authenticated users can update" ON public.friends FOR UPDATE TO anon USING (true);
-CREATE POLICY "All authenticated users can delete" ON public.friends FOR DELETE TO anon USING (true);
+CREATE INDEX IF NOT EXISTS idx_profiles_supabase_uid 
+  ON public.profiles(supabase_uid);
 
-CREATE POLICY "All authenticated users can select" ON public.friend_requests FOR SELECT TO anon USING (true);
-CREATE POLICY "All authenticated users can insert" ON public.friend_requests FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "All authenticated users can update" ON public.friend_requests FOR UPDATE TO anon USING (true);
-CREATE POLICY "All authenticated users can delete" ON public.friend_requests FOR DELETE TO anon USING (true);
+CREATE OR REPLACE FUNCTION my_firebase_uid()
+RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT id FROM public.profiles 
+  WHERE supabase_uid = auth.uid()::text 
+  LIMIT 1
+$$;
 
-CREATE POLICY "All authenticated users can select" ON public.user_activity FOR SELECT TO anon USING (true);
-CREATE POLICY "All authenticated users can insert" ON public.user_activity FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "All authenticated users can update" ON public.user_activity FOR UPDATE TO anon USING (true);
-CREATE POLICY "All authenticated users can delete" ON public.user_activity FOR DELETE TO anon USING (true);
+-- ═══════════════════════════════════════════════════════════════
+-- Secure Row Level Security Policies (Authenticated Users Only)
+-- ═══════════════════════════════════════════════════════════════
 
-CREATE POLICY "All authenticated users can select" ON public.wishlist_items FOR SELECT TO anon USING (true);
-CREATE POLICY "All authenticated users can insert" ON public.wishlist_items FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "All authenticated users can update" ON public.wishlist_items FOR UPDATE TO anon USING (true);
-CREATE POLICY "All authenticated users can delete" ON public.wishlist_items FOR DELETE TO anon USING (true);
+-- ─── PROFILES ───
+CREATE POLICY "profiles_select" ON public.profiles
+  FOR SELECT TO authenticated USING (true);
 
-CREATE POLICY "All authenticated users can select" ON public.listening_goals FOR SELECT TO anon USING (true);
-CREATE POLICY "All authenticated users can insert" ON public.listening_goals FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "All authenticated users can update" ON public.listening_goals FOR UPDATE TO anon USING (true);
-CREATE POLICY "All authenticated users can delete" ON public.listening_goals FOR DELETE TO anon USING (true);
+CREATE POLICY "profiles_insert" ON public.profiles
+  FOR INSERT TO authenticated 
+  WITH CHECK (supabase_uid = auth.uid()::text);
 
-CREATE POLICY "All authenticated users can select" ON public.user_milestones FOR SELECT TO anon USING (true);
-CREATE POLICY "All authenticated users can insert" ON public.user_milestones FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "All authenticated users can update" ON public.user_milestones FOR UPDATE TO anon USING (true);
-CREATE POLICY "All authenticated users can delete" ON public.user_milestones FOR DELETE TO anon USING (true);
+CREATE POLICY "profiles_update" ON public.profiles
+  FOR UPDATE TO authenticated 
+  USING (supabase_uid = auth.uid()::text OR supabase_uid IS NULL)
+  WITH CHECK (supabase_uid = auth.uid()::text);
 
-CREATE POLICY "All authenticated users can select" ON public.mood_journal FOR SELECT TO anon USING (true);
-CREATE POLICY "All authenticated users can insert" ON public.mood_journal FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "All authenticated users can update" ON public.mood_journal FOR UPDATE TO anon USING (true);
-CREATE POLICY "All authenticated users can delete" ON public.mood_journal FOR DELETE TO anon USING (true);
+-- ─── FRIENDS ───
+CREATE POLICY "friends_select" ON public.friends
+  FOR SELECT TO authenticated 
+  USING (user_id = my_firebase_uid() OR friend_uid = my_firebase_uid());
 
-CREATE POLICY "All authenticated users can select" ON public.user_anonymous_stats FOR SELECT TO anon USING (true);
-CREATE POLICY "All authenticated users can insert" ON public.user_anonymous_stats FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "All authenticated users can update" ON public.user_anonymous_stats FOR UPDATE TO anon USING (true);
-CREATE POLICY "All authenticated users can delete" ON public.user_anonymous_stats FOR DELETE TO anon USING (true);
+CREATE POLICY "friends_insert" ON public.friends
+  FOR INSERT TO authenticated 
+  WITH CHECK (user_id = my_firebase_uid());
 
-CREATE POLICY "All authenticated users can select" ON public.user_music_dna FOR SELECT TO anon USING (true);
-CREATE POLICY "All authenticated users can insert" ON public.user_music_dna FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "All authenticated users can update" ON public.user_music_dna FOR UPDATE TO anon USING (true);
-CREATE POLICY "All authenticated users can delete" ON public.user_music_dna FOR DELETE TO anon USING (true);
+CREATE POLICY "friends_delete" ON public.friends
+  FOR DELETE TO authenticated 
+  USING (user_id = my_firebase_uid() OR friend_uid = my_firebase_uid());
 
-CREATE POLICY "All authenticated users can select" ON public.user_library_stats FOR SELECT TO anon USING (true);
-CREATE POLICY "All authenticated users can insert" ON public.user_library_stats FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "All authenticated users can update" ON public.user_library_stats FOR UPDATE TO anon USING (true);
-CREATE POLICY "All authenticated users can delete" ON public.user_library_stats FOR DELETE TO anon USING (true);
+-- ─── FRIEND REQUESTS ───
+CREATE POLICY "friend_requests_select" ON public.friend_requests
+  FOR SELECT TO authenticated 
+  USING (from_uid = my_firebase_uid() OR to_uid = my_firebase_uid());
 
-CREATE POLICY "All authenticated users can select" ON public.play_counts FOR SELECT TO anon USING (true);
-CREATE POLICY "All authenticated users can insert" ON public.play_counts FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "All authenticated users can update" ON public.play_counts FOR UPDATE TO anon USING (true);
-CREATE POLICY "All authenticated users can delete" ON public.play_counts FOR DELETE TO anon USING (true);
+CREATE POLICY "friend_requests_insert" ON public.friend_requests
+  FOR INSERT TO authenticated 
+  WITH CHECK (from_uid = my_firebase_uid());
 
-CREATE POLICY "All authenticated users can select" ON public.rooms FOR SELECT TO anon USING (true);
-CREATE POLICY "All authenticated users can insert" ON public.rooms FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "All authenticated users can update" ON public.rooms FOR UPDATE TO anon USING (true);
-CREATE POLICY "All authenticated users can delete" ON public.rooms FOR DELETE TO anon USING (true);
+CREATE POLICY "friend_requests_update" ON public.friend_requests
+  FOR UPDATE TO authenticated 
+  USING (from_uid = my_firebase_uid() OR to_uid = my_firebase_uid());
 
-CREATE POLICY "All authenticated users can select" ON public.notifications FOR SELECT TO anon USING (true);
-CREATE POLICY "All authenticated users can insert" ON public.notifications FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "All authenticated users can update" ON public.notifications FOR UPDATE TO anon USING (true);
-CREATE POLICY "All authenticated users can delete" ON public.notifications FOR DELETE TO anon USING (true);
+CREATE POLICY "friend_requests_delete" ON public.friend_requests
+  FOR DELETE TO authenticated 
+  USING (from_uid = my_firebase_uid() OR to_uid = my_firebase_uid());
 
-CREATE POLICY "All authenticated users can select" ON public.listening_sessions FOR SELECT TO anon USING (true);
-CREATE POLICY "All authenticated users can insert" ON public.listening_sessions FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "All authenticated users can update" ON public.listening_sessions FOR UPDATE TO anon USING (true);
-CREATE POLICY "All authenticated users can delete" ON public.listening_sessions FOR DELETE TO anon USING (true);
+-- ─── USER ACTIVITY ───
+CREATE POLICY "user_activity_select" ON public.user_activity
+  FOR SELECT TO authenticated USING (true);
+
+CREATE POLICY "user_activity_insert" ON public.user_activity
+  FOR INSERT TO authenticated 
+  WITH CHECK (user_id = my_firebase_uid());
+
+CREATE POLICY "user_activity_delete" ON public.user_activity
+  FOR DELETE TO authenticated 
+  USING (user_id = my_firebase_uid());
+
+-- ─── WISHLIST ITEMS ───
+CREATE POLICY "wishlist_select" ON public.wishlist_items
+  FOR SELECT TO authenticated USING (user_id = my_firebase_uid());
+
+CREATE POLICY "wishlist_insert" ON public.wishlist_items
+  FOR INSERT TO authenticated WITH CHECK (user_id = my_firebase_uid());
+
+CREATE POLICY "wishlist_update" ON public.wishlist_items
+  FOR UPDATE TO authenticated USING (user_id = my_firebase_uid());
+
+CREATE POLICY "wishlist_delete" ON public.wishlist_items
+  FOR DELETE TO authenticated USING (user_id = my_firebase_uid());
+
+-- ─── LISTENING GOALS ───
+CREATE POLICY "listening_goals_select" ON public.listening_goals
+  FOR SELECT TO authenticated 
+  USING (
+    user_id = my_firebase_uid()
+    OR user_id IN (
+      SELECT friend_uid FROM friends WHERE user_id = my_firebase_uid()
+      UNION
+      SELECT user_id FROM friends WHERE friend_uid = my_firebase_uid()
+    )
+  );
+
+CREATE POLICY "listening_goals_insert" ON public.listening_goals
+  FOR INSERT TO authenticated WITH CHECK (user_id = my_firebase_uid());
+
+CREATE POLICY "listening_goals_update" ON public.listening_goals
+  FOR UPDATE TO authenticated USING (user_id = my_firebase_uid());
+
+CREATE POLICY "listening_goals_delete" ON public.listening_goals
+  FOR DELETE TO authenticated USING (user_id = my_firebase_uid());
+
+-- ─── USER MILESTONES ───
+CREATE POLICY "user_milestones_select" ON public.user_milestones
+  FOR SELECT TO authenticated 
+  USING (
+    user_id = my_firebase_uid()
+    OR user_id IN (
+      SELECT friend_uid FROM friends WHERE user_id = my_firebase_uid()
+      UNION
+      SELECT user_id FROM friends WHERE friend_uid = my_firebase_uid()
+    )
+  );
+
+CREATE POLICY "user_milestones_insert" ON public.user_milestones
+  FOR INSERT TO authenticated WITH CHECK (user_id = my_firebase_uid());
+
+CREATE POLICY "user_milestones_update" ON public.user_milestones
+  FOR UPDATE TO authenticated USING (user_id = my_firebase_uid());
+
+CREATE POLICY "user_milestones_delete" ON public.user_milestones
+  FOR DELETE TO authenticated USING (user_id = my_firebase_uid());
+
+-- ─── MOOD JOURNAL ───
+CREATE POLICY "mood_journal_select" ON public.mood_journal
+  FOR SELECT TO authenticated 
+  USING (
+    user_id = my_firebase_uid()
+    OR (
+      share_enabled = true
+      AND user_id IN (
+        SELECT friend_uid FROM friends WHERE user_id = my_firebase_uid()
+        UNION
+        SELECT user_id FROM friends WHERE friend_uid = my_firebase_uid()
+      )
+    )
+  );
+
+CREATE POLICY "mood_journal_insert" ON public.mood_journal
+  FOR INSERT TO authenticated WITH CHECK (user_id = my_firebase_uid());
+
+CREATE POLICY "mood_journal_update" ON public.mood_journal
+  FOR UPDATE TO authenticated USING (user_id = my_firebase_uid());
+
+-- ─── USER ANONYMOUS STATS ───
+CREATE POLICY "anonymous_stats_select" ON public.user_anonymous_stats
+  FOR SELECT TO authenticated 
+  USING (
+    user_id = my_firebase_uid()
+    OR (
+      share_enabled = true
+      AND user_id IN (
+        SELECT friend_uid FROM friends WHERE user_id = my_firebase_uid()
+        UNION
+        SELECT user_id FROM friends WHERE friend_uid = my_firebase_uid()
+      )
+    )
+  );
+
+CREATE POLICY "anonymous_stats_insert" ON public.user_anonymous_stats
+  FOR INSERT TO authenticated WITH CHECK (user_id = my_firebase_uid());
+
+CREATE POLICY "anonymous_stats_update" ON public.user_anonymous_stats
+  FOR UPDATE TO authenticated USING (user_id = my_firebase_uid());
+
+-- ─── USER MUSIC DNA ───
+CREATE POLICY "music_dna_select" ON public.user_music_dna
+  FOR SELECT TO authenticated 
+  USING (
+    user_id = my_firebase_uid()
+    OR user_id IN (
+      SELECT friend_uid FROM friends WHERE user_id = my_firebase_uid()
+      UNION
+      SELECT user_id FROM friends WHERE friend_uid = my_firebase_uid()
+    )
+  );
+
+CREATE POLICY "music_dna_insert" ON public.user_music_dna
+  FOR INSERT TO authenticated WITH CHECK (user_id = my_firebase_uid());
+
+CREATE POLICY "music_dna_update" ON public.user_music_dna
+  FOR UPDATE TO authenticated USING (user_id = my_firebase_uid());
+
+-- ─── USER LIBRARY STATS ───
+CREATE POLICY "library_stats_select" ON public.user_library_stats
+  FOR SELECT TO authenticated 
+  USING (
+    user_id = my_firebase_uid()
+    OR user_id IN (
+      SELECT friend_uid FROM friends WHERE user_id = my_firebase_uid()
+      UNION
+      SELECT user_id FROM friends WHERE friend_uid = my_firebase_uid()
+    )
+  );
+
+CREATE POLICY "library_stats_insert" ON public.user_library_stats
+  FOR INSERT TO authenticated WITH CHECK (user_id = my_firebase_uid());
+
+CREATE POLICY "library_stats_update" ON public.user_library_stats
+  FOR UPDATE TO authenticated USING (user_id = my_firebase_uid());
+
+-- ─── PLAY COUNTS ───
+CREATE POLICY "play_counts_select" ON public.play_counts
+  FOR SELECT TO authenticated 
+  USING (
+    user_uid = my_firebase_uid()
+    OR user_uid IN (
+      SELECT friend_uid FROM friends WHERE user_id = my_firebase_uid()
+      UNION
+      SELECT user_id FROM friends WHERE friend_uid = my_firebase_uid()
+    )
+  );
+
+CREATE POLICY "play_counts_insert" ON public.play_counts
+  FOR INSERT TO authenticated WITH CHECK (user_uid = my_firebase_uid());
+
+CREATE POLICY "play_counts_update" ON public.play_counts
+  FOR UPDATE TO authenticated USING (user_uid = my_firebase_uid());
+
+-- ─── ROOMS ───
+CREATE POLICY "rooms_select" ON public.rooms
+  FOR SELECT TO authenticated USING (true);
+
+CREATE POLICY "rooms_insert" ON public.rooms
+  FOR INSERT TO authenticated 
+  WITH CHECK (host_uid = my_firebase_uid());
+
+CREATE POLICY "rooms_update" ON public.rooms
+  FOR UPDATE TO authenticated 
+  USING (true);
+
+CREATE POLICY "rooms_delete" ON public.rooms
+  FOR DELETE TO authenticated 
+  USING (host_uid = my_firebase_uid());
+
+-- ─── NOTIFICATIONS ───
+CREATE POLICY "notifications_select" ON public.notifications
+  FOR SELECT TO authenticated 
+  USING (to_uid = my_firebase_uid());
+
+CREATE POLICY "notifications_insert" ON public.notifications
+  FOR INSERT TO authenticated 
+  WITH CHECK (from_uid = my_firebase_uid());
+
+CREATE POLICY "notifications_update" ON public.notifications
+  FOR UPDATE TO authenticated 
+  USING (to_uid = my_firebase_uid());
+
+CREATE POLICY "notifications_delete" ON public.notifications
+  FOR DELETE TO authenticated 
+  USING (to_uid = my_firebase_uid());
+
+-- ─── LISTENING SESSIONS ───
+CREATE POLICY "listening_sessions_select" ON public.listening_sessions
+  FOR SELECT TO authenticated 
+  USING (user_uid = my_firebase_uid());
+
+CREATE POLICY "listening_sessions_insert" ON public.listening_sessions
+  FOR INSERT TO authenticated 
+  WITH CHECK (user_uid = my_firebase_uid());
+
+CREATE POLICY "listening_sessions_update" ON public.listening_sessions
+  FOR UPDATE TO authenticated 
+  USING (user_uid = my_firebase_uid());
 
 -- Turn on Realtime for all tables
 ALTER PUBLICATION supabase_realtime ADD TABLE public.profiles;

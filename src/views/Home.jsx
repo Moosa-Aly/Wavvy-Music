@@ -105,12 +105,13 @@ const Home = () => {
   const recentFallbackImages = [defaultImg1, defaultImg2, defaultImg3];
 
   const getRecentTrackMeta = (file, index) => {
-    const match = categorizedLibrary.all.find((track) => (track.originalName || track.file?.name) === file.name);
-    const cleanName = file.name.replace(/\.[^/.]+$/, '');
+    const fileName = file?.name || file?.title || 'Unknown Track';
+    const match = categorizedLibrary.all.find((track) => (track.originalName || track.file?.name) === fileName);
+    const cleanName = typeof fileName === 'string' ? fileName.replace(/\.[^/.]+$/, '') : 'Unknown Track';
     return {
-      title: match?.title || cleanName,
-      artist: match?.artist || 'Local File',
-      key: `${file.name}:${file.lastModified || index}`,
+      title: match?.title || file?.title || cleanName,
+      artist: match?.artist || file?.artist || 'Local File',
+      key: `${fileName}:${file?.lastModified || index}`,
     };
   };
 
