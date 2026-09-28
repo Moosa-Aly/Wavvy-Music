@@ -40,6 +40,7 @@ After completing any feature or fixing any bug:
 2. Update the tracking status in `Bug Fixes/Initial Audit 49 Issues Tracker.md`.
 3. Add a log entry to today's file in `Daily Logs/YYYY-MM-DD.md`.
 4. Keep `Home.md` and `Roadmap.md` in sync.
+5. Create a descriptive, semantic Git commit with clear bullet points documenting the work accomplished.
 
 ---
 
