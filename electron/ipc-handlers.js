@@ -1,6 +1,7 @@
 import fs from 'fs';
 import fsp from 'fs/promises';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { app, dialog, ipcMain, Notification } from 'electron';
 
@@ -90,11 +91,26 @@ async function scanFolder(folderPath) {
       else if (c.date) year = String(c.date).slice(0, 4);
       if (metadata.format?.duration) duration = metadata.format.duration;
 
-      // Extract cover art as base64 data URL
+      // Extract cover art: cache to userData/album-art/<hash> to eliminate IPC Base64 memory choke
       if (c.picture && c.picture.length > 0) {
         const pic = c.picture[0];
-        const base64 = Buffer.from(pic.data).toString('base64');
-        coverArt = `data:${pic.format};base64,${base64}`;
+        try {
+          const coversDir = path.join(app.getPath('userData'), 'album-art');
+          if (!fs.existsSync(coversDir)) {
+            await fsp.mkdir(coversDir, { recursive: true });
+          }
+          const coverHash = crypto.createHash('md5').update(`${filePath}:${pic.data.length}`).digest('hex');
+          const ext = (pic.format && pic.format.includes('png')) ? '.png' : '.jpg';
+          const coverDiskPath = path.join(coversDir, `${coverHash}${ext}`);
+          if (!fs.existsSync(coverDiskPath)) {
+            await fsp.writeFile(coverDiskPath, pic.data);
+          }
+          coverArt = `wavvy-file://track/${encodeURIComponent(coverDiskPath)}`;
+        } catch {
+          // Fallback to minimal data URL only if disk cache fails
+          const base64 = Buffer.from(pic.data).toString('base64');
+          coverArt = `data:${pic.format};base64,${base64}`;
+        }
       }
     } catch (err) {
       console.warn(`Metadata parse failed for ${entry.name}:`, err.message);
@@ -201,7 +217,14 @@ export function registerIpcHandlers(mainWindow) {
   // ── Read Single File as Buffer ────────────────────────────────────
   ipcMain.handle('file:read-buffer', async (_event, filePath) => {
     try {
-      const buffer = await fsp.readFile(filePath);
+      if (!filePath || typeof filePath !== 'string') return null;
+      const resolved = path.resolve(filePath);
+      const ext = path.extname(resolved).toLowerCase();
+      if (!AUDIO_EXTENSIONS.has(ext)) {
+        console.warn('Rejected non-audio file:read-buffer:', resolved);
+        return null;
+      }
+      const buffer = await fsp.readFile(resolved);
       // Return the underlying ArrayBuffer for structured clone
       return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
     } catch (err) {
@@ -211,10 +234,20 @@ export function registerIpcHandlers(mainWindow) {
   });
 
   // ── Write ID3 Tags ────────────────────────────────────────────────
+  // NodeID3 is an MP3-only (ID3v2) tag writer. Calling it on non-MP3 formats
+  // (FLAC, M4A, OGG, WAV, etc.) prepends an ID3 header that corrupts the file.
+  // Non-MP3 tag edits are preserved via metadataOverrides in the renderer.
   ipcMain.handle('file:write-tags', async (_event, filePath, tags) => {
     try {
-      if (!fs.existsSync(filePath)) return false;
-      const success = NodeID3.update(tags, filePath);
+      if (!filePath || typeof filePath !== 'string') return false;
+      const resolved = path.resolve(filePath);
+      const ext = path.extname(resolved).toLowerCase();
+      if (!AUDIO_EXTENSIONS.has(ext) || !fs.existsSync(resolved)) return false;
+      if (ext !== '.mp3') {
+        console.info(`Tag writing skipped for ${ext} file — NodeID3 only supports MP3. Tags saved as metadata overrides.`);
+        return false;
+      }
+      const success = NodeID3.update(tags, resolved);
       return !!success;
     } catch (err) {
       console.error('Failed to write tags:', err);
@@ -225,11 +258,22 @@ export function registerIpcHandlers(mainWindow) {
   // ── Save Downloaded File ──────────────────────────────────────────
   ipcMain.handle('file:save-download', async (_event, fileName, arrayBuffer, customFolder) => {
     try {
+      if (!fileName || typeof fileName !== 'string') {
+        throw new Error('Invalid file name');
+      }
+      const cleanFileName = path.basename(fileName);
+      const ext = path.extname(cleanFileName).toLowerCase();
+      if (!AUDIO_EXTENSIONS.has(ext)) {
+        throw new Error(`Forbidden file extension: ${ext}`);
+      }
+
       const defaultDownloadsDir = path.join(app.getPath('music'), 'Downloads');
-      const folderPath = customFolder || defaultDownloadsDir;
+      const folderPath = (customFolder && typeof customFolder === 'string')
+        ? path.resolve(customFolder)
+        : defaultDownloadsDir;
       
       await fsp.mkdir(folderPath, { recursive: true });
-      const filePath = path.join(folderPath, fileName);
+      const filePath = path.join(folderPath, cleanFileName);
       const buffer = Buffer.from(arrayBuffer);
       await fsp.writeFile(filePath, buffer);
       
@@ -237,8 +281,8 @@ export function registerIpcHandlers(mainWindow) {
       const tracks = await scanFolder(folderPath);
       return {
         folderPath,
-        folderName: 'Downloads',
-        newTrack: tracks.find(t => t.name === fileName) || null,
+        folderName: path.basename(folderPath),
+        newTrack: tracks.find(t => t.name === cleanFileName) || null,
         allTracks: tracks
       };
     } catch (err) {
