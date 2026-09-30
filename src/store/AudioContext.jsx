@@ -1,4 +1,4 @@
-import { createContext, useState, useRef, useEffect, useContext } from 'react';
+import { createContext, useState, useRef, useEffect, useContext, useMemo } from 'react';
 import { AuthContext } from './AuthContext';
 import { useAppSettings } from './AppSettingsContext';
 import { supabase } from '../utils/supabase';
@@ -9,8 +9,10 @@ import { getTrackAudioUrl, isElectron, electronTrackToAppTrack } from '../utils/
 import { grantDriveFilePermission, getDriveStreamUrl, uploadFileToDrive, listDriveAudioFiles, updateDriveFileMetadata } from '../utils/googleDrive';
 
 export const AudioContext = createContext();
-
 export const useAudio = () => useContext(AudioContext);
+
+export const PlaybackProgressContext = createContext({ progress: 0, duration: 0 });
+export const usePlaybackProgress = () => useContext(PlaybackProgressContext);
 
 export const EQ_PRESETS = {
   flat: { name: 'Flat', vals: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
@@ -497,7 +499,7 @@ export const AudioProvider = ({ children }) => {
         progress_ms: progressTime * 1000,
         allow_queue_control: settings.allowRoomQueueControl,
         show_now_playing: settings.showNowPlaying,
-        updated_at: new Date().toISOString()
+        last_update: new Date().toISOString()
       }).eq('code', roomCode);
     } catch (e) {
       console.error(e);
@@ -2552,6 +2554,11 @@ export const AudioProvider = ({ children }) => {
     return () => window.removeEventListener('user-logout', handleUserLogout);
   }, []);
 
+  const progressValue = useMemo(() => ({
+    progress,
+    duration,
+  }), [progress, duration]);
+
   return (
     <AudioContext.Provider value={{
       currentTrack,
@@ -2562,8 +2569,6 @@ export const AudioProvider = ({ children }) => {
       isPlaying,
       volume,
       setVolume,
-      progress,
-      duration,
       activePreset,
       eqVals,
       changePreset,
@@ -2620,7 +2625,9 @@ export const AudioProvider = ({ children }) => {
       driveSyncStatus,
       syncToDrive,
     }}>
-      {children}
+      <PlaybackProgressContext.Provider value={progressValue}>
+        {children}
+      </PlaybackProgressContext.Provider>
     </AudioContext.Provider>
   );
 };
