@@ -92,8 +92,11 @@ export function isWindowMaximized(win) {
 
 // ── Mini Player ───────────────────────────────────────────────────────
 
+let wasMaximizedBeforeMini = true;
+
 export function enterMiniPlayerMode(win) {
   isMiniPlayerMode = true;
+  wasMaximizedBeforeMini = win.isMaximized();
   win.setResizable(true);
   if (win.isMaximized()) win.unmaximize();
   win.setSize(340, 220);
@@ -102,5 +105,9 @@ export function enterMiniPlayerMode(win) {
 
 export function exitMiniPlayerMode(win) {
   isMiniPlayerMode = false;
-  maximizeWindow(win);
+  if (wasMaximizedBeforeMini) {
+    maximizeWindow(win);
+  } else {
+    restoreWindowed(win);
+  }
 }
