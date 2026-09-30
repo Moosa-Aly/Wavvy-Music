@@ -1,6 +1,6 @@
 import React, { useContext, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { AudioContext } from '../store/AudioContext';
+import { AudioContext, usePlaybackProgress } from '../store/AudioContext';
 import { get, set } from 'idb-keyval';
 import './Lyrics.css';
 
@@ -28,7 +28,8 @@ const parseLRC = (lrcString) => {
 const lyricsCache = {};
 
 const Lyrics = () => {
-  const { currentTrack, isPlaying, progress, duration, togglePlayPause, seek, skipNext, skipPrev } = useContext(AudioContext);
+  const { currentTrack, isPlaying, togglePlayPause, seek, skipNext, skipPrev } = useContext(AudioContext);
+  const { progress, duration } = usePlaybackProgress();
   const [lyricsData, setLyricsData] = useState([]);
   const [activeLine, setActiveLine] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -48,6 +49,9 @@ const Lyrics = () => {
   };
 
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+
     const fetchLyrics = async () => {
       if (!currentTrack) return;
       
@@ -56,6 +60,7 @@ const Lyrics = () => {
       // If we already have cached lyrics for this exact track, use them
       if (lyricsCache[cacheKey]) {
         const cached = lyricsCache[cacheKey];
+        if (signal.aborted) return;
         setLyricsData(cached.data);
         setIsSynced(cached.synced);
         setError(cached.error);
@@ -66,6 +71,7 @@ const Lyrics = () => {
       const idbKey = `wavvy_lyrics_${cacheKey}`;
       try {
         const idbCached = await get(idbKey);
+        if (signal.aborted) return;
         if (idbCached) {
           lyricsCache[cacheKey] = idbCached;
           setLyricsData(idbCached.data);
@@ -75,9 +81,11 @@ const Lyrics = () => {
           return;
         }
       } catch (err) {
+        if (signal.aborted) return;
         console.warn('Failed to read lyrics from IDB:', err);
       }
       
+      if (signal.aborted) return;
       setLoading(true);
       setError(null);
       setLyricsData([]);
@@ -86,6 +94,7 @@ const Lyrics = () => {
       const { artist, title } = parseTrackInfo();
       
       if (!title) {
+        if (signal.aborted) return;
         setError('Could not detect title from filename.');
         setLoading(false);
         return;
@@ -96,14 +105,17 @@ const Lyrics = () => {
         let url = `https://lrclib.net/api/search?track_name=${encodeURIComponent(title)}`;
         if (artist) url += `&artist_name=${encodeURIComponent(artist)}`;
         
-        const res = await fetch(url);
+        const res = await fetch(url, { signal });
+        if (signal.aborted) return;
         if (!res.ok) throw new Error('Not found');
         const data = await res.json();
+        if (signal.aborted) return;
         
         if (data && data.length > 0) {
           const trackMatch = data[0]; // Take best match
           if (trackMatch.syncedLyrics) {
             const parsed = parseLRC(trackMatch.syncedLyrics);
+            if (signal.aborted) return;
             setLyricsData(parsed);
             setIsSynced(true);
             const cachedValue = { data: parsed, synced: true, error: null };
@@ -111,6 +123,7 @@ const Lyrics = () => {
             set(idbKey, cachedValue).catch(console.warn);
           } else if (trackMatch.plainLyrics) {
             const plain = trackMatch.plainLyrics.split('\n').filter(l => l.trim()).map(text => ({ time: -1, text }));
+            if (signal.aborted) return;
             setLyricsData(plain);
             setIsSynced(false);
             const cachedValue = { data: plain, synced: false, error: null };
@@ -123,16 +136,23 @@ const Lyrics = () => {
           throw new Error('Not found');
         }
       } catch (err) {
+        if (signal.aborted || err.name === 'AbortError') return;
         const errMsg = `Lyrics not found for "${artist ? artist + ' - ' : ''}${title}".`;
         setError(errMsg);
         const errorValue = { data: [], synced: false, error: errMsg };
         lyricsCache[cacheKey] = errorValue;
         set(idbKey, errorValue).catch(console.warn);
       } finally {
-        setLoading(false);
+        if (!signal.aborted) {
+          setLoading(false);
+        }
       }
     };
     fetchLyrics();
+
+    return () => {
+      controller.abort();
+    };
   }, [currentTrack]);
 
   // True sync engine
