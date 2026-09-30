@@ -9,19 +9,31 @@ const Social = () => {
   const { user } = useContext(AuthContext);
   const [joinCode, setJoinCode] = useState('');
   const [generatedCode, setGeneratedCode] = useState(null);
+  const [notice, setNotice] = useState(null);
+
+  const showNotice = (text, type = 'error') => {
+    setNotice({ text, type });
+    window.setTimeout(() => {
+      setNotice((prev) => (prev?.text === text ? null : prev));
+    }, 4500);
+  };
 
   const handleHost = async () => {
-    if (!user) return alert('Please log in to host a room!');
-    const code = await hostRoom();
-    setGeneratedCode(code);
+    if (!user) return showNotice('Please log in to host a room!', 'error');
+    try {
+      const code = await hostRoom();
+      setGeneratedCode(code);
+    } catch (err) {
+      showNotice(err.message || 'Could not create room.', 'error');
+    }
   };
 
   const handleJoin = async () => {
-    if (joinCode.length !== 4) return alert('Room code must be 4 digits.');
+    if (joinCode.length !== 4) return showNotice('Room code must be 4 digits.', 'error');
     try {
       await joinRoom(joinCode);
     } catch (error) {
-      alert(error.message || 'Could not join this room.');
+      showNotice(error.message || 'Could not join this room.', 'error');
     }
   };
 
@@ -110,6 +122,18 @@ const Social = () => {
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {notice && (
+          <div className={`social-notice-toast ${notice.type === 'error' ? 'notice-error' : 'notice-success'}`}>
+            <span className="material-symbols-outlined" style={{ fontSize: 20 }}>
+              {notice.type === 'error' ? 'error' : 'check_circle'}
+            </span>
+            <span>{notice.text}</span>
+            <button className="notice-dismiss-btn" onClick={() => setNotice(null)} aria-label="Dismiss">
+              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>close</span>
+            </button>
           </div>
         )}
 
