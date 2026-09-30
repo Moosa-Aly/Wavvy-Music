@@ -1,9 +1,10 @@
 import React, { useContext } from 'react';
-import { AudioContext } from '../store/AudioContext';
+import { AudioContext, usePlaybackProgress } from '../store/AudioContext';
 import './MediaBar.css';
 
 const MediaBar = () => {
-  const { currentTrack, currentContextName, isPlaying, togglePlayPause, volume, setVolume, progress, duration, seek, skipNext, skipPrev, isShuffle, setIsShuffle, repeatMode, setRepeatMode, likedTracks, toggleLike, isQueueOpen, setIsQueueOpen } = useContext(AudioContext);
+  const { currentTrack, currentContextName, isPlaying, togglePlayPause, volume, setVolume, seek, skipNext, skipPrev, isShuffle, setIsShuffle, repeatMode, setRepeatMode, likedTracks, toggleLike, isQueueOpen, setIsQueueOpen } = useContext(AudioContext);
+  const { progress, duration } = usePlaybackProgress();
 
   const formatTime = (timeInSeconds) => {
     if (isNaN(timeInSeconds)) return '0:00';

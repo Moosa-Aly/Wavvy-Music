@@ -58,4 +58,20 @@ contextBridge.exposeInMainWorld('wavvyElectron', {
     ipcRenderer.on('media-key', handler);
     return () => ipcRenderer.removeListener('media-key', handler);
   },
+
+  // ── Browser OAuth ─────────────────────────────────────────────────
+  /** Signs in with Google using default system browser and loopback OAuth */
+  loginWithBrowser: () => ipcRenderer.invoke('auth:login-with-browser'),
+
+  /** Cancels any active pending browser OAuth loopback session */
+  cancelLogin: () => ipcRenderer.invoke('auth:cancel-login'),
+
+  /** Re-opens the active OAuth URL in the default browser */
+  reopenBrowser: () => ipcRenderer.invoke('auth:reopen-browser'),
+
+  /** Refreshes Google Drive access token using refresh_token */
+  refreshGoogleToken: (refreshToken) => ipcRenderer.invoke('auth:refresh-token', refreshToken),
+
+  /** Clears encrypted Google refresh token on logout */
+  clearSecureToken: () => ipcRenderer.invoke('auth:clear-token'),
 });

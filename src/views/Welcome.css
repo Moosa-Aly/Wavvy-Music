@@ -5,7 +5,8 @@
   background-color: #0a0a0a;
   position: relative;
   overflow: hidden;
-  animation: welcomeEnter 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: welcomeEnter 1.0s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity;
 }
 
 .welcome-content {
@@ -137,9 +138,12 @@
 .orb {
   position: absolute;
   border-radius: 50%;
-  filter: blur(120px);
+  filter: blur(80px);
   opacity: 0.35;
   animation: float 20s infinite ease-in-out;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  pointer-events: none;
 }
 
 .orb-1 {
@@ -181,28 +185,24 @@
 
 @keyframes float {
   0%, 100% {
-    transform: translate(0, 0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
   25% {
-    transform: translate(60px, -80px) scale(1.05);
+    transform: translate3d(60px, -80px, 0) scale(1.05);
   }
   50% {
-    transform: translate(-40px, 60px) scale(0.95);
+    transform: translate3d(-40px, 60px, 0) scale(0.95);
   }
   75% {
-    transform: translate(80px, 40px) scale(1.08);
+    transform: translate3d(80px, 40px, 0) scale(1.08);
   }
 }
 
 @keyframes welcomeEnter {
   from {
     opacity: 0;
-    filter: blur(12px);
-    transform: scale(1.02);
   }
   to {
     opacity: 1;
-    filter: blur(0);
-    transform: scale(1);
   }
 }

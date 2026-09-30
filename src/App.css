@@ -37,9 +37,15 @@
   100% { transform: scale(1.15); opacity: 1; }
 }
 
-@keyframes fadeUp {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+@keyframes viewFadeIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 .view-container {
@@ -49,7 +55,8 @@
   height: 100%;
   overflow-y: auto;
   position: relative;
-  animation: fadeUp 0.42s cubic-bezier(0.22, 0.9, 0.25, 1) forwards;
+  animation: viewFadeIn 1.0s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity, transform;
 }
 
 .view-header {
@@ -110,7 +117,7 @@
   }
 }
 
-/* ── Splash overlay for smooth crossfade ── */
+/* ── Splash overlay for smooth hardware-accelerated crossfade ── */
 .splash-overlay {
   position: fixed;
   inset: 0;
@@ -118,75 +125,75 @@
   display: flex;
   flex-direction: column;
   background-color: var(--color-surface);
-  transition: opacity 1.2s cubic-bezier(0.22, 1, 0.36, 1), transform 1.2s cubic-bezier(0.22, 1, 0.36, 1), filter 1.2s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: opacity, transform, filter;
+  transition: opacity 1.0s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
+  pointer-events: auto;
 }
 
 .splash-overlay--visible {
   opacity: 1;
-  transform: scale(1);
-  filter: blur(0px);
-  pointer-events: auto;
 }
 
 .splash-overlay--hidden {
   opacity: 0;
-  transform: scale(1.15);
-  filter: blur(12px);
   pointer-events: none;
 }
 
-/* ── Prevent animations during heavy DOM mount to fix jitter ── */
-.animations-suppressed .view-container,
-.animations-suppressed .sidebar,
-.animations-suppressed .media-bar,
-.animations-suppressed .main-content,
-.animations-suppressed .app-main,
-.animations-suppressed .welcome-container,
-.animations-suppressed .profile-setup-container {
-  animation: none !important;
-  opacity: 0 !important;
-  transform: translateY(10px) !important;
+/* ── Screen-to-Screen Smooth Crossfade Transition ── */
+.app-screen-fade {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  animation: appScreenFade 1.0s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity, transform;
 }
 
-/* ── Luxury Staggered Entrance Animations ── */
-@keyframes slideInLeft {
-  from { opacity: 0; transform: translateX(-20px); }
-  to { opacity: 1; transform: translateX(0); }
+@keyframes appScreenFade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
-@keyframes slideInBottom {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
+/* ── Global Luxury Empty-State Card ── */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(48px, 6vh, 80px) 32px;
+  color: var(--color-on-surface-variant);
+  text-align: center;
+  background: linear-gradient(135deg, rgba(255, 181, 156, 0.02) 0%, rgba(255, 181, 156, 0.01) 100%);
+  border: 1px dashed rgba(255, 181, 156, 0.15);
+  border-radius: 20px;
+  transition: border-color 0.2s ease, background 0.2s ease;
 }
 
-.animations-enabled .sidebar {
-  animation: slideInLeft 1.0s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  animation-delay: 0.15s;
-  opacity: 0; /* starts hidden until animation triggers */
+.empty-state:hover {
+  border-color: rgba(255, 181, 156, 0.25);
+  background: linear-gradient(135deg, rgba(255, 181, 156, 0.035) 0%, rgba(255, 181, 156, 0.015) 100%);
 }
 
-.animations-enabled .view-container {
-  animation: fadeUp 1.0s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  animation-delay: 0.3s;
-  opacity: 0;
+.empty-state p {
+  font-size: clamp(14px, 1.2vw, 17px);
+  margin: 0;
+  font-weight: 400;
+  line-height: 1.6;
 }
 
-.animations-enabled .media-bar {
-  animation: slideInBottom 1.0s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  animation-delay: 0.45s;
-  opacity: 0;
+.empty-state .hint {
+  font-size: clamp(12px, 1vw, 14px);
+  color: var(--color-tertiary);
+  margin-top: 6px;
+  opacity: 0.85;
 }
 
-.animations-enabled .welcome-container {
-  /* Assuming welcomeEnter is defined in Welcome.css or we can just use fadeUp */
-  animation: fadeUp 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  animation-delay: 0.1s;
-  opacity: 0;
-}
 
-.animations-enabled .profile-setup-container {
-  animation: fadeUp 1.0s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  animation-delay: 0.1s;
-  opacity: 0;
-}

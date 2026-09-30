@@ -4,6 +4,7 @@ import MediaBar from './components/MediaBar';
 import MainContent from './components/MainContent';
 import QueuePanel from './components/QueuePanel';
 import NotificationToast from './components/NotificationToast';
+import SignInModal from './components/SignInModal';
 import Welcome from './views/Welcome';
 import ProfileSetup from './views/ProfileSetup';
 import { AppSettingsProvider } from './store/AppSettingsContext';
@@ -35,8 +36,6 @@ const AppContent = () => {
   const [splashVisible, setSplashVisible] = useState(true);
   // Controls whether the splash DOM node exists at all
   const [splashMounted, setSplashMounted] = useState(true);
-  // Controls when the main app animations should trigger
-  const [isAppRevealing, setIsAppRevealing] = useState(false);
 
   useEffect(() => {
     document.fonts.ready.then(() => {
@@ -45,10 +44,9 @@ const AppContent = () => {
   }, []);
 
   useEffect(() => {
-    // Cached users get a fast splash (just enough for fonts to load)
-    // New/uncached users get the full premium splash while data loads
+    // Luxury splash timing: enough to appreciate brand identity without unnecessary delays
     const hasCachedProfile = Boolean(localStorage.getItem('wavvy_user_profile_cache'));
-    const splashDuration = hasCachedProfile ? 800 : 2500;
+    const splashDuration = hasCachedProfile ? 500 : 800;
     const timer = setTimeout(() => {
       setMinSplashTimerDone(true);
     }, splashDuration);
@@ -60,19 +58,9 @@ const AppContent = () => {
 
   useEffect(() => {
     if (dataReady && splashVisible) {
-      // STEP 1 & 2: The main DOM tree has just been mounted.
-      // We give the browser a small window (200ms) to do all the heavy layout
-      // and paint calculations on the main thread without trying to run CSS animations yet.
-      const settleTimeout = setTimeout(() => {
-        // STEP 3: The DOM has settled. Now we simultaneously hide the splash overlay
-        // and trigger the CSS animations for the main UI.
-        requestAnimationFrame(() => {
-          setIsAppRevealing(true);
-          setSplashVisible(false);
-        });
-      }, 200);
-
-      return () => clearTimeout(settleTimeout);
+      requestAnimationFrame(() => {
+        setSplashVisible(false);
+      });
     }
   }, [dataReady, splashVisible]);
 
@@ -121,7 +109,6 @@ const AppContent = () => {
 
   if (!dataReady) {
     // Data is still loading — render an empty shell under the splash overlay
-    // This prevents premature component mounting that could error out
     mainUI = (
       <AppShell>
         <CustomTitlebar />
@@ -131,18 +118,22 @@ const AppContent = () => {
   } else if (!hasSkippedAuth) {
     mainUI = (
       <AppShell>
-        <CustomTitlebar />
-        <Welcome />
+        <div className="app-screen-fade" key="screen-welcome">
+          <CustomTitlebar />
+          <Welcome />
+        </div>
       </AppShell>
     );
   } else if (user && !user.handle && !profileCompleted) {
     mainUI = (
       <AppShell>
-        <CustomTitlebar />
-        <ProfileSetup onComplete={() => {
-          setProfileCompleted(true);
-          localStorage.setItem('wavvy_profile_completed', 'true');
-        }} />
+        <div className="app-screen-fade" key="screen-profile-setup">
+          <CustomTitlebar />
+          <ProfileSetup onComplete={() => {
+            setProfileCompleted(true);
+            localStorage.setItem('wavvy_profile_completed', 'true');
+          }} />
+        </div>
       </AppShell>
     );
   } else if (isMiniPlayer) {
@@ -150,19 +141,21 @@ const AppContent = () => {
   } else {
     mainUI = (
       <AppShell>
-        <CustomTitlebar />
-        <div className="app-main">
-          <Sidebar activeView={activeView} setActiveView={handleSetActiveView} />
-          <MainContent activeView={activeView} setActiveView={handleSetActiveView} />
-          <QueuePanel />
+        <div className="app-screen-fade" key="screen-main-app">
+          <CustomTitlebar />
+          <div className="app-main">
+            <Sidebar activeView={activeView} setActiveView={handleSetActiveView} />
+            <MainContent activeView={activeView} setActiveView={handleSetActiveView} />
+            <QueuePanel />
+          </div>
+          <MediaBar />
         </div>
-        <MediaBar />
       </AppShell>
     );
   }
 
   return (
-    <div className={`app-reveal-root ${isAppRevealing ? 'animations-enabled' : 'animations-suppressed'}`} style={{ width: '100%', height: '100%', position: 'relative' }}>
+    <div className="app-reveal-root" style={{ width: '100%', height: '100%', position: 'relative' }}>
       {/* Main app content — rendered under the splash overlay so it's ready when splash fades */}
       {mainUI}
 
@@ -201,6 +194,7 @@ function App() {
             <FriendsProvider>
               <AppContent />
               <NotificationToast />
+              <SignInModal />
             </FriendsProvider>
           </PlaylistProvider>
         </AudioProvider>

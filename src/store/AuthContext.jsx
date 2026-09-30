@@ -1,5 +1,5 @@
 import React, { createContext, useState, useEffect, useCallback, useRef } from 'react';
-import { signInWithPopup, onAuthStateChanged, signOut, GoogleAuthProvider, updateProfile } from 'firebase/auth';
+import { signInWithPopup, signInWithCredential, onAuthStateChanged, signOut, GoogleAuthProvider, updateProfile } from 'firebase/auth';
 import { auth, googleProvider, db } from '../utils/firebase';
 import { supabase } from '../utils/supabase';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
@@ -100,8 +100,27 @@ export const AuthProvider = ({ children }) => {
   const [hasSkippedAuth, setHasSkippedAuth] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loginInProgress, setLoginInProgress] = useState(false);
+  const [isSignInModalOpen, setIsSignInModalOpen] = useState(false);
   const mountedRef = useRef(true);
   const driveTokenPromiseRef = useRef(null);
+
+  const openSignInModal = useCallback(() => setIsSignInModalOpen(true), []);
+  const closeSignInModal = useCallback(() => {
+    setIsSignInModalOpen(false);
+    setLoginInProgress(false);
+    if (window.wavvyElectron?.cancelLogin) {
+      window.wavvyElectron.cancelLogin().catch(() => {});
+    }
+  }, []);
+
+  const cancelLogin = useCallback(async () => {
+    setLoginInProgress(false);
+    if (window.wavvyElectron?.cancelLogin) {
+      try {
+        await window.wavvyElectron.cancelLogin();
+      } catch {}
+    }
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -344,24 +363,58 @@ export const AuthProvider = ({ children }) => {
     if (loginInProgress) return;
     setLoginInProgress(true);
     try {
-      const result = await signInWithPopup(auth, googleProvider);
-      const credential = GoogleAuthProvider.credentialFromResult(result);
-      if (credential) {
-        persistDriveAccessToken(credential.accessToken, 3600);
-        cacheDriveQuota(credential.accessToken);
-        // Establish Supabase Auth session with Google idToken
-        const session = await ensureSupabaseAuth(credential.idToken, credential.accessToken, result.user);
+      if (window.wavvyElectron?.loginWithBrowser) {
+        // ── 🌐 SYSTEM BROWSER OAUTH (Electron Desktop) ──
+        const result = await window.wavvyElectron.loginWithBrowser();
+        if (!result.success) {
+          throw new Error(result.error || 'Google Sign-In failed');
+        }
+
+        const credential = GoogleAuthProvider.credential(result.id_token, result.access_token);
+        const userCredential = await signInWithCredential(auth, credential);
+
+        persistDriveAccessToken(result.access_token, result.expires_in || 3600);
+        cacheDriveQuota(result.access_token);
+        if (result.refresh_token) {
+          // Electron encrypts refresh_token natively via safeStorage (DPAPI).
+          // Only fallback to localStorage on web builds.
+          if (!window.wavvyElectron) {
+            localStorage.setItem('wavvy_google_refresh_token', result.refresh_token);
+          } else {
+            localStorage.removeItem('wavvy_google_refresh_token');
+          }
+        }
+
+        const session = await ensureSupabaseAuth(result.id_token, result.access_token, userCredential.user);
         if (session?.user?.id && auth.currentUser) {
           await supabase.from('profiles').update({ supabase_uid: session.user.id }).eq('id', auth.currentUser.uid);
         }
+      } else {
+        // ── 📱 WEB POPUP FLOW (Fallback for non-Electron web browsers) ──
+        const result = await signInWithPopup(auth, googleProvider);
+        const credential = GoogleAuthProvider.credentialFromResult(result);
+        if (credential) {
+          persistDriveAccessToken(credential.accessToken, 3600);
+          cacheDriveQuota(credential.accessToken);
+          // Establish Supabase Auth session with Google idToken
+          const session = await ensureSupabaseAuth(credential.idToken, credential.accessToken, result.user);
+          if (session?.user?.id && auth.currentUser) {
+            await supabase.from('profiles').update({ supabase_uid: session.user.id }).eq('id', auth.currentUser.uid);
+          }
+        }
       }
+
       if (auth.currentUser) {
         await syncProfileFromDB(auth.currentUser);
       }
       setHasSkippedAuth(true);
       localStorage.setItem('wavvy_skip_auth', 'true');
     } catch (error) {
-      if (error.code !== 'auth/popup-closed-by-user' && error.code !== 'auth/cancelled-popup-request') {
+      if (
+        error?.code !== 'auth/popup-closed-by-user' &&
+        error?.code !== 'auth/cancelled-popup-request' &&
+        error?.message !== 'Sign-in cancelled'
+      ) {
         console.error("Google Sign-In failed:", error);
       }
     } finally {
@@ -392,6 +445,19 @@ export const AuthProvider = ({ children }) => {
             cacheDriveQuota(response.access_token);
             return response.access_token;
           };
+
+          // 0. High priority silent refresh: Refresh Token via Electron loopback engine
+          const storedRefreshToken = localStorage.getItem('wavvy_google_refresh_token');
+          if (window.wavvyElectron?.refreshGoogleToken) {
+            try {
+              const refreshed = await window.wavvyElectron.refreshGoogleToken(storedRefreshToken || undefined);
+              if (refreshed?.success && refreshed.access_token) {
+                return persistFromGis(refreshed);
+              }
+            } catch (e) {
+              console.warn('Silent refresh_token failed, falling back to GIS/Popup:', e);
+            }
+          }
 
           // Silent path: reuse the existing Google session (no account picker).
           // Firebase Auth persistence is independent of Drive access tokens (~1h TTL).
@@ -462,6 +528,9 @@ export const AuthProvider = ({ children }) => {
 
   const logout = async () => {
     window.dispatchEvent(new CustomEvent('user-logout'));
+    if (window.wavvyElectron?.clearSecureToken) {
+      window.wavvyElectron.clearSecureToken().catch(() => {});
+    }
     try { await supabase.auth.signOut(); } catch { /* ignore */ }
     try { await signOut(auth); } catch { /* ignore */ }
     setUser(null);
@@ -471,6 +540,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('wavvy_skip_auth');
     localStorage.removeItem('wavvy_drive_token');
     localStorage.removeItem('wavvy_drive_token_expires_at');
+    localStorage.removeItem('wavvy_google_refresh_token');
     localStorage.removeItem('wavvy_profile_settings');
     localStorage.removeItem('wavvy_profile_completed');
     localStorage.removeItem('wavvy_drive_quota');
@@ -481,9 +551,10 @@ export const AuthProvider = ({ children }) => {
 
   return (
     <AuthContext.Provider value={{
-      user, hasSkippedAuth, loading,
-      loginWithGoogle, skipAuth, logout,
+      user, hasSkippedAuth, loading, loginInProgress,
+      loginWithGoogle, cancelLogin, skipAuth, logout,
       getDriveToken, refreshProfile, updateUserProfile,
+      isSignInModalOpen, openSignInModal, closeSignInModal,
     }}>
       {children}
     </AuthContext.Provider>

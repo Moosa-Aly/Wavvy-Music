@@ -49,9 +49,9 @@
   },
   "build": {
     "appId": "com.wavvy.music",
-    "productName": "Wavvy",
+    "productName": "Wavvy Music",
     "directories": {
-      "output": "dist-release"
+      "output": "build-release"
     },
     "files": [
       "dist",
@@ -65,8 +65,7 @@
         "nsis",
         "portable"
       ],
-      "icon": "build/icon.ico",
-      "signAndEditExecutable": false
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
@@ -76,6 +75,8 @@
       "shortcutName": "Wavvy Music",
       "license": "build/license.txt",
       "include": "build/installer.nsh",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
       "installerHeaderIcon": "build/icon.ico",
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,

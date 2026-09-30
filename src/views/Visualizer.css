@@ -366,12 +366,13 @@
   z-index: 99999;
   background: #0d0c0b;
   zoom: 1;
-  animation: vizEnter 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vizEnter 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity;
 }
 
 @keyframes vizEnter {
-  from { opacity: 0.85; transform: scale(0.97); }
-  to   { opacity: 1;    transform: scale(1); }
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
 .visualizer-fullscreen .visualizer-content {

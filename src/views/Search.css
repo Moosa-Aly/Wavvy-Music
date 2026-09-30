@@ -59,13 +59,12 @@
 }
 
 .search-input::placeholder {
-  color: rgba(227, 191, 179, 0.5);
-  opacity: 0;
-  transition: opacity 0.2s;
+  color: rgba(227, 191, 179, 0.45);
+  transition: color 0.2s ease;
 }
 
 .search-input:focus::placeholder {
-  opacity: 1;
+  color: rgba(227, 191, 179, 0.65);
 }
 
 .search-input:focus {
@@ -294,17 +293,18 @@
 
 /* Fade animation for genre detail view */
 .genre-detail-content {
-  animation: fadeIn 0.4s ease-out;
+  animation: searchGenreFadeIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
 }
 
-@keyframes fadeIn {
+@keyframes searchGenreFadeIn {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translate3d(0, 10px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 

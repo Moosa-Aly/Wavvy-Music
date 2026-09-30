@@ -4,7 +4,7 @@ import { AuthContext } from '../store/AuthContext';
 import './Welcome.css';
 
 const Welcome = () => {
-  const { loginWithGoogle, skipAuth } = useContext(AuthContext);
+  const { openSignInModal, skipAuth } = useContext(AuthContext);
 
   return (
     <div className="welcome-container">
@@ -20,7 +20,7 @@ const Welcome = () => {
         </div>
 
         <div className="welcome-actions">
-          <button className="auth-btn google-btn" onClick={loginWithGoogle}>
+          <button className="auth-btn google-btn" onClick={openSignInModal}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '16px', width: '240px', justifyContent: 'flex-start' }}>
               <Cloud size={20} />
               <span>Connect with Google Drive</span>
