@@ -12,27 +12,27 @@ export const FriendsProvider = ({ children }) => {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Helper to fetch full profiles for a list of relationships
+  // Helper to fetch full profiles for a list of relationships (single batch query)
   const enrichWithProfiles = async (list, foreignKey, profileKey) => {
-    return Promise.all(
-      list.map(async (item) => {
-        try {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select()
-            .eq('id', item[foreignKey])
-            .maybeSingle();
-            
-          return {
-            ...item,
-            [profileKey]: profile || null
-          };
-        } catch (error) {
-          console.error(`Error fetching profile for ${item[foreignKey]}:`, error);
-          return { ...item, [profileKey]: null };
-        }
-      })
-    );
+    if (!list || list.length === 0) return [];
+    const ids = [...new Set(list.map(item => item[foreignKey]).filter(Boolean))];
+    if (ids.length === 0) return list.map(item => ({ ...item, [profileKey]: null }));
+
+    try {
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select()
+        .in('id', ids);
+
+      const profileMap = new Map((profiles || []).map(p => [p.id, p]));
+      return list.map(item => ({
+        ...item,
+        [profileKey]: profileMap.get(item[foreignKey]) || null
+      }));
+    } catch (error) {
+      console.error('Error batch-fetching profiles:', error);
+      return list.map(item => ({ ...item, [profileKey]: null }));
+    }
   };
 
   // Listen for incoming friend requests
