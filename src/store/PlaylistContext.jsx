@@ -5,17 +5,29 @@ export const PlaylistContext = createContext();
 
 const PLAYLISTS_KEY = 'wavvy_playlists';
 
+const sanitizeCoverArt = (url) => (typeof url === 'string' && !url.startsWith('blob:') ? url : null);
+
 export const PlaylistProvider = ({ children }) => {
   const [playlists, setPlaylists] = useState([]);
   const [loaded, setLoaded] = useState(false);
 
-  // Load from IndexedDB on mount
+  // Load from IndexedDB on mount (cleansing any stale ephemeral blob URLs from older sessions)
   useEffect(() => {
     const load = async () => {
       try {
         const saved = await get(PLAYLISTS_KEY);
         if (saved && Array.isArray(saved)) {
-          setPlaylists(saved);
+          const cleaned = saved.map(p => ({
+            ...p,
+            coverArt: sanitizeCoverArt(p.coverArt),
+            tracks: Array.isArray(p.tracks)
+              ? p.tracks.map(t => ({
+                  ...t,
+                  coverArt: sanitizeCoverArt(t.coverArt)
+                }))
+              : []
+          }));
+          setPlaylists(cleaned);
         }
       } catch (err) {
         console.warn('Failed to load playlists from IndexedDB:', err);
@@ -44,7 +56,7 @@ export const PlaylistProvider = ({ children }) => {
           album: track.album || '',
           year: track.year || '',
           originalName: track.originalName || track.file?.name || track.name || '',
-          coverArt: track.coverArt || null,
+          coverArt: sanitizeCoverArt(track.coverArt),
           musicBrainzId: track.musicBrainzId || '',
           metadataConfidence: track.metadataConfidence || 0,
           addedAt: Date.now()
@@ -55,7 +67,7 @@ export const PlaylistProvider = ({ children }) => {
       id: `pl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       name,
       description: options.description || '',
-      coverArt: options.coverArt || null,
+      coverArt: sanitizeCoverArt(options.coverArt),
       tracks,
       createdAt: Date.now(),
       updatedAt: Date.now()
@@ -75,7 +87,7 @@ export const PlaylistProvider = ({ children }) => {
   }, []);
 
   const addTrackToPlaylist = useCallback((playlistId, track) => {
-    // We store serialisable track metadata (no File objects, those can't be persisted)
+    // We store serialisable track metadata (no File objects or ephemeral blob URLs)
     const trackData = {
       id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       title: track.title || track.name?.replace(/\.[^/.]+$/, '') || 'Unknown',
@@ -84,7 +96,7 @@ export const PlaylistProvider = ({ children }) => {
       album: track.album || '',
       year: track.year || '',
       originalName: track.originalName || track.name || '',
-      coverArt: track.coverArt || null,
+      coverArt: sanitizeCoverArt(track.coverArt),
       musicBrainzId: track.musicBrainzId || '',
       metadataConfidence: track.metadataConfidence || 0,
       addedAt: Date.now()
