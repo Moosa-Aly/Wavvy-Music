@@ -160,7 +160,7 @@ const ToggleSwitch = ({ checked, onChange, label }) => (
 );
 
 const ProfileSettings = () => {
-  const { user, getDriveToken, logout, updateUserProfile, refreshProfile, loginWithGoogle } = useContext(AuthContext);
+  const { user, getDriveToken, logout, updateUserProfile, refreshProfile, loginWithGoogle, openSignInModal } = useContext(AuthContext);
   const { settings, updateSetting } = useAppSettings();
   const isGuest = !user;
   const profileKey = user?.uid ? `wavvy_profile_settings_${user.uid}` : PROFILE_STORAGE_KEY;
@@ -424,20 +424,69 @@ const ProfileSettings = () => {
 
   const handleGuestSignIn = () => {
     setShowGuestSigninPrompt(false);
-    logout();
+    if (openSignInModal) {
+      openSignInModal();
+    } else {
+      logout();
+    }
   };
 
   const handlePhotoChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setLocalAvatarUrl(reader.result);
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setSaveStatus('Please select a valid image file');
+      window.setTimeout(() => setSaveStatus(''), 2500);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (loadEvent) => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX_DIM = 256;
+        let { width, height } = img;
+
+        if (width > height) {
+          if (width > MAX_DIM) {
+            height = Math.round((height * MAX_DIM) / width);
+            width = MAX_DIM;
+          }
+        } else {
+          if (height > MAX_DIM) {
+            width = Math.round((width * MAX_DIM) / height);
+            height = MAX_DIM;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+
+        // Compress avatar to JPEG 82% quality to keep size under ~30KB (avoiding localStorage 5MB quota)
+        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        setLocalAvatarUrl(compressedDataUrl);
         setSaveStatus('Photo updated');
         window.setTimeout(() => setSaveStatus(''), 1800);
       };
-      reader.readAsDataURL(file);
-    }
+
+      img.onerror = () => {
+        setSaveStatus('Failed to load image');
+        window.setTimeout(() => setSaveStatus(''), 2500);
+      };
+
+      img.src = loadEvent.target.result;
+    };
+
+    reader.onerror = () => {
+      setSaveStatus('Failed to read image file');
+      window.setTimeout(() => setSaveStatus(''), 2500);
+    };
+
+    reader.readAsDataURL(file);
   };
 
   return (
@@ -716,7 +765,7 @@ const ProfileSettings = () => {
           <button 
             type="button" 
             className="profile-save-button" 
-            onClick={isGuest ? () => setShowGuestSigninPrompt(true) : handleSaveChanges}
+            onClick={isGuest ? (openSignInModal || (() => setShowGuestSigninPrompt(true))) : handleSaveChanges}
             disabled={!isGuest && usernameLoading}
           >
             {isGuest ? 'Sign In with Google' : (saveStatus || 'Save Changes')}
