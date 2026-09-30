@@ -4,11 +4,17 @@ service cloud.firestore {
     match /users/{userId} {
       // Anyone authenticated can read any profile (needed for username uniqueness lookups)
       allow read: if request.auth != null;
-      // Users can only create/update their own profile
-      allow create: if request.auth != null && request.auth.uid == userId;
-      allow update: if request.auth != null && request.auth.uid == userId;
+      // Users can only create/update their own profile with validated schema
+      allow create: if request.auth != null && request.auth.uid == userId && isValidUserDoc();
+      allow update: if request.auth != null && request.auth.uid == userId && isValidUserDoc();
       // No deletes allowed
       allow delete: if false;
+
+      function isValidUserDoc() {
+        return request.resource.data.keys().hasOnly(['handle'])
+            && request.resource.data.handle is string
+            && request.resource.data.handle.size() <= 32;
+      }
     }
   }
 }
