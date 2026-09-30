@@ -22,10 +22,11 @@ const NotificationToast = () => {
       const latest = unread[0];
       setVisibleNotification(latest);
       
-      // Auto-mark as read after showing
+      // Auto-dismiss after 5 seconds
       setTimeout(() => {
         markNotificationRead(latest.id);
-      }, 3000);
+        setVisibleNotification(null);
+      }, 5000);
     }
   }, [notifications, user?.uid, visibleNotification, markNotificationRead]);
 
