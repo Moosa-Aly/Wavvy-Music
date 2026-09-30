@@ -2,6 +2,7 @@ import { app, BrowserWindow, globalShortcut, Tray, Menu, nativeImage, protocol, 
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { registerIpcHandlers } from './ipc-handlers.js';
+import { registerOAuthHandlers } from './oauth-handler.js';
 import {
   startupMaximized,
   handleMaximize,
@@ -19,6 +20,15 @@ let tray = null;
 // Register App User Model ID for Windows Toast Notifications
 if (process.platform === 'win32') {
   app.setAppUserModelId('com.wavvy.music');
+}
+
+// Register custom deep link protocol (wavvy://) for browser OAuth redirect
+if (process.defaultApp) {
+  if (process.argv.length >= 2) {
+    app.setAsDefaultProtocolClient('wavvy', process.execPath, [path.resolve(process.argv[1])]);
+  }
+} else {
+  app.setAsDefaultProtocolClient('wavvy');
 }
 
 // ── Single Instance Lock ──────────────────────────────────────────────
@@ -51,18 +61,53 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-// ── Local HTTP Server (Fixes Firebase file:// block) ──────────────────
+// ── Local HTTP Server (Hardened Path Containment) ─────────────────────
 function startLocalServer(distPath) {
+  const normalizedDist = path.resolve(distPath);
+
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
-      let urlPath = req.url.split('?')[0];
-      let filePath = path.join(distPath, urlPath === '/' ? 'index.html' : urlPath);
-      
-      if (!fs.existsSync(filePath)) {
-        filePath = path.join(distPath, 'index.html');
+      // Security: Only allow safe HTTP methods
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { 'Content-Type': 'text/plain' });
+        res.end('Method Not Allowed');
+        return;
       }
 
-      const extname = String(path.extname(filePath)).toLowerCase();
+      let urlPath = req.url.split('?')[0];
+      try {
+        urlPath = decodeURIComponent(urlPath);
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'text/plain' });
+        res.end('Bad Request');
+        return;
+      }
+
+      // Security: Null-byte injection prevention
+      if (urlPath.indexOf('\0') !== -1) {
+        res.writeHead(400, { 'Content-Type': 'text/plain' });
+        res.end('Bad Request');
+        return;
+      }
+
+      // Security: Directory traversal boundary check
+      let safePath = path.resolve(normalizedDist, '.' + path.normalize(urlPath === '/' ? '/index.html' : urlPath));
+      if (!safePath.startsWith(normalizedDist)) {
+        res.writeHead(403, { 'Content-Type': 'text/plain' });
+        res.end('Access Denied');
+        return;
+      }
+
+      // SPA fallback to index.html if file doesn't exist
+      try {
+        if (!fs.existsSync(safePath) || fs.statSync(safePath).isDirectory()) {
+          safePath = path.join(normalizedDist, 'index.html');
+        }
+      } catch {
+        safePath = path.join(normalizedDist, 'index.html');
+      }
+
+      const extname = String(path.extname(safePath)).toLowerCase();
       const mimeTypes = {
         '.html': 'text/html',
         '.js': 'text/javascript',
@@ -75,6 +120,7 @@ function startLocalServer(distPath) {
         '.wav': 'audio/wav',
         '.mp4': 'video/mp4',
         '.woff': 'application/font-woff',
+        '.woff2': 'font/woff2',
         '.ttf': 'application/font-ttf',
         '.eot': 'application/vnd.ms-fontobject',
         '.otf': 'application/font-otf',
@@ -83,13 +129,21 @@ function startLocalServer(distPath) {
 
       const contentType = mimeTypes[extname] || 'application/octet-stream';
 
-      fs.readFile(filePath, (error, content) => {
+      fs.readFile(safePath, (error, content) => {
         if (error) {
           res.writeHead(500);
           res.end('Error: ' + error.code);
         } else {
-          res.writeHead(200, { 'Content-Type': contentType });
-          res.end(content, 'utf-8');
+          res.writeHead(200, {
+            'Content-Type': contentType,
+            'X-Content-Type-Options': 'nosniff',
+            'X-Frame-Options': 'DENY'
+          });
+          if (req.method === 'HEAD') {
+            res.end();
+          } else {
+            res.end(content);
+          }
         }
       });
     });
@@ -98,9 +152,9 @@ function startLocalServer(distPath) {
     const maxRetries = 10;
 
     const tryListen = (port, attempt) => {
-      server.listen(port, 'localhost')
+      server.listen(port, '127.0.0.1')
         .on('listening', () => {
-          resolve(`http://localhost:${server.address().port}`);
+          resolve(`http://127.0.0.1:${server.address().port}`);
         })
         .on('error', (err) => {
           if (err.code === 'EADDRINUSE' && attempt < maxRetries) {
@@ -108,9 +162,8 @@ function startLocalServer(distPath) {
             tryListen(port + 1, attempt + 1);
           } else {
             console.error('Failed to start local server:', err);
-            // Fallback to random port if all retries fail
-            server.listen(0, 'localhost', () => {
-              resolve(`http://localhost:${server.address().port}`);
+            server.listen(0, '127.0.0.1', () => {
+              resolve(`http://127.0.0.1:${server.address().port}`);
             });
           }
         });
@@ -118,6 +171,18 @@ function startLocalServer(distPath) {
 
     tryListen(startPort, 0);
   });
+}
+
+function getAppIconPath() {
+  const candidates = [
+    path.join(__dirname, '../dist/icon.ico'),
+    path.join(__dirname, '../build/icon.ico'),
+    path.join(__dirname, '../public/icon.ico'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return path.join(__dirname, '../build/icon.ico');
 }
 
 // ── Create Main Window ────────────────────────────────────────────────
@@ -137,7 +202,7 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: false,
     },
-    icon: path.join(__dirname, '../public/wavvy_logo.svg'),
+    icon: getAppIconPath(),
   });
 
   // Remove default menu for clean frameless look (keep edit menu for copy/paste)
@@ -209,64 +274,36 @@ function createWindow() {
     }
   });
 
-  const isGoogleAuthUrl = (url = '') =>
-    url.includes('firebaseapp.com/__/auth') || url.includes('accounts.google.com');
-  const isSilentGooglePrompt = (url = '') => /prompt(=|%3D)none/i.test(url);
-
-  // Open external links in default browser, EXCEPT Firebase Auth / Google OAuth popups
+  // Security: Deny creation of unhardened child windows; open external links in default OS browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (isGoogleAuthUrl(url)) {
-      const silent = isSilentGooglePrompt(url);
-      return {
-        action: 'allow',
-        overrideBrowserWindowOptions: {
-          show: !silent,
-          frame: true,
-          title: 'Wavvy Login',
-          autoHideMenuBar: true,
-          transparent: false,
-          width: silent ? 1 : 460,
-          height: silent ? 1 : 560,
-          center: true,
-          titleBarStyle: 'default',
-          backgroundColor: '#ffffff',
-          webPreferences: {
-            nodeIntegration: false,
-            contextIsolation: true,
-            sandbox: true,
-            preload: undefined // Do not inject our app's preload into the auth popup
-          }
-        }
-      };
-    }
     if (url.startsWith('https://') || url.startsWith('http://')) {
       shell.openExternal(url);
-      return { action: 'deny' };
     }
-    return { action: 'allow' };
+    return { action: 'deny' };
   });
 
-  mainWindow.webContents.on('did-create-window', (childWindow, details) => {
-    const syncSilentVisibility = (url = '') => {
-      if (!childWindow || childWindow.isDestroyed()) return;
-      if (isSilentGooglePrompt(url)) {
-        childWindow.hide();
-      }
-    };
-    syncSilentVisibility(details?.url || '');
-    childWindow.webContents.on('will-navigate', (_event, url) => syncSilentVisibility(url));
-    childWindow.webContents.on('did-navigate', (_event, url) => syncSilentVisibility(url));
+  // Security: Navigation guardrail to prevent in-app redirection to untrusted origins
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (isDev && process.env.VITE_DEV_SERVER_URL && url.startsWith(process.env.VITE_DEV_SERVER_URL)) {
+      return;
+    }
+    if (url.startsWith('http://127.0.0.1:') || url.startsWith('http://localhost:')) {
+      return;
+    }
+    event.preventDefault();
+    if (url.startsWith('https://') || url.startsWith('http://')) {
+      shell.openExternal(url);
+    }
   });
 
-  // Register IPC handlers
+  // Register IPC & OAuth handlers
   registerIpcHandlers(mainWindow);
+  registerOAuthHandlers(mainWindow);
 }
 
 // ── System Tray ───────────────────────────────────────────────────────
 function createTray() {
-  const iconPath = isDev 
-    ? path.join(__dirname, '../public/icon.ico') 
-    : path.join(__dirname, '../dist/icon.ico');
+  const iconPath = getAppIconPath();
 
   let icon;
   try {
@@ -324,21 +361,21 @@ function createTray() {
 
 // ── App Ready ─────────────────────────────────────────────────────────
 app.whenReady().then(() => {
-  // Register custom protocol handler for streaming local audio files
-  // We use registerFileProtocol instead of handle + net.fetch because it natively
-  // supports byte-range requests, which are required for HTML5 <audio> seeking and duration.
-  protocol.registerFileProtocol('wavvy-file', (request, callback) => {
+  // Register custom protocol handler for streaming local audio files and cached art
+  // protocol.handle + net.fetch natively supports byte-range requests for seeking and duration.
+  protocol.handle('wavvy-file', (request) => {
     try {
       const marker = 'wavvy-file://track/';
       if (!request.url.startsWith(marker)) {
-        return callback({ error: -324 });
+        return new Response('Not found', { status: 404 });
       }
       const encoded = request.url.slice(marker.length);
       const filePath = decodeURIComponent(encoded);
-      callback({ path: filePath });
+      const fileUrl = pathToFileURL(filePath).toString();
+      return net.fetch(fileUrl);
     } catch (err) {
       console.error('wavvy-file protocol error:', err);
-      callback({ error: -2 }); // ERR_FAILED
+      return new Response('Internal error', { status: 500 });
     }
   });
 
