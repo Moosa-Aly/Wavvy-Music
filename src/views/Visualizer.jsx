@@ -29,6 +29,7 @@ const Visualizer = () => {
   const smoothedRef = useRef(null);
   const particlesRef = useRef(null);
   const auroraPhaseRef = useRef(null);
+  const intensityRef = useRef(1);
 
   const [mode, setMode] = useState('aurora');
   const [palette, setPalette] = useState('dynamic');
@@ -154,7 +155,7 @@ const Visualizer = () => {
         let sum = 0;
         for (let j = 0; j < step; j++) sum += (raw[i * step + j] || 0);
         const target = (sum / step) / 255;
-        sm[i] = lerp(sm[i], target * intensity, 0.06);
+        sm[i] = lerp(sm[i], target * intensityRef.current, 0.06);
         energy += sm[i];
       }
       energy /= BINS;
@@ -665,7 +666,7 @@ const Visualizer = () => {
       cancelAnimationFrame(animFrameRef.current);
       window.removeEventListener('resize', resize);
     };
-  }, [analyserRef, isPlaying, currentTrack, mode, palette, dynamicColor, isFullscreen, intensity, getColor, drawSmoothCurve]);
+  }, [analyserRef, isPlaying, currentTrack, mode, palette, dynamicColor, isFullscreen, getColor, drawSmoothCurve]);
 
   const content = (
     <div className={`view-container visualizer-view ${isFullscreen ? 'visualizer-fullscreen' : ''}`}>
@@ -724,7 +725,7 @@ const Visualizer = () => {
             <input
               type="range" min="0.3" max="2" step="0.05"
               value={intensity}
-              onChange={e => setIntensity(parseFloat(e.target.value))}
+              onChange={e => { const v = parseFloat(e.target.value); intensityRef.current = v; setIntensity(v); }}
               className="viz-intensity-slider"
             />
             <span className="material-symbols-outlined viz-intensity-icon">brightness_high</span>
