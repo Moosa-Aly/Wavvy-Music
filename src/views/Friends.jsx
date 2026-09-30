@@ -30,7 +30,6 @@ const Friends = () => {
   const [searchError, setSearchError] = useState('');
   const [selectedFriend, setSelectedFriend] = useState(null);
   const [activeTab, setActiveTab] = useState('friends'); // 'friends', 'requests', 'sent'
-  const [showDebug, setShowDebug] = useState(false);
   const [showRemoveModal, setShowRemoveModal] = useState(false);
   const [friendToRemove, setFriendToRemove] = useState(null);
   const [showTogetherModal, setShowTogetherModal] = useState(false);

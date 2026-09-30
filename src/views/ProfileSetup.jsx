@@ -1,12 +1,11 @@
 import React, { useState, useContext, useEffect } from 'react';
-import { ChevronRight, Check } from 'lucide-react';
+import { ChevronRight, Check, Loader2 } from 'lucide-react';
 import { AuthContext } from '../store/AuthContext';
 import './ProfileSetup.css';
 
 const ProfileSetup = ({ onComplete }) => {
   const { user, updateUserProfile } = useContext(AuthContext);
   const [handle, setHandle] = useState('');
-  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -37,30 +36,66 @@ const ProfileSetup = ({ onComplete }) => {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="profile-setup-container">
-        <div className="logo-circle-large" style={{ animation: 'pulse 1.5s infinite alternate' }}></div>
-      </div>
-    );
-  }
-
   return (
     <div className="profile-setup-container">
       <div className="profile-setup-card">
-        <h1>Welcome to Wavvy</h1>
-        <p>Let's set up your profile.</p>
+        {/* Brand Logo with Glow (Matches SignInModal) */}
+        <div className="profile-setup-logo-wrapper">
+          <div className="profile-setup-logo-glow"></div>
+          <svg
+            className="profile-setup-logo"
+            viewBox="100 152 320 248"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M140 320C140 320 165 240 200 240C235 240 260 320 260 320C260 320 285 192 320 192C355 192 380 320 380 320"
+              stroke="#FF5F1F"
+              strokeWidth="40"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M140 360C140 360 165 280 200 280C235 280 260 360 260 360C260 360 285 232 320 232C355 232 380 360 380 360"
+              stroke="#FF5F1F"
+              strokeWidth="24"
+              strokeOpacity="0.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </div>
 
+        <h1 className="profile-setup-title">Welcome to Wavvy</h1>
+        <p className="profile-setup-subtitle">Let's set up your profile.</p>
+
+        {/* User Account Info Chip */}
         <div className="profile-preview">
-          <img src={user?.photoURL} alt="Avatar" className="profile-avatar" referrerPolicy="no-referrer" />
+          {user?.photoURL ? (
+            <img 
+              src={user.photoURL} 
+              alt="Avatar" 
+              className="profile-avatar" 
+              referrerPolicy="no-referrer" 
+            />
+          ) : (
+            <div className="profile-avatar-fallback">
+              {(user?.displayName || user?.email || 'W')[0].toUpperCase()}
+            </div>
+          )}
           <div className="profile-details">
-            <span className="profile-name">{user?.displayName}</span>
-            <span className="profile-email">{user?.email}</span>
+            <span className="profile-name">{user?.displayName || 'Music Enthusiast'}</span>
+            <span className="profile-email">{user?.email || ''}</span>
+          </div>
+          <div className="profile-connected-pill">
+            <Check size={12} strokeWidth={2.5} />
+            <span>Connected</span>
           </div>
         </div>
 
+        {/* Handle Customization Group */}
         <div className="input-group">
-          <label>Choose your Wavvy Handle</label>
+          <label className="input-label">Choose your Wavvy Handle</label>
           <div className="handle-input-wrapper">
             <span className="handle-prefix">@</span>
             <input 
@@ -69,20 +104,28 @@ const ProfileSetup = ({ onComplete }) => {
               onChange={(e) => setHandle(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''))}
               placeholder="username"
               maxLength={20}
+              autoFocus
+              spellCheck={false}
             />
           </div>
-          <small>This is how others will see you in Live Rooms.</small>
+          <small className="input-hint">This is how others will see you in Live Rooms.</small>
         </div>
 
+        {/* Primary Get Started Button (TradingView Luxury Style) */}
         <button 
           className="save-profile-btn" 
           onClick={handleSave} 
           disabled={saving || !handle.trim()}
         >
-          {saving ? 'Saving...' : (
+          {saving ? (
+            <>
+              <Loader2 size={18} className="profile-spin-loader" />
+              <span>Saving...</span>
+            </>
+          ) : (
             <>
               <span>Get Started</span>
-              <ChevronRight size={18} />
+              <ChevronRight size={18} strokeWidth={2.4} />
             </>
           )}
         </button>
