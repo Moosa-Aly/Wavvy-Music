@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:firebase_auth/firebase_auth.dart' hide OAuthProvider;
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' hide User;
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../models/user_profile.dart';
@@ -12,7 +12,7 @@ import 'profile_service.dart';
 
 class AuthService extends ChangeNotifier with WidgetsBindingObserver {
   final FirebaseAuth _auth = FirebaseAuth.instance;
-  final SupabaseClient _supabase = Supabase.instance.client;
+
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
   final ProfileService _profileService;
 
@@ -124,8 +124,7 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
             notifyListeners();
           }
 
-          // FIX: Only run Supabase auth if loginWithGoogle() didn't already do it
-          _ensureSupabaseAuth(); // Fire and forget
+
 
           // PERF: If cache hit, fire-and-forget the network fetch (don't block UI).
           // If cache miss, await it so we have something to show.
@@ -191,26 +190,6 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _ensureSupabaseAuth() async {
-    try {
-      final currentSession = _supabase.auth.currentSession;
-      if (currentSession != null) return;
-
-      final GoogleSignInAccount? googleUser = await _googleSignIn.signInSilently();
-      if (googleUser == null) return;
-
-      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
-      if (googleAuth.idToken == null) return;
-
-      await _supabase.auth.signInWithIdToken(
-        provider: OAuthProvider.google,
-        idToken: googleAuth.idToken!,
-        accessToken: googleAuth.accessToken,
-      );
-      appLogger.i('Supabase Auth session restored');
-    } catch (e) {
-      appLogger.e('Supabase Auth restore failed (expected if down): $e');
-    }
   }
 
   Future<void> _fetchAndSyncProfile(User user) async {
@@ -276,14 +255,6 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
       if (user != null) {
         final prefs = await _getPrefs();
 
-        // Ensure Supabase session exists BEFORE profile operations that need it
-        if (googleAuth.idToken != null) {
-          await _supabase.auth.signInWithIdToken(
-            provider: OAuthProvider.google,
-            idToken: googleAuth.idToken!,
-            accessToken: googleAuth.accessToken,
-          );
-        }
 
         // Phase 4: Fetch profile (cache-first — fast path for returning users)
         final phase4 = Stopwatch()..start();
@@ -409,7 +380,6 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
         appLogger.e('Google Sign-Out failed: $e');
       }
 
-      await _supabase.auth.signOut();
       await _auth.signOut();
       _firebaseUser = null;
       _userProfileModel = null;

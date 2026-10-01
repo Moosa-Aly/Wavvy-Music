@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/listening_session.dart';
 import '../models/wrapped_data.dart';
 import 'database_helper.dart';
@@ -10,48 +9,10 @@ import '../utils/logger.dart';
 
 class ListeningStatsService extends ChangeNotifier {
   final AuthService _authService;
-  Timer? _syncTimer;
-
-  ListeningStatsService(this._authService) {
-    _startBackgroundSync();
-  }
-
-  void _startBackgroundSync() {
-    _syncTimer = Timer.periodic(const Duration(minutes: 30), (_) {
-      syncSessionsToSupabase();
-    });
-  }
-
-  @override
-  void dispose() {
-    _syncTimer?.cancel();
-    super.dispose();
-  }
+  ListeningStatsService(this._authService);
 
   Future<void> syncSessionsToSupabase() async {
-    final user = _authService.firebaseUser;
-    if (user == null) return;
-
-    try {
-      final unsynced = await DatabaseHelper.instance.getUnsyncedSessions();
-      if (unsynced.isEmpty) return;
-
-      final client = Supabase.instance.client;
-      final payload = unsynced.map((s) {
-        final map = s.toMap();
-        map['user_uid'] = user.uid;
-        map.remove('synced'); // the db doesn't need local sync tracking flag
-        return map;
-      }).toList();
-
-      await client.from('listening_sessions').upsert(payload, onConflict: 'id');
-
-      // Mark as synced locally
-      await DatabaseHelper.instance.markSessionsAsSynced(unsynced.map((s) => s.id).toList());
-      appLogger.i('Synced ${unsynced.length} listening sessions to Supabase');
-    } catch (e) {
-      appLogger.e('Failed to sync listening sessions: $e');
-    }
+    // Remote Supabase session sync removed
   }
 
   Future<int> getCurrentStreak() async {

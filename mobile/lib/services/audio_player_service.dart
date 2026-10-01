@@ -10,7 +10,7 @@ import '../models/listening_session.dart';
 import 'database_helper.dart';
 
 import 'auth_service.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+
 
 class AudioPlayerService extends ChangeNotifier {
   late final AudioPlayer _player;
@@ -292,24 +292,7 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   Future<void> _syncListeningStatus() async {
-    final auth = _authService;
-    if (auth == null || auth.firebaseUser == null) return;
-    
-    final uid = auth.firebaseUser!.uid;
-    final profile = auth.userProfileModel;
-    if (profile == null || !profile.listeningActivity) return;
-
-    try {
-      await Supabase.instance.client.from('profiles').upsert({
-        'id': uid,
-        'is_listening': _isPlaying,
-        'current_track': _currentTrack?.title,
-        'current_artist': _currentTrack?.artist,
-        'last_updated': DateTime.now().toIso8601String(),
-      });
-    } catch (e) {
-      appLogger.w('Failed to sync listening status: $e');
-    }
+    // Social listening sync removed (Supabase deprecated)
   }
 
   Future<void> _finalizeSession() async {
@@ -336,36 +319,7 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   Future<void> _recordPlayCount(SongModel song) async {
-    final auth = _authService;
-    if (auth == null || auth.firebaseUser == null) return;
-
-    final profile = auth.userProfileModel;
-    if (profile == null || !profile.listeningActivity) return;
-
-    try {
-      final client = Supabase.instance.client;
-      final response = await client
-          .from('play_counts')
-          .select()
-          .eq('user_uid', auth.firebaseUser!.uid)
-          .eq('song_title', song.title)
-          .maybeSingle();
-
-      int currentCount = 0;
-      if (response != null) {
-        currentCount = response['count'] as int? ?? 0;
-      }
-
-      await client.from('play_counts').upsert({
-        if (response != null && response['id'] != null) 'id': response['id'],
-        'user_uid': auth.firebaseUser!.uid,
-        'song_title': song.title,
-        'artist': song.artist,
-        'count': currentCount + 1,
-      });
-    } catch (e) {
-      appLogger.w('Failed to record play count: $e');
-    }
+    // Remote play count sync removed (Supabase deprecated)
   }
 
   void togglePlayPause() {

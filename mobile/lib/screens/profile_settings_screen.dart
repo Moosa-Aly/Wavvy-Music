@@ -5,7 +5,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' hide User;
+
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart' show User;
 import '../services/auth_service.dart';
@@ -292,16 +292,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         });
         
         String finalUrl = 'file://$localPath';
-        try {
-          final fileName = '${currentProfile!.uid}_avatar_${DateTime.now().millisecondsSinceEpoch}.$ext';
-          await Supabase.instance.client.storage
-              .from('avatars')
-              .upload(fileName, savedImage, fileOptions: const FileOptions(cacheControl: '3600', upsert: true));
-          
-          finalUrl = Supabase.instance.client.storage.from('avatars').getPublicUrl(fileName);
-        } catch (e) {
-          appLogger.e('Failed to upload avatar to Supabase: $e');
-        }
         
         final updated = currentProfile!.copyWith(
           photoURL: finalUrl,

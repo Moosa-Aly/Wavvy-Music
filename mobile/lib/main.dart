@@ -7,7 +7,7 @@ import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'theme/app_theme.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_typography.dart';
@@ -43,14 +43,7 @@ void main() async {
         : null,
   );
 
-  // Initialize Supabase with short timeout (needed for social features)
-  // Supabase init is fire-and-forget so it doesn't block the splash screen
-  Supabase.initialize(
-    url: dotenv.env['SUPABASE_URL']!,
-    publishableKey: dotenv.env['SUPABASE_ANON_KEY']!,
-  ).timeout(const Duration(milliseconds: 1500)).catchError((e) {
-    appLogger.w('Supabase init failed or timed out (social features may be unavailable): $e');
-  });
+
 
 
   // Activate Firebase App Check in background (non-blocking to avoid 2-10s startup delay)

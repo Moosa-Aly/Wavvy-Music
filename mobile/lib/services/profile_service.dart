@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/user_profile.dart';
 import '../utils/logger.dart';
 
 class ProfileService extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final SupabaseClient _supabase = Supabase.instance.client;
+
   
   static const String _cacheKey = 'wavvy_user_profile_cache';
   Timer? _debounceTimer;
@@ -58,10 +58,6 @@ class ProfileService extends ChangeNotifier {
         final profile = UserProfile.fromFirestore(doc);
         await setCachedProfile(profile);
         
-        // Fire-and-forget Supabase sync so it doesn't block the auth flow
-        _syncToSupabase(profile).catchError((e) {
-          appLogger.e('Supabase sync failed during fetch (non-fatal): $e');
-        });
         
         return profile;
       }
@@ -76,10 +72,6 @@ class ProfileService extends ChangeNotifier {
       final docRef = _firestore.collection('users').doc(profile.uid);
       await docRef.set(profile.toFirestore());
       await setCachedProfile(profile);
-      // Fire-and-forget the Supabase sync so profile creation doesn't hang
-      _syncToSupabase(profile).catchError((e) {
-        appLogger.e('Supabase sync failed during profile creation (non-fatal): $e');
-      });
       return profile;
     } catch (e) {
       appLogger.e('Error creating profile: $e');
@@ -107,7 +99,6 @@ class ProfileService extends ChangeNotifier {
     try {
       final docRef = _firestore.collection('users').doc(profile.uid);
       await docRef.update(profile.toFirestore());
-      _syncToSupabase(profile);
     } catch (e) {
       appLogger.e('Error writing profile to Firestore: $e');
       rethrow;
@@ -130,50 +121,4 @@ class ProfileService extends ChangeNotifier {
     }
   }
 
-  // Supabase Background Sync (Best Effort)
-  Future<void> _syncToSupabase(UserProfile profile) async {
-    try {
-      final session = _supabase.auth.currentSession;
-      if (session == null) {
-        appLogger.w('No Supabase session — skipping profile sync');
-        return;
-      }
-
-      final data = {
-        'id': profile.uid, // Supabase allows text ID, so firebase uid can be used safely
-        'supabase_uid': session.user.id,
-        'display_name': profile.displayName,
-        'email': profile.email,
-        'handle': profile.username,
-        'bio': profile.bio,
-        'photo_url': profile.photoURL,
-        'avatar_url': profile.photoURL,
-        'status': profile.status,
-        'listening_activity': profile.listeningActivity,
-        'last_active': profile.lastActive?.toIso8601String() ?? DateTime.now().toIso8601String(),
-        'username_last_changed': profile.usernameLastChangedAt?.toIso8601String(),
-        'profile_photo_last_changed': profile.photoLastChangedAt?.toIso8601String(),
-        'status_last_changed_at': profile.statusLastChangedAt?.toIso8601String(),
-      };
-      await _supabase.from('profiles').upsert(data);
-    } catch (e) {
-      appLogger.e('❌ Supabase profile sync FAILED: $e');
-      // Re-throw so callers can handle the failure (e.g., show retry UI)
-      rethrow;
-    }
-  }
-
-  Future<void> updateListeningActivity(String uid, bool isListening, String? currentTrack) async {
-    try {
-      final data = {
-        'id': uid,
-        'is_listening': isListening,
-        'current_track': currentTrack,
-        'last_updated': DateTime.now().toIso8601String(),
-      };
-      await _supabase.from('profiles').upsert(data);
-    } catch (e) {
-      appLogger.w('Failed to update listening activity: $e');
-    }
-  }
 }
