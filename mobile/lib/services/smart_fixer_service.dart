@@ -3,9 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../models/song_model.dart';
 import 'music_service.dart';
 import 'musicbrainz_service.dart';
-import 'acoustid_service.dart';
 import 'coverart_service.dart';
-import 'fingerprint_service.dart';
 import '../utils/filename_parser.dart';
 import '../utils/metadata_bridge.dart';
 import '../utils/logger.dart';
@@ -32,9 +30,7 @@ class FixerProgress {
 
 class SmartFixerService extends ChangeNotifier {
   final MusicBrainzService _musicbrainz = MusicBrainzService();
-  final AcoustIdService _acoustid = AcoustIdService();
   final CoverArtService _coverart = CoverArtService();
-  final FingerprintService _fingerprint = FingerprintService();
 
   final List<FixerProgress> _batchResults = [];
   FixerProgress _current = FixerProgress();
@@ -80,29 +76,6 @@ class SmartFixerService extends ChangeNotifier {
       const Duration(seconds: 15),
       onTimeout: () => null,
     );
-
-    // ── Step 3: If text search failed, try fingerprint ──
-    if (metadata == null && song.filePath != null) {
-      _emit(FixerStep.fingerprinting, 'Text search failed. Fingerprinting audio...', 0.30);
-
-      final fp = await _fingerprint.generateFingerprint(song.filePath!);
-      if (fp != null) {
-        _emit(FixerStep.identifying, 'Identifying via AcoustID...', 0.45);
-
-        final recordingId = await _acoustid.lookupRecordingId(
-          fingerprint: fp,
-          durationSeconds: (song.durationMs ?? 0) ~/ 1000,
-        ).timeout(const Duration(seconds: 15), onTimeout: () => null);
-
-        if (recordingId != null) {
-          _emit(FixerStep.fetchingMetadata, 'Fetching full metadata...', 0.60);
-          metadata = await _musicbrainz.lookupById(recordingId).timeout(
-            const Duration(seconds: 15),
-            onTimeout: () => null,
-          );
-        }
-      }
-    }
 
     if (metadata == null) {
       _emit(FixerStep.failed, '', 1.0, error: 'Could not identify "${song.title}"');
