@@ -14,8 +14,6 @@ import 'theme/app_typography.dart';
 import 'services/auth_service.dart';
 import 'services/music_service.dart';
 import 'services/settings_service.dart';
-import 'services/room_service.dart';
-import 'services/friends_service.dart';
 import 'screens/login_screen.dart';
 import 'screens/profile_setup_screen.dart';
 import 'screens/onboarding_screen.dart';
@@ -111,24 +109,18 @@ void main() async {
           update: (context, auth, previous) => previous ?? MusicService(auth),
         ),
         ChangeNotifierProvider(create: (_) => SettingsService()),
-        ChangeNotifierProxyProvider<MusicService, RoomService>(
-          create: (context) => RoomService(Provider.of<MusicService>(context, listen: false)),
-          update: (context, musicService, previous) => previous ?? RoomService(musicService),
-        ),
         ChangeNotifierProxyProvider<AuthService, ListeningStatsService>(
           create: (context) => ListeningStatsService(Provider.of<AuthService>(context, listen: false)),
           update: (context, auth, previous) => previous ?? ListeningStatsService(auth),
         ),
-        ChangeNotifierProvider(create: (_) => FriendsService()),
-        ChangeNotifierProxyProvider3<SettingsService, RoomService, AuthService, AudioPlayerService>(
+        ChangeNotifierProxyProvider2<SettingsService, AuthService, AudioPlayerService>(
           create: (context) => AudioPlayerService(),
-          update: (context, settings, room, auth, player) {
+          update: (context, settings, auth, player) {
             final p = player ?? AudioPlayerService();
             if (settings.isInitialized) {
               p.setVolume(settings.defaultVolume / 100.0);
               p.setAudioQuality(settings.audioQuality);
             }
-            p.attachRoomService(room);
             p.attachAuthService(auth);
             return p;
           },

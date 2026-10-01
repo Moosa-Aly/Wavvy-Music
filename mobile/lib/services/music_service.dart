@@ -665,46 +665,7 @@ class MusicService extends ChangeNotifier {
     }
   }
 
-  Future<String?> shareDriveFile(String fileId) async {
-    final token = await _authService.getDriveToken();
-    if (token == null) throw Exception('Not logged in to Google Drive');
 
-    final uri = Uri.https('www.googleapis.com', '/drive/v3/files/$fileId/permissions');
-    
-    final response = await http.post(
-      uri,
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      },
-      body: json.encode({
-        'role': 'reader',
-        'type': 'anyone',
-      }),
-    );
-
-    if (response.statusCode == 200) {
-      final data = json.decode(response.body);
-      return data['id']; // Permission ID, needed to revoke
-    } else {
-      appLogger.e('Failed to share Drive file: ${response.body}');
-      return null;
-    }
-  }
-
-  Future<void> unshareDriveFile(String fileId, String permissionId) async {
-    final token = await _authService.getDriveToken();
-    if (token == null) return;
-
-    final uri = Uri.https('www.googleapis.com', '/drive/v3/files/$fileId/permissions/$permissionId');
-    
-    await http.delete(
-      uri,
-      headers: {
-        'Authorization': 'Bearer $token',
-      },
-    );
-  }
 
   /// Deletes a local song from the library, database, and optionally from disk.
   /// If the file is an app-managed download (within wavvy_downloads),

@@ -4,7 +4,6 @@ import 'home_screen.dart';
 import 'player_screen.dart';
 import 'library_screen.dart';
 import 'playlists_screen.dart';
-import 'social_screen.dart';
 import 'now_playing_screen.dart';
 import '../widgets/mini_player.dart';
 import 'package:provider/provider.dart';
@@ -30,7 +29,6 @@ class _MainShellState extends State<MainShell> {
     const PlayerScreen(),
     const LibraryScreen(),
     const PlaylistsScreen(),
-    const SocialScreen(),
   ];
 
   @override
@@ -188,11 +186,6 @@ class _MainShellState extends State<MainShell> {
                         icon: Icon(Icons.queue_music_outlined),
                         activeIcon: Icon(Icons.queue_music),
                         label: 'Playlists',
-                      ),
-                      BottomNavigationBarItem(
-                        icon: Icon(Icons.people_outline),
-                        activeIcon: Icon(Icons.people),
-                        label: 'Together',
                       ),
                     ],
                   ),

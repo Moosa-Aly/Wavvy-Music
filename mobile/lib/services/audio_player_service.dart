@@ -8,7 +8,7 @@ import 'dart:convert';
 import '../models/song_model.dart';
 import '../models/listening_session.dart';
 import 'database_helper.dart';
-import 'room_service.dart';
+
 import 'auth_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -53,9 +53,9 @@ class AudioPlayerService extends ChangeNotifier {
   bool get eqEnabled => _eqEnabled;
   double get volume => _player.volume;
 
-  RoomService? _roomService;
+
   AuthService? _authService;
-  bool _isProcessingRemoteSync = false;
+
 
   AudioPlayerService() {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
@@ -156,10 +156,6 @@ class AudioPlayerService extends ChangeNotifier {
       if (pos.inSeconds > 0 && pos.inSeconds % 10 == 0) {
         _saveState();
       }
-      // Periodically sync host state (every 5 seconds)
-      if (pos.inSeconds > 0 && pos.inSeconds % 5 == 0) {
-        _notifyHostState();
-      }
     });
 
     _player.durationStream.listen((dur) {
@@ -170,75 +166,13 @@ class AudioPlayerService extends ChangeNotifier {
     });
   }
 
-  void attachRoomService(RoomService room) {
-    if (_roomService != room) {
-      _roomService?.removeListener(_onRoomStateChanged);
-      _roomService = room;
-      _roomService!.addListener(_onRoomStateChanged);
-    }
-  }
+
 
   void attachAuthService(AuthService auth) {
     _authService = auth;
   }
 
-  Future<void> _onRoomStateChanged() async {
-    final room = _roomService;
-    if (room == null || room.roomCode == null || room.isHosting) return;
-    
-    final state = room.roomState;
-    if (state == null) return;
 
-    if (_isProcessingRemoteSync) return;
-    _isProcessingRemoteSync = true;
-
-    try {
-      final remotePlaying = state['is_playing'] as bool? ?? false;
-      final remoteTrackIndex = state['current_track_index'] as int? ?? 0;
-      final remoteProgressMs = state['progress_ms'] as int? ?? 0;
-      final queueData = state['queue'] as List<dynamic>? ?? [];
-
-      if (queueData.isEmpty) return;
-
-      // Ensure queue is loaded
-      if (_playQueue.length != queueData.length || _queueIndex != remoteTrackIndex) {
-        _playQueue = queueData.map((s) => SongModel(
-          id: s['id'],
-          title: s['title'],
-          artist: s['artist'],
-          source: SongSource.googleDrive, // Assume network streamable
-          playableUrl: s['playableUrl'] ?? (s['driveFileId'] != null ? 'https://drive.google.com/uc?export=download&id=${s['driveFileId']}' : null),
-          driveFileId: s['driveFileId'],
-          durationMs: s['durationMs'] ?? 0,
-        )).toList();
-        
-        _queueIndex = remoteTrackIndex;
-        if (_queueIndex >= 0 && _queueIndex < _playQueue.length) {
-          await _loadAndPlay(_playQueue[_queueIndex], autoPlay: remotePlaying);
-        }
-      }
-
-      // Sync Play/Pause
-      if (remotePlaying && !_isPlaying) {
-        await _player.play();
-      } else if (!remotePlaying && _isPlaying) {
-        await _player.pause();
-      }
-
-      // Sync Position (if off by more than 1.5 seconds)
-      if (remotePlaying) {
-        final diff = (_position.inMilliseconds - remoteProgressMs).abs();
-        if (diff > 1500) {
-          await _player.seek(Duration(milliseconds: remoteProgressMs));
-        }
-      }
-
-    } catch (e) {
-      appLogger.e('Sync error: $e');
-    } finally {
-      _isProcessingRemoteSync = false;
-    }
-  }
 
   void _onTrackEnded() {
     if (_repeatMode == 2) {
@@ -249,11 +183,7 @@ class AudioPlayerService extends ChangeNotifier {
     }
   }
 
-  void _notifyHostState() {
-    if (_roomService?.isHosting == true && _roomService?.roomCode != null) {
-      _roomService!.updatePlaybackState(_queueIndex, _isPlaying, _position.inMilliseconds);
-    }
-  }
+
 
   void setAudioQuality(String quality) {
     _audioQuality = quality;
@@ -354,7 +284,6 @@ class AudioPlayerService extends ChangeNotifier {
       if (autoPlay) {
         await _player.play();
         _syncListeningStatus();
-        _notifyHostState();
       }
       notifyListeners();
     } catch (e) {
@@ -440,9 +369,6 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   void togglePlayPause() {
-    // Guests cannot control playback
-    if (_roomService?.roomCode != null && _roomService?.isHosting == false) return;
-
     if (_isPlaying) {
       pause();
     } else {
@@ -459,11 +385,9 @@ class AudioPlayerService extends ChangeNotifier {
   Future<void> pause() async {
     await _player.pause();
     _saveState();
-    Future.delayed(const Duration(milliseconds: 100), _notifyHostState);
   }
 
   void skipNext() {
-    if (_roomService?.roomCode != null && _roomService?.isHosting == false) return;
     if (_playQueue.isEmpty) return;
 
     int nextIdx = _queueIndex + 1;
@@ -486,7 +410,6 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   void skipPrev() {
-    if (_roomService?.roomCode != null && _roomService?.isHosting == false) return;
     if (_playQueue.isEmpty) return;
 
     if (_position.inSeconds > 3) {
@@ -509,12 +432,9 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   void seek(Duration position) {
-    if (_roomService?.roomCode != null && _roomService?.isHosting == false) return;
-    
     _lastPositionMs = position.inMilliseconds;
     _player.seek(position);
     _saveState();
-    Future.delayed(const Duration(milliseconds: 100), _notifyHostState);
   }
 
   void setVolume(double volume) {
@@ -540,13 +460,11 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   void toggleShuffle() {
-    if (_roomService?.roomCode != null && _roomService?.isHosting == false) return;
     _isShuffle = !_isShuffle;
     notifyListeners();
   }
 
   void cycleRepeat() {
-    if (_roomService?.roomCode != null && _roomService?.isHosting == false) return;
     _repeatMode = (_repeatMode + 1) % 3;
     notifyListeners();
   }

@@ -21,7 +21,7 @@ import '../widgets/sleep_timer_sheet.dart';
 import '../services/sleep_timer_service.dart';
 import '../services/chameleon_theme_service.dart';
 import 'drive_mode_screen.dart';
-import '../services/room_service.dart';
+
 
 class NowPlayingScreen extends StatefulWidget {
   const NowPlayingScreen({super.key});
@@ -212,8 +212,8 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
     final currentTrack = context.select<AudioPlayerService, SongModel?>((a) => a.currentTrack);
     final isLiked = context.select<MusicService, bool>((m) => currentTrack != null && m.isSongLiked(currentTrack.id));
     final chameleon = Provider.of<ChameleonThemeService>(context);
-    final roomService = context.watch<RoomService>();
-    final isGuest = roomService.roomCode != null && !roomService.isHosting;
+    const bool isGuest = false;
+
     
     final screenHeight = MediaQuery.of(context).size.height;
     final screenWidth = MediaQuery.of(context).size.width;
