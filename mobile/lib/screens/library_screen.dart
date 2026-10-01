@@ -15,6 +15,7 @@ import '../services/auth_service.dart';
 import '../services/audio_player_service.dart';
 import '../theme/responsive_utils.dart';
 import '../widgets/shimmer_loading.dart';
+import '../widgets/confirm_dialog.dart';
 
 class LibraryScreen extends StatelessWidget {
   const LibraryScreen({super.key});
@@ -403,7 +404,7 @@ class LibraryScreen extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (!song.isDownloaded)
+              if (song.source == SongSource.googleDrive && !song.isDownloaded)
                 Provider.of<MusicService>(context).downloadingSongIds.contains(song.id)
                     ? const LuxuryLoader(size: 36)
                     : GestureDetector(
@@ -618,12 +619,30 @@ class _EditMetadataDialogState extends State<_EditMetadataDialog> {
                   SizedBox(
                     width: double.infinity,
                     child: TextButton.icon(
-                      onPressed: () {
-                        Provider.of<MusicService>(context, listen: false).deleteLocalSong(widget.song.id);
-                        Navigator.pop(context);
+                      onPressed: () async {
+                        final bool isDownload = widget.song.isDownloaded && widget.song.driveFileId != null;
+                        final confirmed = await ConfirmDialog.show(
+                          context,
+                          title: isDownload ? 'Delete Download?' : 'Remove from Library?',
+                          message: isDownload
+                              ? 'This will delete the downloaded audio file "${widget.song.title}" from your device.'
+                              : 'This will remove "${widget.song.title}" from your Wavvy library. Your original audio file will not be deleted.',
+                          confirmText: isDownload ? 'Delete' : 'Remove',
+                          confirmColor: AppColors.error,
+                        );
+
+                        if (confirmed == true && context.mounted) {
+                          await Provider.of<MusicService>(context, listen: false).deleteLocalSong(widget.song.id);
+                          if (context.mounted) {
+                            Navigator.pop(context);
+                          }
+                        }
                       },
                       icon: const Icon(Icons.delete_outline, color: AppColors.error, size: 20),
-                      label: Text('Delete Track', style: AppTypography.labelLg.copyWith(color: AppColors.error)),
+                      label: Text(
+                        (widget.song.isDownloaded && widget.song.driveFileId != null) ? 'Delete Download' : 'Remove from Library',
+                        style: AppTypography.labelLg.copyWith(color: AppColors.error),
+                      ),
                       style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         backgroundColor: AppColors.error.withOpacity(0.1),

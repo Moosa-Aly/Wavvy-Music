@@ -425,7 +425,7 @@ class MusicService extends ChangeNotifier {
           fileSize: song.size,
           genre: genre,
           source: app.SongSource.local,
-          isDownloaded: true,
+          isDownloaded: false,
         ),
       );
     }
@@ -707,18 +707,37 @@ class MusicService extends ChangeNotifier {
   }
 
   /// Deletes a local song from the library, database, and optionally from disk.
+  /// If the file is an app-managed download (within wavvy_downloads),
+  /// the physical file is also removed from disk.
+  /// User-owned device files and content:// URIs are NEVER deleted from disk.
   Future<void> deleteLocalSong(String songId) async {
     final index = _localSongs.indexWhere((s) => s.id == songId);
     if (index == -1) return;
 
     final song = _localSongs[index];
 
-    // Delete from disk if file exists
+    // Delete from disk ONLY if it is an app-managed download (inside app's wavvy_downloads directory)
+    // Never delete user-owned files from the device's external library or content:// URIs
     if (song.filePath != null && !kIsWeb) {
       try {
-        final file = File(song.filePath!);
-        if (await file.exists()) {
-          await file.delete();
+        final filePath = song.filePath!;
+        final isContentUri = filePath.startsWith('content://');
+
+        final appDocs = await getApplicationDocumentsDirectory();
+        final downloadsPath = p.join(appDocs.path, 'wavvy_downloads');
+        final isAppManaged = !isContentUri && (
+          p.isWithin(downloadsPath, filePath) ||
+          p.normalize(filePath).startsWith(p.normalize(downloadsPath))
+        );
+
+        if (isAppManaged) {
+          final file = File(filePath);
+          if (await file.exists()) {
+            await file.delete();
+            appLogger.i('Deleted app-managed download from disk: $filePath');
+          }
+        } else {
+          appLogger.w('Preserving user-owned file on disk: $filePath');
         }
       } catch (e) {
         appLogger.e('Failed to delete file: $e');
