@@ -23,7 +23,6 @@ import 'screens/main_shell.dart';
 import 'services/audio_player_service.dart';
 import 'services/profile_service.dart';
 import 'services/listening_stats_service.dart';
-import 'services/gamification_service.dart';
 import 'services/sleep_timer_service.dart';
 import 'services/chameleon_theme_service.dart';
 import 'utils/system_ui_helper.dart';
@@ -119,10 +118,6 @@ void main() async {
         ChangeNotifierProxyProvider<AuthService, ListeningStatsService>(
           create: (context) => ListeningStatsService(Provider.of<AuthService>(context, listen: false)),
           update: (context, auth, previous) => previous ?? ListeningStatsService(auth),
-        ),
-        ChangeNotifierProxyProvider<ListeningStatsService, GamificationService>(
-          create: (context) => GamificationService(Provider.of<ListeningStatsService>(context, listen: false)),
-          update: (context, stats, previous) => previous ?? GamificationService(stats),
         ),
         ChangeNotifierProvider(create: (_) => FriendsService()),
         ChangeNotifierProxyProvider3<SettingsService, RoomService, AuthService, AudioPlayerService>(
