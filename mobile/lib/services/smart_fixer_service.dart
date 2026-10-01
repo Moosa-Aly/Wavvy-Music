@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import '../models/song_model.dart';
 import 'music_service.dart';
@@ -6,7 +5,6 @@ import 'musicbrainz_service.dart';
 import 'coverart_service.dart';
 import '../utils/filename_parser.dart';
 import '../utils/metadata_bridge.dart';
-import '../utils/logger.dart';
 
 enum FixerStep { idle, searching, fingerprinting, identifying, fetchingMetadata, downloadingCover, writingTags, done, failed }
 

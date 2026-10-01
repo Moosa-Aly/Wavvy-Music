@@ -190,8 +190,6 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  }
-
   Future<void> _fetchAndSyncProfile(User user) async {
     try {
       final stopwatch = Stopwatch()..start();
@@ -280,7 +278,10 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
           prefs.setBool('wavvy_has_logged_in', true),
           prefs.remove('wavvy_skip_auth'),
           prefs.setInt('wavvy_last_login_time', DateTime.now().millisecondsSinceEpoch),
-        ]).catchError((e) => appLogger.e('Failed to save auth preferences: $e'));
+        ]).catchError((e) {
+          appLogger.e('Failed to save auth preferences: $e');
+          return <bool>[];
+        });
       }
 
       appLogger.i('[Auth] ✅ TOTAL loginWithGoogle: ${totalStopwatch.elapsedMilliseconds}ms');

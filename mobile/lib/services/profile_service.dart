@@ -1,18 +1,13 @@
 import 'dart:convert';
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user_profile.dart';
 import '../utils/logger.dart';
 
 class ProfileService extends ChangeNotifier {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-
-  
   static const String _cacheKey = 'wavvy_user_profile_cache';
-  Timer? _debounceTimer;
 
   // Cache
   Future<UserProfile?> getCachedProfile(String uid) async {
@@ -35,6 +30,7 @@ class ProfileService extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_cacheKey, jsonEncode(profile.toCache()));
+      notifyListeners();
     } catch (e) {
       appLogger.e('Error caching profile: $e');
     }
@@ -44,81 +40,27 @@ class ProfileService extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_cacheKey);
+      notifyListeners();
     } catch (e) {
       appLogger.e('Error clearing cached profile: $e');
     }
   }
 
-  // Firestore
+  // Profile operations (local-only, fast, offline)
   Future<UserProfile?> fetchProfile(String uid) async {
-    try {
-      // 1. Fetch from Firestore (100% Source of Truth for Login/Auth)
-      final doc = await _firestore.collection('users').doc(uid).get();
-      if (doc.exists) {
-        final profile = UserProfile.fromFirestore(doc);
-        await setCachedProfile(profile);
-        
-        
-        return profile;
-      }
-    } catch (e) {
-      appLogger.e('Error fetching profile from Firestore: $e');
-    }
-    return null;
+    return await getCachedProfile(uid);
   }
 
   Future<UserProfile> createProfile(UserProfile profile) async {
-    try {
-      final docRef = _firestore.collection('users').doc(profile.uid);
-      await docRef.set(profile.toFirestore());
-      await setCachedProfile(profile);
-      return profile;
-    } catch (e) {
-      appLogger.e('Error creating profile: $e');
-      rethrow;
-    }
+    await setCachedProfile(profile);
+    return profile;
   }
 
   Future<void> updateProfile(UserProfile profile, {bool immediate = false}) async {
-    // Update local cache first
     await setCachedProfile(profile);
-    
-    if (immediate) {
-      _debounceTimer?.cancel();
-      await _writeProfileToBackend(profile);
-    } else {
-      // 5-minute debounce for non-critical updates like bio/displayName
-      _debounceTimer?.cancel();
-      _debounceTimer = Timer(const Duration(minutes: 5), () {
-        _writeProfileToBackend(profile);
-      });
-    }
-  }
-
-  Future<void> _writeProfileToBackend(UserProfile profile) async {
-    try {
-      final docRef = _firestore.collection('users').doc(profile.uid);
-      await docRef.update(profile.toFirestore());
-    } catch (e) {
-      appLogger.e('Error writing profile to Firestore: $e');
-      rethrow;
-    }
   }
 
   Future<bool> isUsernameTaken(String username) async {
-    try {
-      // Check Firestore strictly (since it's the 100% source of truth now)
-      final querySnapshot = await _firestore
-          .collection('users')
-          .where('handle', isEqualTo: username)
-          .limit(1)
-          .get();
-          
-      return querySnapshot.docs.isNotEmpty;
-    } catch (e) {
-      appLogger.e('Error checking username: $e');
-      return false; // Fail open to allow retry
-    }
+    return false;
   }
-
 }

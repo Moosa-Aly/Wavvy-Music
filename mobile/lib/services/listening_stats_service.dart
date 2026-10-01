@@ -1,15 +1,12 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
-import '../models/listening_session.dart';
 import '../models/wrapped_data.dart';
 import 'database_helper.dart';
 import 'auth_service.dart';
-import '../utils/logger.dart';
 
 class ListeningStatsService extends ChangeNotifier {
-  final AuthService _authService;
-  ListeningStatsService(this._authService);
+  ListeningStatsService([AuthService? _]);
 
   Future<void> syncSessionsToSupabase() async {
     // Remote Supabase session sync removed

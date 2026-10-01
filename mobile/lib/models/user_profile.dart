@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+
 
 class UserProfile {
   final String uid;
@@ -35,10 +35,10 @@ class UserProfile {
     this.profileVersion = 1,
   });
 
-  factory UserProfile.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>? ?? {};
+  factory UserProfile.fromMap(Map<String, dynamic> data, [String? docId]) {
+
     return UserProfile(
-      uid: doc.id,
+      uid: docId ?? data['uid'] as String? ?? data['id'] as String? ?? '',
       email: data['email'] as String?,
       username: data['handle'] as String? ?? data['username'] as String? ?? '',
       displayName: data['display_name'] as String? ?? data['displayName'] as String? ?? 'Guest',
@@ -69,7 +69,7 @@ class UserProfile {
       'listening_activity': listeningActivity,
       'last_active': lastActive?.toIso8601String(),
       'created_at': createdAt?.toIso8601String(),
-      'updated_at': FieldValue.serverTimestamp(),
+      'updated_at': updatedAt?.toIso8601String() ?? DateTime.now().toIso8601String(),
       'username_last_changed': usernameLastChangedAt?.toIso8601String(),
       'profile_photo_last_changed': photoLastChangedAt?.toIso8601String(),
       'status_last_changed_at': statusLastChangedAt?.toIso8601String(),
@@ -185,7 +185,7 @@ class UserProfile {
   }
 
   static DateTime? _parseTimestamp(dynamic value) {
-    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
     if (value is String) return DateTime.tryParse(value);
     return null;
   }
