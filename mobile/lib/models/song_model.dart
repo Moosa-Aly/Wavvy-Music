@@ -20,6 +20,10 @@ class SongModel {
   String? playableUrl;
   Uint8List? audioBytes;
   Uint8List? artworkBytes;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+  int playCount;
+  DateTime? lastPlayedAt;
 
   SongModel({
     required this.id,
@@ -36,6 +40,10 @@ class SongModel {
     this.playableUrl,
     this.audioBytes,
     this.artworkBytes,
+    this.createdAt,
+    this.updatedAt,
+    this.playCount = 0,
+    this.lastPlayedAt,
   });
 
   Map<String, dynamic> toMap() {
@@ -52,25 +60,41 @@ class SongModel {
       'driveFileId': driveFileId,
       'isDownloaded': isDownloaded ? 1 : 0,
       'playableUrl': playableUrl,
+      'createdAt': createdAt?.millisecondsSinceEpoch,
+      'updatedAt': updatedAt?.millisecondsSinceEpoch,
+      'playCount': playCount,
+      'lastPlayedAt': lastPlayedAt?.millisecondsSinceEpoch,
       // NOTE: artworkBytes is NOT stored in SQLite — fetched on-demand during scan
     };
   }
 
   factory SongModel.fromMap(Map<String, dynamic> map) {
     return SongModel(
-      id: map['id'] as String,
-      title: map['title'] as String,
-      artist: map['artist'] as String,
+      id: (map['id'] as String?) ?? '',
+      title: (map['title'] as String?) ?? 'Unknown',
+      artist: (map['artist'] as String?) ?? 'Unknown Artist',
       album: map['album'] as String?,
       durationMs: map['durationMs'] as int?,
       filePath: map['filePath'] as String?,
       fileSize: map['fileSize'] as int?,
       genre: map['genre'] as String?,
-      source: map['source'] == 0 ? SongSource.local : SongSource.googleDrive,
+      source: (map['source'] == null || map['source'] == 0)
+          ? SongSource.local
+          : SongSource.googleDrive,
       driveFileId: map['driveFileId'] as String?,
-      isDownloaded: (map['isDownloaded'] as int) == 1,
+      isDownloaded: map['isDownloaded'] == null ? true : (map['isDownloaded'] as int) == 1,
       playableUrl: map['playableUrl'] as String?,
       artworkBytes: map['artworkBytes'] as Uint8List?,
+      createdAt: map['createdAt'] != null
+          ? DateTime.fromMillisecondsSinceEpoch(map['createdAt'] as int)
+          : null,
+      updatedAt: map['updatedAt'] != null
+          ? DateTime.fromMillisecondsSinceEpoch(map['updatedAt'] as int)
+          : null,
+      playCount: (map['playCount'] as int?) ?? 0,
+      lastPlayedAt: map['lastPlayedAt'] != null
+          ? DateTime.fromMillisecondsSinceEpoch(map['lastPlayedAt'] as int)
+          : null,
     );
   }
 
@@ -109,6 +133,10 @@ class SongModel {
     String? playableUrl,
     Uint8List? audioBytes,
     Uint8List? artworkBytes,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    int? playCount,
+    DateTime? lastPlayedAt,
   }) {
     return SongModel(
       id: id ?? this.id,
@@ -125,6 +153,11 @@ class SongModel {
       playableUrl: playableUrl ?? this.playableUrl,
       audioBytes: audioBytes ?? this.audioBytes,
       artworkBytes: artworkBytes ?? this.artworkBytes,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      playCount: playCount ?? this.playCount,
+      lastPlayedAt: lastPlayedAt ?? this.lastPlayedAt,
     );
   }
 }
+

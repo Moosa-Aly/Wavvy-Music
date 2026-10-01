@@ -3,7 +3,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/logger.dart';
 import '../models/playlist_model.dart';
 import '../models/song_model.dart';
-import 'database_helper.dart';
 
 class PlaylistService {
   List<String> _likedSongIds = [];
@@ -27,20 +26,24 @@ class PlaylistService {
     try {
       final prefs = await SharedPreferences.getInstance();
       _likedSongIds = prefs.getStringList('wavvy_liked_song_ids') ?? [];
-      _playlists = await DatabaseHelper.instance.getAllPlaylists();
 
       final playlistsJson = prefs.getString('wavvy_playlists');
       if (playlistsJson != null) {
         final List<dynamic> decoded = json.decode(playlistsJson);
-        final oldPlaylists = decoded.map((p) => PlaylistModel.fromJson(p)).toList();
-        if (oldPlaylists.isNotEmpty && _playlists.length < oldPlaylists.length) {
-          await DatabaseHelper.instance.migratePlaylistsFromPrefs(oldPlaylists);
-          _playlists = await DatabaseHelper.instance.getAllPlaylists();
-        }
-        await prefs.remove('wavvy_playlists');
+        _playlists = decoded.map((p) => PlaylistModel.fromJson(p)).toList();
       }
     } catch (e) {
       appLogger.e('Error loading playlists/liked: $e');
+    }
+  }
+
+  Future<void> _savePlaylists() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final data = json.encode(_playlists.map((p) => p.toJson()).toList());
+      await prefs.setString('wavvy_playlists', data);
+    } catch (e) {
+      appLogger.e('Error saving playlists: $e');
     }
   }
 
@@ -78,21 +81,19 @@ class PlaylistService {
     );
 
     _playlists.add(newPlaylist);
-    await DatabaseHelper.instance.insertOrUpdatePlaylist(newPlaylist);
-    await DatabaseHelper.instance.insertPlaylistSongs(newPlaylist.id, songIds);
+    await _savePlaylists();
   }
 
   Future<void> deletePlaylist(String id) async {
     _playlists.removeWhere((p) => p.id == id);
-    await DatabaseHelper.instance.deletePlaylist(id);
+    await _savePlaylists();
   }
 
   Future<void> updatePlaylist(PlaylistModel updated) async {
     final index = _playlists.indexWhere((p) => p.id == updated.id);
     if (index != -1) {
       _playlists[index] = updated.copyWith(updatedAt: DateTime.now());
-      await DatabaseHelper.instance.insertOrUpdatePlaylist(_playlists[index]);
-      await DatabaseHelper.instance.insertPlaylistSongs(updated.id, updated.songIds);
+      await _savePlaylists();
     }
   }
 
@@ -103,7 +104,7 @@ class PlaylistService {
         songIds: [..._playlists[index].songIds, songId],
         updatedAt: DateTime.now(),
       );
-      await DatabaseHelper.instance.addSongToPlaylist(playlistId, songId);
+      await _savePlaylists();
     }
   }
 
@@ -114,7 +115,7 @@ class PlaylistService {
         songIds: _playlists[index].songIds.where((id) => id != songId).toList(),
         updatedAt: DateTime.now(),
       );
-      await DatabaseHelper.instance.removeSongFromPlaylist(playlistId, songId);
+      await _savePlaylists();
     }
   }
 
@@ -125,7 +126,8 @@ class PlaylistService {
         songIds: songIds,
         updatedAt: DateTime.now(),
       );
-      await DatabaseHelper.instance.reorderPlaylistSongs(playlistId, songIds);
+      await _savePlaylists();
     }
   }
 }
+
