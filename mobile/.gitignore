@@ -46,3 +46,7 @@ app.*.map.json
 
 # Dotenv
 .env
+
+# Android release signing secrets
+android/key.properties
+*.jks

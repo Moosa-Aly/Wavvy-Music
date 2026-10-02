@@ -48,3 +48,7 @@ dist-test-build/
 .vite-new/
 .vite/
 fix_git_permissions.bat
+
+# Release signing secrets (keystores & signing configs never enter version control)
+keystores/
+*.jks
