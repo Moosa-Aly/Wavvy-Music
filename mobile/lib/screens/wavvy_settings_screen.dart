@@ -1,8 +1,10 @@
 import 'dart:ui';
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
@@ -31,12 +33,19 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
   // version row fire one uncaught async error (PlatformDispatcher boundary)
   // then open a route whose build throws (FlutterError/framework boundary) —
   // CrashHandler must log both to wavvy_crash.log while the app keeps running.
+  // Every tap AFTER the 7th opens the on-screen crash-log viewer, so the
+  // persisted log can be verified on a device without adb/run-as access.
   static const bool _crashTriggerArmed = bool.fromEnvironment('WAVVY_CRASH_TRIGGER');
+  bool _crashTriggerFired = false;
   int _versionTapCount = 0;
   DateTime? _lastVersionTapAt;
 
   void _handleVersionTap() {
     if (!_crashTriggerArmed) return;
+    if (_crashTriggerFired) {
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const _CrashLogViewerScreen()));
+      return;
+    }
     final now = DateTime.now();
     if (_lastVersionTapAt == null || now.difference(_lastVersionTapAt!) > const Duration(seconds: 5)) {
       _versionTapCount = 0;
@@ -48,6 +57,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
     );
     if (_versionTapCount < 7) return;
     _versionTapCount = 0;
+    _crashTriggerFired = true;
     // 1) Uncaught async error → PlatformDispatcher.instance.onError boundary.
     Future<void>.error(Exception('WAVVY_CRASH_TRIGGER: forced uncaught async error'));
     // 2) Framework (build-phase) error → FlutterError.onError boundary.
@@ -901,6 +911,81 @@ class _CrashTriggerBuildErrorScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     throw Exception('WAVVY_CRASH_TRIGGER: forced widget-build (framework) error');
+  }
+}
+
+/// On-screen tail of `wavvy_crash.log` so persistence can be verified on a
+/// device without adb (release builds are not debuggable, so `run-as` is
+/// unavailable). Only reachable in WAVVY_CRASH_TRIGGER builds after the
+/// crash trigger has fired.
+class _CrashLogViewerScreen extends StatefulWidget {
+  const _CrashLogViewerScreen();
+
+  @override
+  State<_CrashLogViewerScreen> createState() => _CrashLogViewerScreenState();
+}
+
+class _CrashLogViewerScreenState extends State<_CrashLogViewerScreen> {
+  String? _tail;
+  int? _sizeBytes;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final file = File('${dir.path}${Platform.pathSeparator}wavvy_crash.log');
+      if (!await file.exists()) {
+        setState(() => _error = 'wavvy_crash.log does not exist yet (no crash recorded)');
+        return;
+      }
+      final size = await file.length();
+      final lines = await file.readAsLines();
+      setState(() {
+        _sizeBytes = size;
+        _tail = lines.length > 50 ? '... (${lines.length - 50} older lines)\n${lines.sublist(lines.length - 50).join('\n')}' : lines.join('\n');
+      });
+    } catch (e) {
+      setState(() => _error = 'Failed to read crash log: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(title: const Text('Crash Log Viewer')),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'APP STILL RUNNING — both error boundaries held.',
+              style: AppTypography.bodyMd.copyWith(color: AppColors.primary, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: _error != null
+                  ? Text(_error!, style: AppTypography.bodyMd)
+                  : _tail == null
+                      ? const Center(child: CircularProgressIndicator())
+                      : SingleChildScrollView(
+                          child: Text(
+                            'wavvy_crash.log (${_sizeBytes ?? 0} bytes, last 50 lines):\n\n$_tail',
+                            style: AppTypography.bodySm.copyWith(fontFamily: 'monospace'),
+                          ),
+                        ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
