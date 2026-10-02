@@ -93,7 +93,6 @@ flutter:
   assets:
     - assets/images/
     - assets/genres/
-    - .env
 
   fonts:
     - family: Sora

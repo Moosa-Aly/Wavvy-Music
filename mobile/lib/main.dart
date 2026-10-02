@@ -34,12 +34,16 @@ void main() async {
   // logged and persisted to `wavvy_crash.log` in the app documents directory.
   CrashHandler.install();
 
-  // Load .env (web Firebase config) — guarded: a missing/corrupt file must
-  // never brick startup. Native Android config comes from google-services.json.
-  try {
-    await dotenv.load(fileName: ".env");
-  } catch (e) {
-    appLogger.e('Failed to load .env (continuing without it): $e');
+  // Load .env (web Firebase config) — web-only: native Android gets its Firebase
+  // config from google-services.json via the Gradle plugin, so .env is dead
+  // weight in the APK and is no longer bundled as an asset. Still guarded:
+  // a missing/corrupt file must never brick startup.
+  if (kIsWeb) {
+    try {
+      await dotenv.load(fileName: ".env");
+    } catch (e) {
+      appLogger.e('Failed to load .env (continuing without it): $e');
+    }
   }
 
   // Initialize Firebase — guarded: on failure the app degrades gracefully to
