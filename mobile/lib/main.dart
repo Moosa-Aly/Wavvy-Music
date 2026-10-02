@@ -1,4 +1,5 @@
 import 'utils/logger.dart';
+import 'utils/crash_handler.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
@@ -27,37 +28,57 @@ import 'utils/system_ui_helper.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await dotenv.load(fileName: ".env");
 
-  // Initialize Firebase (blocking — required for auth)
-  await Firebase.initializeApp(
-    options: kIsWeb
-        ? FirebaseOptions(
-            apiKey: dotenv.env['FIREBASE_API_KEY'] ?? '',
-            authDomain: dotenv.env['FIREBASE_AUTH_DOMAIN'] ?? '',
-            projectId: dotenv.env['FIREBASE_PROJECT_ID'] ?? '',
-            storageBucket: dotenv.env['FIREBASE_STORAGE_BUCKET'] ?? '',
-            messagingSenderId: dotenv.env['FIREBASE_MESSAGING_SENDER_ID'] ?? '',
-            appId: dotenv.env['FIREBASE_APP_ID'] ?? '',
-          )
-        : null,
-  );
+  // Day 3 Batch 1: global crash & error boundary — installed before anything
+  // can fail so no error escapes to a black-screen crash. Uncaught errors are
+  // logged and persisted to `wavvy_crash.log` in the app documents directory.
+  CrashHandler.install();
 
+  // Load .env (web Firebase config) — guarded: a missing/corrupt file must
+  // never brick startup. Native Android config comes from google-services.json.
+  try {
+    await dotenv.load(fileName: ".env");
+  } catch (e) {
+    appLogger.e('Failed to load .env (continuing without it): $e');
+  }
 
-
+  // Initialize Firebase — guarded: on failure the app degrades gracefully to
+  // the offline/guest path (AuthService handles a missing default app via its
+  // internal try/catch) instead of a black-screen startup crash. The dotenv
+  // options are only used on the web branch; native uses google-services.json.
+  try {
+    await Firebase.initializeApp(
+      options: kIsWeb
+          ? FirebaseOptions(
+              apiKey: dotenv.env['FIREBASE_API_KEY'] ?? '',
+              authDomain: dotenv.env['FIREBASE_AUTH_DOMAIN'] ?? '',
+              projectId: dotenv.env['FIREBASE_PROJECT_ID'] ?? '',
+              storageBucket: dotenv.env['FIREBASE_STORAGE_BUCKET'] ?? '',
+              messagingSenderId: dotenv.env['FIREBASE_MESSAGING_SENDER_ID'] ?? '',
+              appId: dotenv.env['FIREBASE_APP_ID'] ?? '',
+            )
+          : null,
+    );
+  } catch (e) {
+    appLogger.e('Firebase initialization failed (continuing in offline/guest mode): $e');
+  }
 
   // Activate Firebase App Check in background (non-blocking to avoid 2-10s startup delay)
   if (!kIsWeb) {
-    FirebaseAppCheck.instance.activate(
-      androidProvider: kReleaseMode
-          ? AndroidProvider.playIntegrity
-          : AndroidProvider.debug,
-      appleProvider: kReleaseMode
-          ? AppleProvider.deviceCheck
-          : AppleProvider.debug,
-    ).catchError((e) {
+    try {
+      FirebaseAppCheck.instance.activate(
+        androidProvider: kReleaseMode
+            ? AndroidProvider.playIntegrity
+            : AndroidProvider.debug,
+        appleProvider: kReleaseMode
+            ? AppleProvider.deviceCheck
+            : AppleProvider.debug,
+      ).catchError((e) {
+        appLogger.e('Firebase App Check activation failed: $e');
+      });
+    } catch (e) {
       appLogger.e('Firebase App Check activation failed: $e');
-    });
+    }
   }
 
   // Force dark status bar + transparent system navigation bar completely

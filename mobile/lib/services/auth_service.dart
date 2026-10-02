@@ -11,7 +11,10 @@ import '../models/user_profile.dart';
 import 'profile_service.dart';
 
 class AuthService extends ChangeNotifier with WidgetsBindingObserver {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  // Day 3 Batch 1: `late final` defers evaluation to first use so a failed
+  // `Firebase.initializeApp()` cannot crash AuthService construction during
+  // widget build — the app degrades to the guest/offline path instead.
+  late final FirebaseAuth _auth = FirebaseAuth.instance;
 
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
   final ProfileService _profileService;
