@@ -115,13 +115,8 @@ class AudioPlayerService extends ChangeNotifier {
 
   void _initStreams() {
     _player.playerStateStream.listen((state) {
-      final wasPlaying = _isPlaying;
       _isPlaying = state.playing;
       notifyListeners();
-
-      if (wasPlaying != _isPlaying) {
-        _syncListeningStatus();
-      }
 
       if (state.processingState == ProcessingState.completed) {
         _onTrackEnded();
@@ -283,16 +278,11 @@ class AudioPlayerService extends ChangeNotifier {
       
       if (autoPlay) {
         await _player.play();
-        _syncListeningStatus();
       }
       notifyListeners();
     } catch (e) {
       appLogger.e('Error loading track: $e');
     }
-  }
-
-  Future<void> _syncListeningStatus() async {
-    // Social listening sync removed (Supabase deprecated)
   }
 
   Future<void> _finalizeSession() async {

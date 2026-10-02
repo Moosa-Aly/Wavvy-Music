@@ -18,20 +18,13 @@ class SettingsService extends ChangeNotifier {
   bool _autoUpload = false;
   String _syncFrequency = 'Manual only';
 
-  // Together State
-  String _togetherPrivacy = 'Anyone with code';
-  bool _showPlayingOnProfile = true;
-  bool _allowQueueControl = true;
-
   // App State
   bool _reduceMotion = false;
   bool _hapticsEnabled = true;
   bool _appNotifications = false;
 
   // Privacy State
-  bool _publicListening = true;
   bool _recentlyPlayed = true;
-  bool _shareStats = true;
 
   bool _initialized = false;
   bool get isInitialized => _initialized;
@@ -48,17 +41,11 @@ class SettingsService extends ChangeNotifier {
   bool get autoUpload => _autoUpload;
   String get syncFrequency => _syncFrequency;
 
-  String get togetherPrivacy => _togetherPrivacy;
-  bool get showPlayingOnProfile => _showPlayingOnProfile;
-  bool get allowQueueControl => _allowQueueControl;
-
   bool get reduceMotion => _reduceMotion;
   bool get hapticsEnabled => _hapticsEnabled;
   bool get appNotifications => _appNotifications;
 
-  bool get publicListening => _publicListening;
   bool get recentlyPlayed => _recentlyPlayed;
-  bool get shareStats => _shareStats;
 
   SettingsService() {
     _init();
@@ -78,17 +65,11 @@ class SettingsService extends ChangeNotifier {
     _autoUpload = prefs.getBool('set_autoUpload') ?? false;
     _syncFrequency = prefs.getString('set_syncFrequency') ?? 'Manual only';
 
-    _togetherPrivacy = prefs.getString('set_togetherPrivacy') ?? 'Anyone with code';
-    _showPlayingOnProfile = prefs.getBool('set_showPlayingOnProfile') ?? true;
-    _allowQueueControl = prefs.getBool('set_allowQueueControl') ?? true;
-
     _reduceMotion = prefs.getBool('set_reduceMotion') ?? false;
     _hapticsEnabled = prefs.getBool('set_hapticsEnabled') ?? true;
     _appNotifications = prefs.getBool('set_appNotifications') ?? false;
 
-    _publicListening = prefs.getBool('set_publicListening') ?? true;
     _recentlyPlayed = prefs.getBool('set_recentlyPlayed') ?? true;
-    _shareStats = prefs.getBool('set_shareStats') ?? true;
 
     // Apply display mode based on reduce motion setting
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
@@ -205,30 +186,6 @@ class SettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setTogetherPrivacy(String value) async {
-    if (_togetherPrivacy == value) return;
-    _togetherPrivacy = value;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('set_togetherPrivacy', value);
-    notifyListeners();
-  }
-
-  Future<void> setShowPlayingOnProfile(bool value) async {
-    if (_showPlayingOnProfile == value) return;
-    _showPlayingOnProfile = value;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('set_showPlayingOnProfile', value);
-    notifyListeners();
-  }
-
-  Future<void> setAllowQueueControl(bool value) async {
-    if (_allowQueueControl == value) return;
-    _allowQueueControl = value;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('set_allowQueueControl', value);
-    notifyListeners();
-  }
-
   Future<void> setReduceMotion(bool value) async {
     if (_reduceMotion == value) return;
     _reduceMotion = value;
@@ -276,27 +233,11 @@ class SettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setPublicListening(bool value) async {
-    if (_publicListening == value) return;
-    _publicListening = value;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('set_publicListening', value);
-    notifyListeners();
-  }
-
   Future<void> setRecentlyPlayed(bool value) async {
     if (_recentlyPlayed == value) return;
     _recentlyPlayed = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('set_recentlyPlayed', value);
-    notifyListeners();
-  }
-
-  Future<void> setShareStats(bool value) async {
-    if (_shareStats == value) return;
-    _shareStats = value;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('set_shareStats', value);
     notifyListeners();
   }
 }
