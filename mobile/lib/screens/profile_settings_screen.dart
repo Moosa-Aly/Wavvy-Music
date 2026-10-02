@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart' show User;
 import '../services/auth_service.dart';
 import '../services/music_service.dart';
+import '../services/settings_service.dart';
 import '../models/user_profile.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
@@ -79,6 +80,11 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final firebaseUser = context.select<AuthService, User?>((s) => s.firebaseUser);
+    final hasSkippedAuth = context.select<AuthService, bool>((s) => s.hasSkippedAuth);
+    final isGoogleConnected = context.select<AuthService, bool>((s) => s.isGoogleConnected);
+    final isGuest = firebaseUser == null || hasSkippedAuth || !isGoogleConnected;
+
     return Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: AppColors.background,
@@ -104,6 +110,10 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                       const SizedBox(height: 32),
                       _buildCloudStorage(context),
                       const SizedBox(height: 32),
+                      if (!isGuest) ...[
+                        _buildCloudSync(context),
+                        const SizedBox(height: 32),
+                      ],
                       _buildActiveSessions(context),
                       const SizedBox(height: 48),
                       _buildLogoBranding(),
@@ -563,62 +573,197 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () async {
-                              try {
-                                await context.read<MusicService>().scanGoogleDrive();
-                                await _fetchDriveData();
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Sync completed'),
-                                      backgroundColor: AppColors.primaryContainer,
-                                      behavior: SnackBarBehavior.floating,
-                                      margin: EdgeInsets.only(bottom: 100, left: 16, right: 16),
-                                    ),
-                                  );
-                                }
-                              } catch (e) {
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Sync failed. Please check your connection.'),
-                                      backgroundColor: Colors.redAccent,
-                                    ),
-                                  );
-                                }
-                              }
-                            },
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: AppColors.primaryContainer.withValues(alpha: 0.1),
-                              side: BorderSide(color: AppColors.primaryContainer.withValues(alpha: 0.3)),
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                            ),
-                            child: _isFetchingDrive || isScanning
-                              ? const SizedBox(
-                                  width: 16, height: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primaryContainer),
-                                )
-                              : Text(
-                                  'SYNC NOW',
-                                  style: AppTypography.labelSm.copyWith(
-                                    color: AppColors.primaryContainer,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 1.0,
-                                  ),
-                                ),
-                          ),
-                        ),
-
-                      ],
-                    ),
                   ],
                 ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCloudSync(BuildContext context) {
+    final autoUpload = context.select<SettingsService, bool>((s) => s.autoUpload);
+    final syncFrequency = context.select<SettingsService, String>((s) => s.syncFrequency);
+    final isScanning = context.select<MusicService, bool>((s) => s.isScanning);
+    final settings = context.read<SettingsService>();
+    final music = context.read<MusicService>();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionTitle('Cloud Sync', 'Control how your library syncs with Google Drive.'),
+        const SizedBox(height: 16),
+        Container(
+          padding: EdgeInsets.all(ResponsiveUtils.isSmallPhone(context) ? 16.0 : 24.0),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceCard,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Auto-upload new tracks',
+                      style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface),
+                    ),
+                  ),
+                  Switch(
+                    value: autoUpload,
+                    onChanged: (val) => settings.setAutoUpload(val),
+                    activeThumbColor: Colors.white,
+                    activeTrackColor: AppColors.primaryContainer,
+                    inactiveTrackColor: AppColors.surfaceVariant,
+                    inactiveThumbColor: Colors.white,
+                  ),
+                ],
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16.0),
+                child: Divider(color: Colors.white10, height: 1),
+              ),
+              _buildSyncFrequencyDropdown(context, syncFrequency, (val) => settings.setSyncFrequency(val)),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: (_isFetchingDrive || isScanning)
+                      ? null
+                      : () async {
+                          try {
+                            await music.scanGoogleDrive();
+                            await _fetchDriveData();
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Found ${music.driveSongs.length} tracks in Drive'),
+                                  backgroundColor: AppColors.primaryContainer,
+                                  behavior: SnackBarBehavior.floating,
+                                  margin: const EdgeInsets.only(bottom: 100, left: 16, right: 16),
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Sync failed. Please check your connection.'),
+                                  backgroundColor: Colors.redAccent,
+                                ),
+                              );
+                            }
+                          }
+                        },
+                  icon: (_isFetchingDrive || isScanning)
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primaryContainer),
+                        )
+                      : const Icon(Icons.sync, size: 18),
+                  label: Text(
+                    isScanning ? 'SYNCING...' : 'SYNC NOW',
+                    style: AppTypography.labelSm.copyWith(
+                      color: AppColors.primaryContainer,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: AppColors.primaryContainer.withValues(alpha: 0.1),
+                    side: BorderSide(color: AppColors.primaryContainer.withValues(alpha: 0.3)),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                    foregroundColor: AppColors.primaryContainer,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSyncFrequencyDropdown(BuildContext context, String selectedValue, ValueChanged<String> onChanged) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Sync Frequency', style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface)),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            return Theme(
+              data: Theme.of(context).copyWith(
+                splashColor: Colors.transparent,
+                highlightColor: Colors.transparent,
+                popupMenuTheme: PopupMenuThemeData(
+                  color: AppColors.surfaceCard,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+                  ),
+                  elevation: 8,
+                ),
+              ),
+              child: PopupMenuButton<String>(
+                initialValue: selectedValue,
+                onSelected: onChanged,
+                offset: const Offset(0, 56),
+                tooltip: '',
+                constraints: BoxConstraints(
+                  minWidth: constraints.maxWidth,
+                  maxWidth: constraints.maxWidth,
+                ),
+                itemBuilder: (context) {
+                  return ['Manual only', 'Daily (12 PM UTC)', 'Weekly (12 PM UTC)'].map((option) {
+                    final isSelected = option == selectedValue;
+                    return PopupMenuItem<String>(
+                      value: option,
+                      height: 48,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            option,
+                            style: AppTypography.bodyMd.copyWith(
+                              color: isSelected ? AppColors.primaryContainer : AppColors.onSurface,
+                              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                            ),
+                          ),
+                          if (isSelected) const Icon(Icons.check, color: AppColors.primaryContainer, size: 18),
+                        ],
+                      ),
+                    );
+                  }).toList();
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceVariant.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        selectedValue.contains(' (') ? selectedValue.substring(0, selectedValue.indexOf(' (')) : selectedValue,
+                        style: AppTypography.bodyMd.copyWith(
+                          color: AppColors.onSurface,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const Icon(Icons.expand_more, color: AppColors.onSurfaceVariant, size: 20),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ],
     );

@@ -9,7 +9,6 @@ import 'package:provider/provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../theme/responsive_utils.dart';
-import '../services/auth_service.dart';
 import '../services/music_service.dart';
 import '../services/settings_service.dart';
 import '../services/audio_player_service.dart';
@@ -87,7 +86,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                 bottom: 120.0,
               ),
               sliver: SliverList.builder(
-                itemCount: 13, // header, playback, sync, local, privacy, together, app + 6 spacers
+                itemCount: 9, // header, playback, local, privacy, app + 4 spacers
                 itemBuilder: (context, index) {
                   switch (index) {
                     case 0:
@@ -99,22 +98,14 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                     case 3:
                       return SizedBox(height: 32.0 * scaleFactor);
                     case 4:
-                      return _buildCloudSync(context, scaleFactor);
+                      return _buildLocalLibrary(context, scaleFactor);
                     case 5:
                       return SizedBox(height: 32.0 * scaleFactor);
                     case 6:
-                      return _buildLocalLibrary(context, scaleFactor);
+                      return _buildPrivacy(context, scaleFactor);
                     case 7:
                       return SizedBox(height: 32.0 * scaleFactor);
                     case 8:
-                      return _buildPrivacy(context, scaleFactor);
-                    case 9:
-                      return SizedBox(height: 32.0 * scaleFactor);
-                    case 10:
-                      return _buildTogether(context, scaleFactor);
-                    case 11:
-                      return SizedBox(height: 32.0 * scaleFactor);
-                    case 12:
                       return _buildApp(context, scaleFactor);
                     default:
                       return const SizedBox.shrink();
@@ -548,98 +539,6 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
     );
   }
 
-  Widget _buildCloudSync(BuildContext context, double scaleFactor) {
-    final email = context.select<AuthService, String>((a) => a.userProfileModel?.email ?? a.firebaseUser?.email ?? 'Not connected');
-    final autoUpload = context.select<SettingsService, bool>((s) => s.autoUpload);
-    final syncFrequency = context.select<SettingsService, String>((s) => s.syncFrequency);
-    final settings = context.read<SettingsService>();
-    final music = context.read<MusicService>();
-
-    return RepaintBoundary(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildSectionHeader(context, Icons.cloud, 'Cloud Sync', scaleFactor),
-              _buildCard(
-                context,
-                scaleFactor: scaleFactor,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceVariant.withValues(alpha: 0.5),
-                      border: Border.all(color: AppColors.outlineVariant.withValues(alpha: 0.3)),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.cloud_sync, color: AppColors.background),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Google Drive',
-                                  style: AppTypography.titleMd.copyWith(color: AppColors.onSurface, fontWeight: FontWeight.bold)),
-                              Text(email,
-                                  style: AppTypography.bodySm.copyWith(color: AppColors.onSurfaceVariant),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis),
-                            ],
-                          ),
-                        ),
-
-                      ],
-                    ),
-                  ),
-                  _buildDivider(),
-                  _buildToggleRow(context, 'Auto-upload new tracks', settings.autoUpload, (val) => settings.setAutoUpload(val), scaleFactor),
-                  const SizedBox(height: 16),
-                  _buildLuxuryDropdown(
-                    context,
-                    'Sync Frequency',
-                    ['Manual only', 'Daily (12 PM UTC)', 'Weekly (12 PM UTC)'],
-                    settings.syncFrequency,
-                    (val) => settings.setSyncFrequency(val),
-                    scaleFactor,
-                  ),
-                  const SizedBox(height: 16),
-                  Center(
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Syncing with Google Drive...')),
-                        );
-                        await music.scanGoogleDrive();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Found ${music.driveSongs.length} tracks in Drive')),
-                          );
-                        }
-                        },
-                        icon: const Icon(Icons.sync),
-                        label: const Text('Sync Now'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.onSurface,
-                          side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          );
-  }
-
   Widget _buildLocalLibrary(BuildContext context, double scaleFactor) {
     final music = context.read<MusicService>();
     final localCount = context.select<MusicService, int>((m) => m.localSongs.length);
@@ -798,68 +697,6 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                 scaleFactor: scaleFactor,
                 children: [
                   _buildToggleRow(context, 'Show Recently Played', recentlyPlayed, (val) => settings.setRecentlyPlayed(val), scaleFactor),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildTogether(BuildContext context, double scaleFactor) {
-    return Selector<SettingsService, ({String privacy, bool showPlaying, bool allowQueue})>(
-      selector: (_, s) => (
-        privacy: s.togetherPrivacy,
-        showPlaying: s.showPlayingOnProfile,
-        allowQueue: s.allowQueueControl,
-      ),
-      builder: (context, data, _) {
-        final settings = context.read<SettingsService>();
-        return RepaintBoundary(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildSectionHeader(context, Icons.group, 'Together', scaleFactor),
-              _buildCard(
-                context,
-                scaleFactor: scaleFactor,
-                children: [
-                  Theme(
-                    data: Theme.of(context).copyWith(
-                      unselectedWidgetColor: AppColors.onSurfaceVariant,
-                    ),
-                    child: Column(
-                      children: [
-                        RadioListTile<String>(
-                          title: Text('Friends only', style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface)),
-                          value: 'Friends only',
-                          groupValue: data.privacy,
-                          activeColor: AppColors.primaryContainer,
-                          contentPadding: EdgeInsets.zero,
-                          visualDensity: VisualDensity.compact,
-                          onChanged: (val) {
-                            if (val != null) settings.setTogetherPrivacy(val);
-                          },
-                        ),
-                        RadioListTile<String>(
-                          title: Text('Anyone with code', style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface)),
-                          value: 'Anyone with code',
-                          groupValue: data.privacy,
-                          activeColor: AppColors.primaryContainer,
-                          contentPadding: EdgeInsets.zero,
-                          visualDensity: VisualDensity.compact,
-                          onChanged: (val) {
-                            if (val != null) settings.setTogetherPrivacy(val);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  _buildDivider(),
-                  _buildToggleRow(context, 'Show currently playing on profile', data.showPlaying, (val) => settings.setShowPlayingOnProfile(val), scaleFactor),
-                  const SizedBox(height: 12),
-                  _buildToggleRow(context, 'Allow room queue control', data.allowQueue, (val) => settings.setAllowQueueControl(val), scaleFactor),
                 ],
               ),
             ],
