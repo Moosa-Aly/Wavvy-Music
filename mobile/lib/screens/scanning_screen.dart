@@ -276,9 +276,11 @@ class _ScanningScreenState extends State<ScanningScreen> with TickerProviderStat
                                       duration: const Duration(milliseconds: 500),
                                       child: Text(
                                         _isComplete 
-                                          ? '${musicService.scanCount} tracks found' 
+                                          ? (musicService.scanCount == 0 
+                                              ? 'No tracks found' 
+                                              : '${musicService.scanCount} tracks found') 
                                           : (widget.scanType == 'drive' ? 'Syncing Drive' : 'Scanning Device'),
-                                        key: ValueKey(_isComplete),
+                                        key: ValueKey('${_isComplete}_${musicService.scanCount}'),
                                         style: AppTypography.displayLg.copyWith(
                                           color: AppColors.onSurface,
                                           fontSize: 36,
@@ -295,7 +297,9 @@ class _ScanningScreenState extends State<ScanningScreen> with TickerProviderStat
                                         musicService.scanProgress,
                                         key: ValueKey(musicService.scanProgress),
                                         style: AppTypography.bodyLg.copyWith(
-                                          color: AppColors.secondaryFixedDim.withValues(alpha: 0.8),
+                                          color: musicService.scanProgress.contains('Error')
+                                              ? Colors.amber.shade300
+                                              : AppColors.secondaryFixedDim.withValues(alpha: 0.8),
                                           letterSpacing: 0.5,
                                         ),
                                         textAlign: TextAlign.center,

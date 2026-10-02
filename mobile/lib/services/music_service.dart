@@ -365,8 +365,12 @@ class MusicService extends ChangeNotifier {
       }
     } catch (e) {
       appLogger.e('Local scan error: $e');
-      _scanProgress = 'Error scanning local files.';
       _scanCount = _localSongs.length;
+      if (_localSongs.isEmpty) {
+        _scanProgress = 'Error scanning local files.';
+      } else {
+        _scanProgress = 'Found $_scanCount tracks.';
+      }
       notifyListeners();
     } finally {
       _isScanning = false;
@@ -508,13 +512,22 @@ class MusicService extends ChangeNotifier {
 
       if (!silent) {
         _scanCount = _driveSongs.length;
-        _scanProgress = 'Synced $_scanCount tracks from Drive.';
+        if (_scanCount == 0) {
+          _scanProgress = 'No tracks found on Google Drive.';
+        } else {
+          _scanProgress = 'Synced $_scanCount tracks from Drive.';
+        }
       }
       _recalculateCaches();
     } catch (e) {
       appLogger.e('Drive scan error: $e');
       if (!silent) {
-        _scanProgress = 'Error syncing with Google Drive.';
+        _scanCount = _driveSongs.length;
+        if (_driveSongs.isEmpty) {
+          _scanProgress = 'Error syncing with Google Drive.';
+        } else {
+          _scanProgress = 'Synced $_scanCount tracks from Drive.';
+        }
       }
     } finally {
       if (!silent) {
