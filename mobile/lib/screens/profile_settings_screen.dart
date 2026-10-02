@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart' show User;
 import '../services/auth_service.dart';
-import '../services/settings_service.dart';
 import '../services/music_service.dart';
 import '../models/user_profile.dart';
 import '../theme/app_colors.dart';
@@ -104,8 +103,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                       _buildUserInfo(context),
                       const SizedBox(height: 32),
                       _buildCloudStorage(context),
-                      const SizedBox(height: 32),
-                      _buildPrivacy(),
                       const SizedBox(height: 32),
                       _buildActiveSessions(context),
                       const SizedBox(height: 48),
@@ -647,82 +644,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             style: AppTypography.bodyMd.copyWith(
               color: AppColors.onSurfaceVariant,
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPrivacy() {
-    final publicListening = context.select<SettingsService, bool>((s) => s.publicListening);
-    final recentlyPlayed = context.select<SettingsService, bool>((s) => s.recentlyPlayed);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSectionTitle('Privacy', 'Control what others can see on your profile.'),
-        const SizedBox(height: 16),
-        Container(
-          decoration: BoxDecoration(
-            color: AppColors.surfaceCard,
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Column(
-            children: [
-              _buildToggleRow(
-                'Public Listening Activity',
-                'Allow friends to see what you\'re currently listening to.',
-                publicListening,
-                (val) => context.read<SettingsService>().setPublicListening(val),
-              ),
-              const Divider(color: Colors.white10, height: 1, indent: 24, endIndent: 24),
-              _buildToggleRow(
-                'Recently Played',
-                'Show your recently played tracks on your public profile.',
-                recentlyPlayed,
-                (val) => context.read<SettingsService>().setRecentlyPlayed(val),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildToggleRow(String title, String subtitle, bool value, ValueChanged<bool> onChanged) {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: AppTypography.titleMd.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  subtitle,
-                  style: AppTypography.bodyMd.copyWith(
-                    color: AppColors.onSurfaceVariant,
-                    fontSize: 14,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Switch(
-            value: value,
-            onChanged: onChanged,
-            activeThumbColor: Colors.white,
-            activeTrackColor: AppColors.primaryContainer,
-            inactiveTrackColor: AppColors.surfaceContainerHighest,
-            inactiveThumbColor: AppColors.onSurfaceVariant,
           ),
         ],
       ),

@@ -87,7 +87,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                 bottom: 120.0,
               ),
               sliver: SliverList.builder(
-                itemCount: 11, // header, playback, sync, local, together, app + 5 spacers
+                itemCount: 13, // header, playback, sync, local, privacy, together, app + 6 spacers
                 itemBuilder: (context, index) {
                   switch (index) {
                     case 0:
@@ -107,10 +107,14 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                     case 7:
                       return SizedBox(height: 32.0 * scaleFactor);
                     case 8:
-                      return _buildTogether(context, scaleFactor);
+                      return _buildPrivacy(context, scaleFactor);
                     case 9:
                       return SizedBox(height: 32.0 * scaleFactor);
                     case 10:
+                      return _buildTogether(context, scaleFactor);
+                    case 11:
+                      return SizedBox(height: 32.0 * scaleFactor);
+                    case 12:
                       return _buildApp(context, scaleFactor);
                     default:
                       return const SizedBox.shrink();
@@ -777,6 +781,30 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
             ],
           ),
         );
+  }
+
+  Widget _buildPrivacy(BuildContext context, double scaleFactor) {
+    return Selector<SettingsService, bool>(
+      selector: (_, s) => s.recentlyPlayed,
+      builder: (context, recentlyPlayed, _) {
+        final settings = context.read<SettingsService>();
+        return RepaintBoundary(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildSectionHeader(context, Icons.shield, 'Privacy', scaleFactor),
+              _buildCard(
+                context,
+                scaleFactor: scaleFactor,
+                children: [
+                  _buildToggleRow(context, 'Show Recently Played', recentlyPlayed, (val) => settings.setRecentlyPlayed(val), scaleFactor),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildTogether(BuildContext context, double scaleFactor) {
