@@ -25,6 +25,35 @@ class WavvySettingsScreen extends StatefulWidget {
 }
 
 class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
+  // Day 3 Batch 6: hidden crash-boundary trigger for on-device verification.
+  // Armed ONLY in builds compiled with `--dart-define=WAVVY_CRASH_TRIGGER=true`
+  // (store builds omit the define, making this a no-op). 7 taps on the
+  // version row fire one uncaught async error (PlatformDispatcher boundary)
+  // then open a route whose build throws (FlutterError/framework boundary) —
+  // CrashHandler must log both to wavvy_crash.log while the app keeps running.
+  static const bool _crashTriggerArmed = bool.fromEnvironment('WAVVY_CRASH_TRIGGER');
+  int _versionTapCount = 0;
+  DateTime? _lastVersionTapAt;
+
+  void _handleVersionTap() {
+    if (!_crashTriggerArmed) return;
+    final now = DateTime.now();
+    if (_lastVersionTapAt == null || now.difference(_lastVersionTapAt!) > const Duration(seconds: 5)) {
+      _versionTapCount = 0;
+    }
+    _lastVersionTapAt = now;
+    _versionTapCount++;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(duration: const Duration(milliseconds: 400), content: Text('Crash trigger $_versionTapCount/7')),
+    );
+    if (_versionTapCount < 7) return;
+    _versionTapCount = 0;
+    // 1) Uncaught async error → PlatformDispatcher.instance.onError boundary.
+    Future<void>.error(Exception('WAVVY_CRASH_TRIGGER: forced uncaught async error'));
+    // 2) Framework (build-phase) error → FlutterError.onError boundary.
+    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const _CrashTriggerBuildErrorScreen()));
+  }
+
   @override
   Widget build(BuildContext context) {
     final scaleFactor = ResponsiveUtils.scaleFactor(context);
@@ -830,7 +859,10 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                     spacing: 16,
                     runSpacing: 8,
                     children: [
-                      Text('Version 0.0.0', style: AppTypography.bodySm.copyWith(color: AppColors.onSurfaceVariant)),
+                      GestureDetector(
+                        onTap: _handleVersionTap,
+                        child: Text('Version 0.0.0', style: AppTypography.bodySm.copyWith(color: AppColors.onSurfaceVariant)),
+                      ),
                       GestureDetector(
                         onTap: () {
                           Navigator.push(
@@ -857,6 +889,18 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
         );
       },
     );
+  }
+}
+
+/// Thrown during [build] by the Batch 6 crash trigger so the framework
+/// (FlutterError.onError) boundary is exercised, not just the async one.
+/// Only reachable in WAVVY_CRASH_TRIGGER builds.
+class _CrashTriggerBuildErrorScreen extends StatelessWidget {
+  const _CrashTriggerBuildErrorScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    throw Exception('WAVVY_CRASH_TRIGGER: forced widget-build (framework) error');
   }
 }
 
