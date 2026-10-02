@@ -14,11 +14,11 @@
       },
       "oauth_client": [
         {
-          "client_id": "421681742261-lg3hd9e36v5rn30onufl49jap7b20umg.apps.googleusercontent.com",
+          "client_id": "421681742261-fni4j2ifdsl6f7c8i4cte7fj7bj6gi7a.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.wavvy.music",
-            "certificate_hash": "f21586ecee075d05a63991a8d1feb866cf82c5bc"
+            "certificate_hash": "be06618dd9051af30c4f7765483f875c29b177e3"
           }
         },
         {
@@ -35,7 +35,7 @@
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "421681742261-k2d74jhghstrpqjf2h9a896gjukid8ve.apps.googleusercontent.com",
+              "client_id": "421681742261-7mjter5eaturn39ig22645v9kni56gqm.apps.googleusercontent.com",
               "client_type": 3
             }
           ]
