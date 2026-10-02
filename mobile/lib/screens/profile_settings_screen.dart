@@ -1,5 +1,4 @@
 import '../utils/logger.dart';
-import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
@@ -9,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart' show User;
 import '../services/auth_service.dart';
-import '../services/profile_service.dart';
 import '../services/settings_service.dart';
 import '../services/music_service.dart';
 import '../models/user_profile.dart';
@@ -19,14 +17,10 @@ import '../theme/responsive_utils.dart';
 import '../utils/page_transitions.dart';
 import '../widgets/glass_bottom_sheet.dart';
 import 'wavvy_settings_screen.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../main.dart';
 import '../widgets/wavvy_background.dart';
 import '../utils/system_ui_helper.dart';
-import '../constants/status_options.dart';
 
 class ProfileSettingsScreen extends StatefulWidget {
   const ProfileSettingsScreen({super.key});
@@ -36,32 +30,16 @@ class ProfileSettingsScreen extends StatefulWidget {
 }
 
 class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
-  late TextEditingController _usernameController;
-  late TextEditingController _displayNameController;
-  late TextEditingController _bioController;
-  String? _selectedStatus;
-
   int _driveUsage = 0;
   int _driveLimit = 0;
   bool _isFetchingDrive = false;
-
-  bool _isSaving = false;
-  String _saveButtonText = 'Save Changes';
-  
-  ImageProvider? _profileImageProvider;
-  bool _isImagePickerLoading = false;
   bool _isDriveConnecting = false;
 
-  Timer? _localDebounce;
+  ImageProvider? _profileImageProvider;
 
   @override
   void initState() {
     super.initState();
-    _usernameController = TextEditingController();
-    _displayNameController = TextEditingController();
-    _bioController = TextEditingController();
-    _displayNameController.addListener(_debouncedUpdate);
-    _bioController.addListener(_debouncedUpdate);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future.microtask(() {
         if (mounted) _initData();
@@ -72,23 +50,14 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   void _initData() {
     final authService = Provider.of<AuthService>(context, listen: false);
     final userProfile = authService.userProfileModel;
-    if (userProfile != null) {
-      _usernameController.text = userProfile.username;
-      _displayNameController.text = userProfile.displayName;
-      _bioController.text = userProfile.bio;
-      _selectedStatus = userProfile.status;
-      
-      if (userProfile.photoURL != null) {
-        if (userProfile.photoURL!.startsWith('file://')) {
-          _profileImageProvider = FileImage(File(userProfile.photoURL!.replaceFirst('file://', '')));
-        } else {
-          _profileImageProvider = CachedNetworkImageProvider(userProfile.photoURL!.replaceAll('=s96-c', '=s400-c'));
-        }
-        setState(() {});
+    if (userProfile != null && userProfile.photoURL != null) {
+      if (userProfile.photoURL!.startsWith('file://')) {
+        _profileImageProvider = FileImage(File(userProfile.photoURL!.replaceFirst('file://', '')));
+      } else {
+        _profileImageProvider = CachedNetworkImageProvider(userProfile.photoURL!.replaceAll('=s96-c', '=s400-c'));
       }
+      setState(() {});
     }
-
-    // Debounce listener moved to initState
 
     _fetchDriveData();
   }
@@ -109,218 +78,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     }
   }
 
-  void _debouncedUpdate() {
-    _localDebounce?.cancel();
-    _localDebounce = Timer(const Duration(milliseconds: 300), () {
-      final authService = Provider.of<AuthService>(context, listen: false);
-      final profileService = Provider.of<ProfileService>(context, listen: false);
-      final currentProfile = authService.userProfileModel;
-      if (currentProfile == null) return;
-
-      int dnLen = _displayNameController.text.replaceAll(' ', '').length;
-      int bioLen = _bioController.text.replaceAll(' ', '').length;
-      if (dnLen == 0 || dnLen > 20 || bioLen > 50) return;
-
-      if (currentProfile.displayName == _displayNameController.text &&
-          currentProfile.bio == _bioController.text &&
-          currentProfile.status == _selectedStatus) return;
-
-      final updated = currentProfile.copyWith(
-        displayName: _displayNameController.text,
-        bio: _bioController.text,
-        status: _selectedStatus,
-      );
-      authService.updateLocalProfile(updated);
-      profileService.updateProfile(updated, immediate: false);
-    });
-  }
-
-  Future<void> _changePhoto() async {
-    final authService = Provider.of<AuthService>(context, listen: false);
-    final currentProfile = authService.userProfileModel;
-
-    if (authService.firebaseUser == null || authService.hasSkippedAuth || currentProfile == null) {
-      if (!mounted) return;
-      FocusScope.of(context).unfocus();
-      showModalBottomSheet(
-        context: context,
-        backgroundColor: Colors.transparent,
-        isScrollControlled: true,
-        elevation: 0,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-        builder: (ctx) => GlassBottomSheet(title: 'Connect Account',
-          icon: Icons.account_circle,
-          description: 'You need to sign in with your Google account to change your profile photo.',
-          actions: [
-            GlassButton(title: 'Connect Gmail',
-              icon: Icons.link,
-              onPressed: () async {
-                Navigator.pop(ctx);
-                try {
-                  await authService.loginWithGoogle();
-                } catch (e) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Failed to connect. Please try again.'),
-                        behavior: SnackBarBehavior.floating,
-                        margin: EdgeInsets.only(bottom: 100, left: 16, right: 16),
-                      ),
-                    );
-                  }
-                }
-              },
-            ),
-            const SizedBox(height: 12),
-            GlassButton(title: 'Cancel',
-              icon: Icons.close,
-              onPressed: () => Navigator.pop(ctx),
-              isDestructive: false,
-            ),
-          ],
-        ),
-    ).then((_) {
-      FocusScope.of(context).unfocus();
-      SystemChannels.textInput.invokeMethod('TextInput.hide');
-      SystemUiHelper.setCustomImmersiveMode();
-    });
-  }
-
-    if (currentProfile == null || !currentProfile.canChangePhoto) {
-      final daysLeft = currentProfile?.photoCooldownRemaining.inDays ?? 7;
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('You can change your photo again in $daysLeft days.'),
-            behavior: SnackBarBehavior.floating,
-            margin: const EdgeInsets.only(bottom: 100, left: 16, right: 16),
-          ),
-        );
-      }
-      return;
-    }
-
-    if (!mounted) return;
-    
-    // Show glassmorphic picker
-    FocusScope.of(context).unfocus();
-    SystemChannels.textInput.invokeMethod('TextInput.hide');
-    final ImageSource? source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-      builder: (ctx) => GlassBottomSheet(title: 'Change Profile Photo',
-        icon: Icons.camera_alt,
-        actions: [
-          GlassButton(title: 'Camera',
-            icon: Icons.camera,
-            onPressed: () => Navigator.pop(ctx, ImageSource.camera),
-          ),
-          const SizedBox(height: 12),
-          GlassButton(title: 'Gallery',
-            icon: Icons.photo_library,
-            onPressed: () => Navigator.pop(ctx, ImageSource.gallery),
-          ),
-        ],
-      ),
-    );
-
-    FocusScope.of(context).unfocus();
-    SystemChannels.textInput.invokeMethod('TextInput.hide');
-    SystemUiHelper.setCustomImmersiveMode();
-    if (source == null) return;
-
-    setState(() => _isImagePickerLoading = true);
-    
-    try {
-      final picker = ImagePicker();
-      final pickedFile = await picker.pickImage(source: source, imageQuality: 80);
-      
-      if (pickedFile != null) {
-        if (!mounted) return;
-        
-        FocusScope.of(context).unfocus();
-        SystemChannels.textInput.invokeMethod('TextInput.hide');
-        bool? confirm = await showModalBottomSheet<bool>(
-          context: context,
-          backgroundColor: Colors.transparent,
-          isScrollControlled: true,
-          elevation: 0,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-          builder: (ctx) => GlassBottomSheet(title: 'Confirm Photo',
-            icon: Icons.check_circle_outline,
-            description: 'Set this as your profile picture? You won\'t be able to change it again for 7 days.',
-            actions: [
-              GlassButton(title: 'Confirm',
-                icon: Icons.check,
-                onPressed: () => Navigator.pop(ctx, true),
-              ),
-              const SizedBox(height: 12),
-              GlassButton(title: 'Cancel',
-                icon: Icons.close,
-                onPressed: () => Navigator.pop(ctx, false),
-                isDestructive: false,
-              ),
-            ],
-          ),
-        );
-        FocusScope.of(context).unfocus();
-        SystemChannels.textInput.invokeMethod('TextInput.hide');
-        SystemUiHelper.setCustomImmersiveMode();
-
-        if (confirm != true) {
-          setState(() => _isImagePickerLoading = false);
-          return;
-        }
-
-        final appDocs = await getApplicationDocumentsDirectory();
-        final avatarsDir = Directory('${appDocs.path}/avatars');
-        if (!await avatarsDir.exists()) {
-          await avatarsDir.create(recursive: true);
-        }
-        
-        final profileService = Provider.of<ProfileService>(context, listen: false);
-        
-        final ext = pickedFile.path.split('.').last;
-        final localPath = '${avatarsDir.path}/${currentProfile!.uid}_avatar_${DateTime.now().millisecondsSinceEpoch}.$ext';
-        
-        final savedImage = await File(pickedFile.path).copy(localPath);
-        
-        setState(() {
-          _profileImageProvider = FileImage(savedImage);
-        });
-        
-        String finalUrl = 'file://$localPath';
-        
-        final updated = currentProfile!.copyWith(
-          photoURL: finalUrl,
-          photoLastChangedAt: DateTime.now(),
-        );
-        authService.updateLocalProfile(updated);
-        profileService.updateProfile(updated, immediate: true);
-      }
-    } catch (e) {
-      appLogger.e('Error changing photo: $e');
-    } finally {
-      if (mounted) {
-        setState(() => _isImagePickerLoading = false);
-      }
-      SystemUiHelper.setCustomImmersiveMode();
-    }
-  }
-
-  @override
-  void dispose() {
-    _localDebounce?.cancel();
-    _displayNameController.removeListener(_debouncedUpdate);
-    _bioController.removeListener(_debouncedUpdate);
-    _usernameController.dispose();
-    _displayNameController.dispose();
-    _bioController.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -339,7 +96,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               slivers: [
                 _buildAppBar(context),
                 SliverPadding(
-                  padding: EdgeInsets.only(left: 20.0, right: 20.0, top: 32.0, bottom: 120.0 + MediaQuery.of(context).viewPadding.bottom),
+                  padding: EdgeInsets.only(left: 20.0, right: 20.0, top: 32.0, bottom: 48.0 + MediaQuery.of(context).viewPadding.bottom),
                   sliver: SliverList(
                     delegate: SliverChildListDelegate([
                       _buildHeader(),
@@ -351,37 +108,12 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                       _buildPrivacy(),
                       const SizedBox(height: 32),
                       _buildActiveSessions(context),
-                      const SizedBox(height: 32),
-                      _buildShareStats(),
                       const SizedBox(height: 48),
                       _buildLogoBranding(),
                     ]),
                   ),
                 ),
               ],
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFF131313).withValues(alpha: 0.95),
-                  border: Border(
-                    top: BorderSide(
-                      color: AppColors.primaryContainer.withValues(alpha: 0.1),
-                      width: 1,
-                    ),
-                  ),
-                ),
-                padding: EdgeInsets.only(
-                  bottom: 16 + MediaQuery.of(context).viewPadding.bottom,
-                  top: 16,
-                  left: 20,
-                  right: 20,
-                ),
-                child: _buildSaveButton(),
-              ),
             ),
 
             if (_isDriveConnecting)
@@ -484,7 +216,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         ),
         const SizedBox(height: 12),
         Text(
-          'Manage your public presence and listening preferences.',
+          'Your profile is synced from your Google account.',
           style: AppTypography.bodyLg.copyWith(
             color: AppColors.onSurfaceVariant,
           ),
@@ -495,7 +227,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
   Widget _buildUserInfo(BuildContext context) {
     final userProfile = context.select<AuthService, UserProfile?>((s) => s.userProfileModel);
-    final photoURL = userProfile?.photoURL;
+    final firebaseUser = context.select<AuthService, User?>((s) => s.firebaseUser);
+    final displayName = userProfile?.displayName ?? firebaseUser?.displayName ?? 'Google Account';
+    final email = userProfile?.email ?? firebaseUser?.email ?? 'Not connected';
 
     final double paddingValue = ResponsiveUtils.isSmallPhone(context) ? 16.0 : 24.0;
     return Container(
@@ -506,266 +240,99 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       ),
       child: Column(
         children: [
-          // Avatar + Change Photo
-          Column(
-            children: [
-              Container(
-                width: ResponsiveUtils.scale(context, 128.0),
-                height: ResponsiveUtils.scale(context, 128.0),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.surfaceContainerHighest,
-                  border: Border.all(
-                    color: AppColors.outlineVariant.withValues(alpha: 0.3),
-                    width: 1,
-                  ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Colors.black45,
-                      blurRadius: 20,
-                      offset: Offset(0, 10),
-                    ),
-                  ],
-                  image: _profileImageProvider != null 
-                      ? DecorationImage(
-                          image: _profileImageProvider!,
-                          fit: BoxFit.cover,
-                        )
-                      : null,
-                ),
-                child: _profileImageProvider == null
-                    ? Icon(
-                        Icons.person,
-                        size: ResponsiveUtils.scale(context, 64.0),
-                        color: AppColors.onSurfaceVariant,
-                      )
-                    : null,
+          Container(
+            width: ResponsiveUtils.scale(context, 128.0),
+            height: ResponsiveUtils.scale(context, 128.0),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.surfaceContainerHighest,
+              border: Border.all(
+                color: AppColors.outlineVariant.withValues(alpha: 0.3),
+                width: 1,
               ),
-              const SizedBox(height: 16),
-              GestureDetector(
-                onTap: _isImagePickerLoading ? null : _changePhoto,
-                child: _isImagePickerLoading 
-                  ? const SizedBox(
-                      height: 16, width: 16, 
-                      child: CircularProgressIndicator(color: AppColors.primaryContainer, strokeWidth: 2)
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black45,
+                  blurRadius: 20,
+                  offset: Offset(0, 10),
+                ),
+              ],
+              image: _profileImageProvider != null
+                  ? DecorationImage(
+                      image: _profileImageProvider!,
+                      fit: BoxFit.cover,
                     )
-                  : Text(
-                      'CHANGE PHOTO',
-                      style: AppTypography.labelSm.copyWith(
-                        color: AppColors.primaryContainer,
-                        letterSpacing: 1.5,
-                      ),
-                    ),
+                  : null,
+            ),
+            child: _profileImageProvider == null
+                ? Icon(
+                    Icons.person,
+                    size: ResponsiveUtils.scale(context, 64.0),
+                    color: AppColors.onSurfaceVariant,
+                  )
+                : null,
+          ),
+          const SizedBox(height: 20),
+          Text(
+            displayName,
+            style: AppTypography.titleLg.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: ResponsiveUtils.scale(context, 22.0),
+            ),
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.mail_outline, size: ResponsiveUtils.scale(context, 14.0), color: AppColors.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  email,
+                  style: AppTypography.bodyMd.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                    fontSize: ResponsiveUtils.scale(context, 14.0),
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 32),
-          // Form fields
-          _buildInputGroup(
-            context, 
-            'USERNAME', 
-            _usernameController, 
-            hint: userProfile != null && !userProfile.canChangeUsername 
-              ? 'Can be changed in ${userProfile.usernameCooldownRemaining.inDays} days' 
-              : null,
-            enabled: userProfile?.canChangeUsername ?? true
-          ),
-          const SizedBox(height: 24),
-          _buildInputGroup(context, 'DISPLAY NAME', _displayNameController),
-          const SizedBox(height: 24),
-          _buildStatusSelector(context),
-          const SizedBox(height: 24),
-          _buildInputGroup(context, 'BIO', _bioController, maxLines: 3),
-          const SizedBox(height: 24),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatusSelector(BuildContext context) {
-    final profile = context.select<AuthService, UserProfile?>((s) => s.userProfileModel);
-    final canChange = profile?.canChangeStatus ?? true;
-    final cooldown = profile?.statusCooldownRemaining;
-
-    String subtitle = _selectedStatus ?? 'Select a status...';
-    if (!canChange && cooldown != null) {
-      final hours = cooldown.inHours;
-      final minutes = cooldown.inMinutes % 60;
-      subtitle = 'Can be changed in ${hours}h ${minutes}m';
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'STATUS',
-          style: AppTypography.labelLg.copyWith(
-            color: AppColors.onSurfaceVariant,
-            letterSpacing: 1.5,
-          ),
-        ),
-        const SizedBox(height: 12),
-        GestureDetector(
-          onTap: canChange ? () => _showStatusSelector(context) : null,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          const SizedBox(height: 16),
+          Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: ResponsiveUtils.scale(context, 12.0),
+              vertical: ResponsiveUtils.scale(context, 6.0),
+            ),
             decoration: BoxDecoration(
-              color: canChange ? AppColors.surfaceVariant.withOpacity(0.5) : AppColors.surfaceVariant.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: canChange ? AppColors.primary.withOpacity(0.2) : Colors.transparent),
+              color: AppColors.primaryContainer.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: AppColors.primaryContainer.withValues(alpha: 0.2)),
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: Text(
-                    subtitle,
-                    style: AppTypography.bodyLg.copyWith(
-                      color: canChange ? AppColors.onSurface : AppColors.onSurfaceVariant.withOpacity(0.5),
-                    ),
+                Icon(Icons.verified_user, size: ResponsiveUtils.scale(context, 12.0), color: AppColors.primaryContainer),
+                const SizedBox(width: 6),
+                Text(
+                  'SYNCED FROM GOOGLE ACCOUNT',
+                  style: AppTypography.labelSm.copyWith(
+                    color: AppColors.primaryContainer,
+                    fontWeight: FontWeight.bold,
+                    fontSize: ResponsiveUtils.scale(context, 10.0),
+                    letterSpacing: 1.0,
                   ),
-                ),
-                Icon(
-                  Icons.arrow_drop_down,
-                  color: canChange ? AppColors.primary : AppColors.onSurfaceVariant.withOpacity(0.5),
                 ),
               ],
             ),
           ),
-        ),
-      ],
-    );
-  }
-
-  void _showStatusSelector(BuildContext context) {
-    FocusScope.of(context).unfocus();
-    SystemChannels.textInput.invokeMethod('TextInput.hide');
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      elevation: 0,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-      builder: (ctx) {
-        return GlassBottomSheet(
-          title: 'Select Status',
-          icon: Icons.emoji_emotions,
-          description: 'Choose a status to share with your friends.',
-          actions: [
-            SizedBox(
-              height: MediaQuery.of(context).size.height * 0.4,
-            child: GridView.builder(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                childAspectRatio: 3,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-              ),
-              itemCount: StatusOptions.options.length,
-              itemBuilder: (context, index) {
-                final option = StatusOptions.options[index];
-                final isSelected = _selectedStatus == option;
-                return GestureDetector(
-                  onTap: () {
-                    _selectedStatus = option;
-                    _debouncedUpdate();
-                    Navigator.pop(ctx);
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: isSelected ? AppColors.primary.withOpacity(0.2) : AppColors.surfaceVariant.withOpacity(0.3),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: isSelected ? AppColors.primary : Colors.transparent,
-                      ),
-                    ),
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      option,
-                      style: AppTypography.labelMd.copyWith(
-                        color: isSelected ? AppColors.primary : AppColors.onSurface,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (_selectedStatus != null)
-              GlassButton(
-                title: 'Clear Status',
-                icon: Icons.clear,
-                isDestructive: true,
-                onPressed: () {
-                  _selectedStatus = null;
-                  _debouncedUpdate();
-                  Navigator.pop(ctx);
-                },
-              ),
-            const SizedBox(height: 12),
-            GlassButton(
-              title: 'Cancel',
-              icon: Icons.close,
-              isDestructive: false,
-              onPressed: () => Navigator.pop(ctx),
-            ),
-          ],
-        );
-      },
-    ).then((_) {
-      SystemUiHelper.setCustomImmersiveMode();
-    });
-  }
-
-  Widget _buildInputGroup(BuildContext context, String label, TextEditingController controller, {String? hint, int maxLines = 1, bool enabled = true}) {
-    final double horizontalPadding = ResponsiveUtils.isSmallPhone(context) ? 16.0 : 20.0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: AppTypography.labelSm.copyWith(
-            color: AppColors.onSurfaceVariant,
-            letterSpacing: 1.5,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          decoration: BoxDecoration(
-            color: enabled ? AppColors.surfaceContainerLow : AppColors.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: TextFormField(
-            controller: controller,
-            maxLines: maxLines,
-            enabled: enabled,
-            style: AppTypography.bodyLg.copyWith(color: enabled ? Colors.white : Colors.white38),
-            decoration: InputDecoration(
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 16),
-              filled: false,
-            ),
-          ),
-        ),
-        if (hint != null) ...[
-          const SizedBox(height: 4),
-          Text(
-            hint,
-            style: AppTypography.labelSm.copyWith(
-              color: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
-              fontSize: 10,
-            ),
-          ),
         ],
-      ],
+      ),
     );
   }
 
@@ -1042,12 +609,12 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                                 )
                               : Text(
                                   'SYNC NOW',
-                              style: AppTypography.labelSm.copyWith(
-                                color: AppColors.primaryContainer,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.0,
-                              ),
-                            ),
+                                  style: AppTypography.labelSm.copyWith(
+                                    color: AppColors.primaryContainer,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 1.0,
+                                  ),
+                                ),
                           ),
                         ),
 
@@ -1364,63 +931,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     });
   }
 
-
-
-  Widget _buildShareStats() {
-    final shareStats = context.select<SettingsService, bool>((s) => s.shareStats);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSectionTitle('Share Anonymous Stats', 'Share aggregate listening statistics without revealing specific tracks.'),
-        const SizedBox(height: 16),
-        Container(
-          decoration: BoxDecoration(
-            color: AppColors.surfaceCard,
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Share Anonymous Stats',
-                        style: AppTypography.titleMd.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 18,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        shareStats ? 'ENABLED' : 'DISABLED',
-                        style: AppTypography.labelSm.copyWith(
-                          color: AppColors.primaryContainer,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Switch(
-                  value: shareStats,
-                  onChanged: (val) => context.read<SettingsService>().setShareStats(val),
-                  activeThumbColor: Colors.white,
-                  activeTrackColor: AppColors.primaryContainer,
-                  inactiveTrackColor: AppColors.surfaceContainerHighest,
-                  inactiveThumbColor: AppColors.onSurfaceVariant,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildLogoBranding() {
     return Opacity(
       opacity: 0.5,
@@ -1446,112 +956,4 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       ),
     );
   }
-
-  Widget _buildSaveButton() {
-    return SizedBox(
-      height: ResponsiveUtils.scale(context, 54.0),
-      width: double.infinity,
-      child: ElevatedButton(
-        onPressed: _isSaving ? null : () async {
-          setState(() {
-            _isSaving = true;
-            _saveButtonText = 'Saving...';
-          });
-          try {
-            final authService = Provider.of<AuthService>(context, listen: false);
-            final profileService = Provider.of<ProfileService>(context, listen: false);
-            final currentProfile = authService.userProfileModel;
-            if (currentProfile == null) throw Exception("User not loaded");
-
-            final dnRaw = _displayNameController.text;
-            final bioRaw = _bioController.text;
-            final usernameRaw = _usernameController.text.trim().toLowerCase();
-
-            int dnLen = dnRaw.replaceAll(' ', '').length;
-            int bioLen = bioRaw.replaceAll(' ', '').length;
-
-            if (dnLen == 0) throw Exception('Display name cannot be empty.');
-            if (dnLen > 20) throw Exception('Display name is too long (max 20 chars excluding spaces).');
-            if (bioLen > 50) throw Exception('Bio is too long (max 50 chars excluding spaces).');
-
-            if (usernameRaw.isNotEmpty && usernameRaw != currentProfile.username) {
-              if (usernameRaw.length < 3) throw Exception('Username must be at least 3 chars.');
-              if (usernameRaw.length > 20) throw Exception('Username is too long (max 20 chars).');
-              if (!RegExp(r'^[a-z0-9_]+$').hasMatch(usernameRaw)) throw Exception('Username can only contain lowercase, numbers, and underscores.');
-              
-              if (!currentProfile.canChangeUsername) {
-                throw Exception('Username can only be changed once every 7 days.');
-              }
-              
-              final taken = await profileService.isUsernameTaken(usernameRaw);
-              if (taken) throw Exception('Username is already taken.');
-            }
-
-            final isUsernameChanged = usernameRaw != currentProfile.username;
-            final isStatusChanged = _selectedStatus != currentProfile.status;
-
-            final updatedProfile = currentProfile.copyWith(
-              username: usernameRaw,
-              displayName: dnRaw.trim(),
-              bio: bioRaw.trim(),
-              status: _selectedStatus,
-              usernameLastChangedAt: isUsernameChanged ? DateTime.now() : currentProfile.usernameLastChangedAt,
-              statusLastChangedAt: isStatusChanged ? DateTime.now() : currentProfile.statusLastChangedAt,
-            );
-
-            await profileService.updateProfile(updatedProfile, immediate: true);
-            authService.updateLocalProfile(updatedProfile);
-
-            if (context.mounted) {
-              setState(() {
-                _saveButtonText = 'Saved!';
-                _isSaving = false;
-              });
-              Future.delayed(const Duration(seconds: 2), () {
-                if (mounted) {
-                  setState(() {
-                    _saveButtonText = 'Save Changes';
-                  });
-                }
-              });
-            }
-          } catch (e) {
-            if (mounted) {
-              setState(() {
-                _isSaving = false;
-                _saveButtonText = 'Save Changes';
-              });
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(e.toString().replaceAll('Exception: ', '')),
-                  behavior: SnackBarBehavior.floating,
-                  margin: const EdgeInsets.only(bottom: 100, left: 16, right: 16),
-                )
-              );
-            }
-          }
-        },
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primaryContainer,
-          foregroundColor: Colors.white,
-          padding: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(999),
-          ),
-          elevation: 8,
-          shadowColor: AppColors.primaryContainer.withValues(alpha: 0.5),
-        ),
-        child: Text(
-          _saveButtonText,
-          style: AppTypography.titleMd.copyWith(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
-          ),
-        ),
-      ),
-    );
-  }
 }
-
-// Modified by Antigravity - UI Polish & Bug Fixes
