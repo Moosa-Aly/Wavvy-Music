@@ -112,6 +112,8 @@ flutter:
 dependency_overrides:
   shared_preferences_foundation: 2.3.5
   path_provider_foundation: 2.3.2
+  on_audio_query_android:
+    path: plugins/on_audio_query_android
 
 flutter_icons:
   android: "ic_launcher"
