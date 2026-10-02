@@ -356,6 +356,14 @@ class MusicService extends ChangeNotifier {
       // Save to SQLite for persistence across restarts
       await DatabaseHelper.instance.insertSongs(_localSongs);
       
+      // If Drive songs are not in memory, restore them from SQLite
+      if (_driveSongs.isEmpty) {
+        try {
+          final allDbSongs = await DatabaseHelper.instance.getAllSongs();
+          _driveSongs = allDbSongs.where((s) => s.source == app.SongSource.googleDrive).toList();
+        } catch (_) {}
+      }
+
       _scanCount = _localSongs.length;
       _scanProgress = 'Found $_scanCount tracks.';
       try {
@@ -510,6 +518,10 @@ class MusicService extends ChangeNotifier {
       // Save to SQLite
       await DatabaseHelper.instance.insertSongs(_driveSongs);
 
+      // Load local songs from database so that the combined library is available
+      final allDbSongs = await DatabaseHelper.instance.getAllSongs();
+      _localSongs = allDbSongs.where((s) => s.source == app.SongSource.local).toList();
+
       if (!silent) {
         _scanCount = _driveSongs.length;
         if (_scanCount == 0) {
@@ -521,6 +533,12 @@ class MusicService extends ChangeNotifier {
       _recalculateCaches();
     } catch (e) {
       appLogger.e('Drive scan error: $e');
+      if (_localSongs.isEmpty) {
+        try {
+          final allDbSongs = await DatabaseHelper.instance.getAllSongs();
+          _localSongs = allDbSongs.where((s) => s.source == app.SongSource.local).toList();
+        } catch (_) {}
+      }
       if (!silent) {
         _scanCount = _driveSongs.length;
         if (_driveSongs.isEmpty) {

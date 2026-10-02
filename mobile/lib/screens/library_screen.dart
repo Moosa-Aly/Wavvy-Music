@@ -8,7 +8,6 @@ import '../widgets/wavvy_background.dart';
 import '../widgets/main_header.dart';
 import '../widgets/luxury_loader.dart';
 import 'scanning_screen.dart';
-import 'smart_fixer_screen.dart';
 import '../services/music_service.dart';
 import '../models/song_model.dart';
 import '../services/auth_service.dart';
@@ -32,6 +31,29 @@ class LibraryScreen extends StatelessWidget {
           child: Scaffold(
         extendBodyBehindAppBar: true,
         backgroundColor: AppColors.background,
+        floatingActionButton: Padding(
+          padding: EdgeInsets.only(bottom: 120 + MediaQuery.of(context).viewPadding.bottom),
+          child: FloatingActionButton.extended(
+            heroTag: 'scan_library_fab',
+            onPressed: () {
+              Navigator.push(
+                context,
+                SmoothPageRoute(page: const ScanningScreen(isRescan: true, scanType: 'local')),
+              );
+            },
+            backgroundColor: AppColors.primaryContainer,
+            foregroundColor: Colors.white,
+            elevation: 4,
+            icon: const Icon(Icons.sync_rounded),
+            label: Text(
+              'Scan Library',
+              style: AppTypography.labelLg.copyWith(
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
         body: Stack(
       children: [
         WavvyBackground(
@@ -70,6 +92,21 @@ class LibraryScreen extends StatelessWidget {
                         IconButton(
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
+                          tooltip: 'Scan Local Library',
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              SmoothPageRoute(page: const ScanningScreen(isRescan: true, scanType: 'local')),
+                            );
+                          },
+                          icon: Icon(Icons.refresh_rounded, size: ResponsiveUtils.scale(context, 20.0)),
+                          color: AppColors.primaryContainer,
+                        ),
+                        const SizedBox(width: 16),
+                        IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          tooltip: 'Upload to Drive',
                           onPressed: () async {
                             final ms = Provider.of<MusicService>(context, listen: false);
                             if (ms.isUploadingToDrive) return; // prevent double tap
@@ -88,6 +125,7 @@ class LibraryScreen extends StatelessWidget {
                         IconButton(
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
+                          tooltip: 'Sync Drive',
                           onPressed: () {
                             Navigator.push(
                               context,
@@ -126,7 +164,7 @@ class LibraryScreen extends StatelessWidget {
               Expanded(
                 child: TabBarView(
                   children: [
-                    _buildTrackList(localSongs, context),
+                    _buildTrackList(localSongs, context, isLocal: true),
                     _buildDriveTab(driveSongs, context),
                   ],
                 ),
@@ -271,10 +309,10 @@ class LibraryScreen extends StatelessWidget {
       );
     }
     
-    return _buildTrackList(songs, context);
+    return _buildTrackList(songs, context, isLocal: false);
   }
 
-  Widget _buildTrackList(List<SongModel> songs, BuildContext context) {
+  Widget _buildTrackList(List<SongModel> songs, BuildContext context, {bool isLocal = true}) {
     final musicService = Provider.of<MusicService>(context);
 
     if (songs.isEmpty) {
@@ -285,9 +323,67 @@ class LibraryScreen extends StatelessWidget {
         );
       }
       return Center(
-        child: Text(
-          'No tracks found.',
-          style: AppTypography.bodyLg.copyWith(color: AppColors.onSurfaceVariant),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                isLocal ? Icons.music_off_rounded : Icons.cloud_off_rounded,
+                size: 64,
+                color: AppColors.surfaceVariant,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'No tracks found.',
+                style: AppTypography.titleMd.copyWith(
+                  color: AppColors.onSurface,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                isLocal
+                    ? 'Scan your device storage to add audio files to your library.'
+                    : 'Sync audio files from your Google Drive storage.',
+                textAlign: TextAlign.center,
+                style: AppTypography.bodyMd.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    SmoothPageRoute(
+                      page: ScanningScreen(
+                        isRescan: true,
+                        scanType: isLocal ? 'local' : 'drive',
+                      ),
+                    ),
+                  );
+                },
+                icon: Icon(isLocal ? Icons.refresh_rounded : Icons.sync, size: 20),
+                label: Text(
+                  isLocal ? 'Scan Your Device' : 'Sync Google Drive',
+                  style: AppTypography.labelLg.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryContainer,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  elevation: 2,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
