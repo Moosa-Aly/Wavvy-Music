@@ -82,25 +82,31 @@ class MusicService extends ChangeNotifier {
     _genreMap = {};
     final tempGenreCounts = <String, int>{};
     
-    for (var song in allSongs) {
-      final genre = song.genre ?? 'Unknown';
-      _genreMap.putIfAbsent(genre, () => []).add(song);
+    // Build caches from the full combined library (local + Drive) so genres
+    // and artists are consistent no matter which source was scanned.
+    final songs = allSongs;
+    for (var song in songs) {
+      final genre = (song.genre ?? '').trim();
+      _genreMap.putIfAbsent(genre.isEmpty ? 'Unknown' : genre, () => []).add(song);
     }
     
-    for (final song in _localSongs) {
-      final genre = song.genre ?? 'Unknown';
-      if (genre.isNotEmpty && genre != 'Unknown') {
-        tempGenreCounts[genre] = (tempGenreCounts[genre] ?? 0) + 1;
-      }
+    for (final song in songs) {
+      final genre = (song.genre ?? '').trim();
+      if (genre.isEmpty) continue;
+      // Normalize to lowercase so "Pop", "pop" and "POP" aggregate into one
+      // entry (the home screen matches genre names case-insensitively).
+      final key = genre.toLowerCase();
+      if (key == 'unknown' || key == '<unknown>') continue;
+      tempGenreCounts[key] = (tempGenreCounts[key] ?? 0) + 1;
     }
     _cachedTopGenres = tempGenreCounts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
       
     final artistCounts = <String, int>{};
-    for (var song in _localSongs) {
-      if (song.artist.isNotEmpty && song.artist != '<unknown>' && song.artist != 'Unknown Artist') {
-        artistCounts[song.artist] = (artistCounts[song.artist] ?? 0) + 1;
-      }
+    for (var song in songs) {
+      final artist = song.artist.trim();
+      if (artist.isEmpty || artist == '<unknown>' || artist == 'Unknown Artist') continue;
+      artistCounts[artist] = (artistCounts[artist] ?? 0) + 1;
     }
     var sortedArtists = artistCounts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -165,8 +171,9 @@ class MusicService extends ChangeNotifier {
 
   List<app.SongModel> getSongsByGenre(String genre) {
     final searchName = genre.toLowerCase().replaceAll(RegExp(r'[-\s]'), '');
-    return localSongs.where((song) {
-      final songGenre = song.genre?.toLowerCase().replaceAll(RegExp(r'[-\s]'), '') ?? '';
+    // Search the combined library so Drive tracks also appear under genres.
+    return allSongs.where((song) {
+      final songGenre = song.genre?.trim().toLowerCase().replaceAll(RegExp(r'[-\s]'), '') ?? '';
       return songGenre == searchName || songGenre.contains(searchName);
     }).toList();
   }
@@ -313,7 +320,7 @@ class MusicService extends ChangeNotifier {
   // Statistics
   int getGenreTrackCount(String targetGenre) {
     int count = 0;
-    for (var song in _localSongs) {
+    for (var song in allSongs) {
       if (song.genre != null && song.genre!.toLowerCase().contains(targetGenre.toLowerCase())) {
         count++;
       }
@@ -378,6 +385,14 @@ class MusicService extends ChangeNotifier {
         _scanProgress = 'Error scanning local files.';
       } else {
         _scanProgress = 'Found $_scanCount tracks.';
+      }
+      // Rebuild genre/artist caches even if the scan partially failed so any
+      // recovered tracks (local + Drive restored from SQLite) still populate
+      // the home screen before notifyListeners() fires below.
+      try {
+        _recalculateCaches();
+      } catch (err) {
+        appLogger.e('Cache recalculation failed: $err');
       }
       notifyListeners();
     } finally {
@@ -547,11 +562,17 @@ class MusicService extends ChangeNotifier {
           _scanProgress = 'Synced $_scanCount tracks from Drive.';
         }
       }
-    } finally {
-      if (!silent) {
-        _isScanning = false;
-        notifyListeners();
+      // Rebuild caches from any recovered songs so the UI stays consistent.
+      try {
+        _recalculateCaches();
+      } catch (err) {
+        appLogger.e('Cache recalculation failed: $err');
       }
+    } finally {
+      // Always notify (even for silent background syncs) so refreshed
+      // genre/artist caches propagate to the home screen.
+      _isScanning = false;
+      notifyListeners();
     }
     return _scanCount;
   }
