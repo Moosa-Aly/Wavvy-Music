@@ -123,7 +123,7 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
           if (cachedProfile != null) {
             _userProfileModel = cachedProfile;
             _isLoading = false;
-            _needsProfileSetup = cachedProfile.username.isEmpty;
+            _needsProfileSetup = false;
             notifyListeners();
           }
 
@@ -200,9 +200,22 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
       appLogger.i('[Auth] Firestore profile fetch took ${stopwatch.elapsedMilliseconds}ms');
       if (profile != null) {
         _userProfileModel = profile;
-        _needsProfileSetup = profile.username.isEmpty;
+        _needsProfileSetup = false;
       } else {
-        _needsProfileSetup = true;
+        final autoProfile = UserProfile(
+          uid: user.uid,
+          email: user.email,
+          username: '',
+          displayName: (user.displayName?.trim().isNotEmpty == true)
+              ? user.displayName!
+              : (user.email?.split('@').first ?? 'Wavvy User'),
+          photoURL: user.photoURL,
+          bio: '',
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        );
+        await _profileService.createProfile(autoProfile);
+        markProfileSetupComplete(autoProfile);
       }
       notifyListeners();
     } catch (e) {
@@ -257,21 +270,32 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
         final prefs = await _getPrefs();
 
 
-        // Phase 4: Fetch profile (cache-first — fast path for returning users)
+        // Phase 4: Fetch or auto-create profile (cache-first — fast path for returning users)
         final phase4 = Stopwatch()..start();
         final cachedProfile = await _profileService.getCachedProfile(user.uid);
         if (cachedProfile != null) {
           _userProfileModel = cachedProfile;
-          _needsProfileSetup = cachedProfile.username.isEmpty;
+          _needsProfileSetup = false;
           notifyListeners();
           _fetchAndSyncProfile(user).catchError((_) {}); // fire-and-forget — background
         } else {
-          await _fetchAndSyncProfile(user).timeout(
-            const Duration(seconds: 3),
-            onTimeout: () => appLogger.w('Profile fetch timed out, will retry later'),
+          final autoProfile = UserProfile(
+            uid: user.uid,
+            email: user.email,
+            username: '',
+            displayName: (user.displayName?.trim().isNotEmpty == true)
+                ? user.displayName!
+                : (user.email?.split('@').first ?? 'Wavvy User'),
+            photoURL: user.photoURL,
+            bio: '',
+            createdAt: DateTime.now(),
+            updatedAt: DateTime.now(),
           );
+          await _profileService.createProfile(autoProfile);
+          markProfileSetupComplete(autoProfile);
+          _fetchAndSyncProfile(user).catchError((_) {});
         }
-        appLogger.i('[Auth] Phase 4 - Profile fetch (cache ${cachedProfile != null ? "hit" : "miss"}): ${phase4.elapsedMilliseconds}ms');
+        appLogger.i('[Auth] Phase 4 - Profile fetch/create (cache ${cachedProfile != null ? "hit" : "miss"}): ${phase4.elapsedMilliseconds}ms');
         
         _hasSkippedAuth = false;
         _isGoogleConnected = true;

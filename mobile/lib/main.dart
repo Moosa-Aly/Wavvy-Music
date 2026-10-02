@@ -16,7 +16,6 @@ import 'services/auth_service.dart';
 import 'services/music_service.dart';
 import 'services/settings_service.dart';
 import 'screens/login_screen.dart';
-import 'screens/profile_setup_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/main_shell.dart';
 import 'services/audio_player_service.dart';
@@ -197,10 +196,6 @@ class AuthGate extends StatelessWidget {
       }
 
       if (authService.hasSkippedAuth || authService.firebaseUser != null) {
-        if (!authService.hasSkippedAuth && authService.firebaseUser != null && authService.needsProfileSetup) {
-          return const ProfileSetupScreen(key: ValueKey('profile_setup'));
-        }
-
         if (authService.onboardingCompleted) {
           return const MainShell(key: ValueKey('main_shell'));
         } else {
