@@ -37,6 +37,7 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
   bool _hasSkippedAuth = false;
   bool _isLoading = true;
   bool _loginInProgress = false;
+  bool _isLoggingOut = false;
   bool _onboardingCompleted = false;
   bool _needsProfileSetup = false;
   bool _profileFetched = false;
@@ -52,6 +53,7 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
   bool get hasSkippedAuth => _hasSkippedAuth;
   bool get isLoading => _isLoading;
   bool get loginInProgress => _loginInProgress;
+  bool get isLoggingOut => _isLoggingOut;
   bool get onboardingCompleted => _onboardingCompleted;
   bool get needsProfileSetup => _needsProfileSetup;
   bool get isGoogleConnected => _isGoogleConnected;
@@ -398,7 +400,21 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  Future<void> resetSkippedAuth() async {
+    _hasSkippedAuth = false;
+    try {
+      final prefs = await _getPrefs();
+      await prefs.remove('wavvy_skip_auth');
+    } catch (e) {
+      appLogger.e('Failed to reset skip auth flag: $e');
+    }
+    notifyListeners();
+  }
+
   Future<void> logout() async {
+    if (_isLoggingOut) return;
+    _isLoggingOut = true;
+
     try {
       final prefs = await _getPrefs();
       
@@ -415,13 +431,18 @@ class AuthService extends ChangeNotifier with WidgetsBindingObserver {
       _onboardingCompleted = false;
       _needsProfileSetup = false;
       _profileFetched = false;
+      _isGoogleConnected = false;
       await prefs.remove('wavvy_skip_auth');
       await _secureStorage.delete(key: 'wavvy_drive_token');
       await prefs.remove('wavvy_onboarding_completed');
+      await prefs.remove('wavvy_has_logged_in');
+      await prefs.remove('wavvy_last_login_time');
       await _profileService.clearCachedProfile();
       notifyListeners();
     } catch (e) {
       appLogger.e('Logout failed: $e');
+    } finally {
+      _isLoggingOut = false;
     }
   }
 

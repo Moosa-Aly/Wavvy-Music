@@ -16,6 +16,12 @@ class OnboardingScreen extends StatefulWidget {
 }
 class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    precacheImage(const AssetImage('assets/images/logo.png'), context);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -37,15 +43,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           children: [
             // Secondary glow bottom-right
             Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment.bottomRight,
-                    radius: 1.2,
-                    colors: [
-                      AppColors.primaryContainer.withValues(alpha: 0.05),
-                      Colors.transparent,
-                    ],
+              child: RepaintBoundary(
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment.bottomRight,
+                      radius: 1.2,
+                      colors: [
+                        AppColors.primaryContainer.withValues(alpha: 0.05),
+                        Colors.transparent,
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -53,7 +61,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             
             LayoutBuilder(
               builder: (context, constraints) {
-                final mqHeight = MediaQuery.of(context).size.height;
+                final mqHeight = MediaQuery.sizeOf(context).height;
+                final viewPadding = MediaQuery.viewPaddingOf(context);
                 double scaleHeight = math.min(1.0, mqHeight / 800);
                 double scaleWidth = math.min(1.0, constraints.maxWidth / 390);
                 double scale = math.min(scaleHeight, scaleWidth);
@@ -64,12 +73,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       minHeight: mqHeight,
                     ),
                     child: IntrinsicHeight(
+                      child: RepaintBoundary(
                         child: Transform.scale(
                           scale: scale,
                           alignment: Alignment.center,
                           child: Column(
                             children: [
-                              SizedBox(height: 24 + MediaQuery.of(context).viewPadding.top),
+                              SizedBox(height: 24 + viewPadding.top),
                               // ─── Logo ─────────────────────────────
                               _buildLogo(),
                               
@@ -106,15 +116,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               ),
 
                               const Spacer(flex: 2),
-                              SizedBox(height: MediaQuery.of(context).viewPadding.bottom),
+                              SizedBox(height: viewPadding.bottom),
                             ],
                           ),
                         ),
                       ),
                     ),
-                  );
-                },
-              ),
+                  ),
+                );
+              },
+            ),
           ],
         ),
       ),
@@ -169,7 +180,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _buildActions(BuildContext context) {
-    final isConnected = Provider.of<AuthService>(context, listen: false).isGoogleConnected;
+    final isConnected = context.select<AuthService, bool>((s) => s.isGoogleConnected);
 
     return Column(
       children: [
@@ -431,15 +442,9 @@ class _VinylDiscState extends State<VinylDisc>
         child: Stack(
           alignment: Alignment.center,
           children: [
-            // Rotating Vinyl
-            AnimatedBuilder(
-              animation: _spinController,
-              builder: (_, child) {
-                return Transform.rotate(
-                  angle: _spinController.value * 2 * math.pi,
-                  child: child,
-                );
-              },
+            // Rotating Vinyl — GPU-composited RotationTransition avoiding per-frame layout/build passes
+            RotationTransition(
+              turns: _spinController,
               child: Container(
                 width: 226,
                 height: 226,

@@ -141,3 +141,52 @@ class CinematicPageRoute<T> extends SmoothPageRoute<T> {
   CinematicPageRoute({required super.page});
 }
 
+/// Luxury fade-through-black page transition for auth resets, logout, and login transitions.
+/// The outgoing screen smoothly dissolves into pure black, followed by the incoming screen
+/// revealing from pure black with GPU-composited layers and RepaintBoundary isolation.
+///
+/// Duration: 600ms with Curves.easeInOut.
+class FadeThroughBlackPageRoute<T> extends PageRouteBuilder<T> {
+  final Widget page;
+  final Duration duration;
+
+  FadeThroughBlackPageRoute({
+    required this.page,
+    this.duration = const Duration(milliseconds: 600),
+  }) : super(
+          opaque: false,
+          transitionDuration: duration,
+          reverseTransitionDuration: duration,
+          pageBuilder: (context, animation, secondaryAnimation) => page,
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            // First 40% of duration: dissolve outgoing screen into black curtain.
+            final fadeToBlack = CurvedAnimation(
+              parent: animation,
+              curve: const Interval(0.0, 0.4, curve: Curves.easeInOut),
+            );
+
+            // Last 60% of duration: reveal incoming screen from black curtain.
+            final fadeInContent = CurvedAnimation(
+              parent: animation,
+              curve: const Interval(0.4, 1.0, curve: Curves.easeInOut),
+            );
+
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                FadeTransition(
+                  opacity: fadeToBlack,
+                  child: const ColoredBox(color: Colors.black),
+                ),
+                RepaintBoundary(
+                  child: FadeTransition(
+                    opacity: fadeInContent,
+                    child: child,
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+}
+

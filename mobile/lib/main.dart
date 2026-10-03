@@ -123,7 +123,13 @@ void main() async {
         ),
         ChangeNotifierProxyProvider<AuthService, MusicService>(
           create: (context) => MusicService(Provider.of<AuthService>(context, listen: false)),
-          update: (context, auth, previous) => previous ?? MusicService(auth),
+          update: (context, auth, previous) {
+            final ms = previous ?? MusicService(auth);
+            if (auth.firebaseUser == null && !auth.hasSkippedAuth && !auth.isGoogleConnected) {
+              ms.onLogout();
+            }
+            return ms;
+          },
         ),
         ChangeNotifierProvider(create: (_) => SettingsService()),
         ChangeNotifierProxyProvider<AuthService, ListeningStatsService>(
@@ -210,6 +216,15 @@ class AuthGate extends StatelessWidget {
       duration: const Duration(milliseconds: 600),
       switchInCurve: Curves.easeOut,
       switchOutCurve: Curves.easeIn,
+      transitionBuilder: (child, animation) {
+        return RepaintBoundary(
+          child: FadeTransition(
+            key: ValueKey<Key?>(child.key),
+            opacity: animation,
+            child: child,
+          ),
+        );
+      },
       child: _buildCurrentScreen(),
     );
   }

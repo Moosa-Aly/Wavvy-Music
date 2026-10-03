@@ -10,6 +10,7 @@ import 'package:firebase_auth/firebase_auth.dart' show User;
 import '../services/auth_service.dart';
 import '../services/music_service.dart';
 import '../services/settings_service.dart';
+import '../services/audio_player_service.dart';
 import '../models/user_profile.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
@@ -1095,33 +1096,54 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   }
 
   void _showConnectGoogleSheet(BuildContext context) {
+    final authService = Provider.of<AuthService>(context, listen: false);
+    bool isConnecting = false;
+
     _showGlassSheet(
-      builder: (ctx) => GlassBottomSheet(
-        title: 'Connect Google Account',
-        icon: Icons.cloud_outlined,
-        description: 'Sign in with your Google account to sync your music library to the cloud.',
-        actions: [
-          GlassButton(
-            title: 'Connect with Google',
-            icon: Icons.login_rounded,
-            isPrimary: true,
-            onPressed: () {
-              Navigator.pop(ctx);
-              Navigator.pushAndRemoveUntil(
-                context,
-                FadePageRoute(page: const AuthGate()),
-                (route) => false,
-              );
-            },
-          ),
-          const SizedBox(height: 12),
-          GlassButton(
-            title: 'Cancel',
-            icon: Icons.close,
-            isSecondary: true,
-            onPressed: () => Navigator.pop(ctx),
-          ),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          return PopScope(
+            canPop: !isConnecting,
+            child: GlassBottomSheet(
+              title: 'Connect Google Account',
+              icon: Icons.cloud_outlined,
+              description: 'Sign in with your Google account to sync your music library to the cloud.',
+              actions: [
+                GlassButton(
+                  title: isConnecting ? 'Connecting...' : 'Connect with Google',
+                  icon: Icons.login_rounded,
+                  isPrimary: true,
+                  isLoading: isConnecting,
+                  onPressed: () async {
+                    if (isConnecting) return;
+                    setSheetState(() => isConnecting = true);
+                    Navigator.pop(sheetContext);
+                    await authService.resetSkippedAuth();
+                    if (context.mounted) {
+                      Navigator.of(context).pushAndRemoveUntil(
+                        FadeThroughBlackPageRoute(page: const AuthGate()),
+                        (route) => false,
+                      );
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                Opacity(
+                  opacity: isConnecting ? 0.4 : 1.0,
+                  child: GlassButton(
+                    title: 'Cancel',
+                    icon: Icons.close,
+                    isSecondary: true,
+                    onPressed: () {
+                      if (isConnecting) return;
+                      Navigator.pop(sheetContext);
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -1158,10 +1180,13 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     try {
                       await authService.logout();
                       if (context.mounted) {
+                        try {
+                          Provider.of<AudioPlayerService>(context, listen: false).pause();
+                        } catch (_) {}
                         Navigator.of(context).pushAndRemoveUntil(
-                          FadePageRoute(
+                          FadeThroughBlackPageRoute(
                             page: const AuthGate(),
-                            duration: const Duration(milliseconds: 500),
+                            duration: const Duration(milliseconds: 600),
                           ),
                           (route) => false,
                         );

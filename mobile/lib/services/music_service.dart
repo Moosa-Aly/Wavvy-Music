@@ -131,6 +131,7 @@ class MusicService extends ChangeNotifier {
   @override
   void dispose() {
     _syncTimer?.cancel();
+    _syncTimer = null;
     super.dispose();
   }
 
@@ -927,5 +928,22 @@ class MusicService extends ChangeNotifier {
 
     // Refresh Drive songs list after upload
     await scanGoogleDrive(silent: true);
+  }
+
+  /// Batch 6: Memory and cache cleanup upon logout.
+  /// Cancels active sync timers, wipes cached quota and Drive track lists,
+  /// and recalculates library caches for a pristine logged-out state.
+  void onLogout() {
+    _syncTimer?.cancel();
+    _syncTimer = null;
+    _cachedDriveQuota = null;
+    _driveQuotaCachedAt = null;
+    _driveSongs = [];
+    _isScanning = false;
+    _scanProgress = '';
+    _scanCount = 0;
+    _isUploadingToDrive = false;
+    _recalculateCaches();
+    _safeNotify();
   }
 }

@@ -7,11 +7,26 @@ import 'dart:math' as math;
 
 /// Premium Login - Luxury Redesign screen.
 /// Google Drive connect screen with large hero typography.
-class LoginScreen extends StatelessWidget {
+class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
   @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  bool _isSkipping = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    precacheImage(const AssetImage('assets/images/logo.png'), context);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final loginInProgress = context.select<AuthService, bool>((s) => s.loginInProgress);
+
     return Scaffold(
       extendBodyBehindAppBar: true,
       resizeToAvoidBottomInset: false,
@@ -33,15 +48,17 @@ class LoginScreen extends StatelessWidget {
           children: [
             // Secondary glow bottom-right
             Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment.bottomRight,
-                    radius: 1.2,
-                    colors: [
-                      AppColors.primaryContainer.withValues(alpha: 0.05),
-                      Colors.transparent,
-                    ],
+              child: RepaintBoundary(
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment.bottomRight,
+                      radius: 1.2,
+                      colors: [
+                        AppColors.primaryContainer.withValues(alpha: 0.05),
+                        Colors.transparent,
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -50,16 +67,18 @@ class LoginScreen extends StatelessWidget {
             // Main content
             LayoutBuilder(
               builder: (context, constraints) {
-                // Use MediaQuery's fixed height to prevent shaking when pulling down notification panel
-                final mqHeight = MediaQuery.of(context).size.height;
+                // Use MediaQuery.sizeOf to avoid rebuilds from unrelated media query changes
+                final mqHeight = MediaQuery.sizeOf(context).height;
+                final viewPadding = MediaQuery.viewPaddingOf(context);
                 double scale = math.min(1.0, constraints.maxWidth / 390);
 
                 return SingleChildScrollView(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
                       minHeight: mqHeight,
-                      ),
-                      child: IntrinsicHeight(
+                    ),
+                    child: IntrinsicHeight(
+                      child: RepaintBoundary(
                         child: Transform.scale(
                           scale: scale,
                           alignment: Alignment.center,
@@ -68,7 +87,7 @@ class LoginScreen extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                SizedBox(height: 72 + MediaQuery.of(context).viewPadding.top), // Notch safe
+                                SizedBox(height: 72 + viewPadding.top), // Notch safe
 
                                 // ─── Logo ──────────────────────────────
                                 _buildLogo(),
@@ -81,22 +100,23 @@ class LoginScreen extends StatelessWidget {
                                 const SizedBox(height: 140),
 
                                 // ─── CTAs (right below hero) ──────────
-                                _buildCTAs(context),
+                                _buildCTAs(context, inProgress: loginInProgress),
 
                                 const Spacer(flex: 1),
-                                SizedBox(height: MediaQuery.of(context).viewPadding.bottom),
+                                SizedBox(height: viewPadding.bottom),
                               ],
                             ),
                           ),
                         ),
                       ),
                     ),
-                  );
-                },
-              ),
+                  ),
+                );
+              },
+            ),
             
             // Luxury Loading Overlay
-            if (context.watch<AuthService>().loginInProgress)
+            if (loginInProgress)
               Positioned.fill(
                 child: Container(
                   color: AppColors.surfaceContainerLowest.withValues(alpha: 0.9),
@@ -186,10 +206,7 @@ class LoginScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildCTAs(BuildContext context) {
-    final authService = Provider.of<AuthService>(context);
-    final inProgress = authService.loginInProgress;
-
+  Widget _buildCTAs(BuildContext context, {required bool inProgress}) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Column(
@@ -200,7 +217,7 @@ class LoginScreen extends StatelessWidget {
                 ? null
                 : () async {
                     try {
-                      await authService.loginWithGoogle();
+                      await context.read<AuthService>().loginWithGoogle();
                     } catch (e) {
                       if (context.mounted) {
                         _showPremiumError(context, e.toString());
@@ -269,13 +286,18 @@ class LoginScreen extends StatelessWidget {
 
           // Secondary CTA - Skip for now
           GestureDetector(
-            onTap: inProgress
+            onTap: (inProgress || _isSkipping)
                 ? null
                 : () async {
-                    await authService.skipAuth();
+                    setState(() => _isSkipping = true);
+                    try {
+                      await context.read<AuthService>().skipAuth();
+                    } catch (e) {
+                      if (mounted) setState(() => _isSkipping = false);
+                    }
                   },
             child: Opacity(
-              opacity: inProgress ? 0.5 : 1.0,
+              opacity: (inProgress || _isSkipping) ? 0.5 : 1.0,
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
