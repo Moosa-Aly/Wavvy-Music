@@ -233,9 +233,9 @@ class _SplashLoadingScreenState extends State<SplashLoadingScreen>
   static const Color _splashBackground = Color(0xFF0C0C0C);
 
   // Native splash logo size in dp.
-  // Source image is 256 px; flutter_native_splash generates density buckets
-  // (mdpi 64 px, hdpi 96 px, … xxxhdpi 256 px) → 64 logical dp on every device.
-  static const double _nativeLogoSize = 64.0;
+  // Source image is 384 px; flutter_native_splash generates density buckets
+  // (mdpi 96 px, hdpi 144 px, … xxxhdpi 384 px) → 96 logical dp on every device.
+  static const double _nativeLogoSize = 96.0;
 
   @override
   void initState() {
@@ -284,12 +284,13 @@ class _SplashLoadingScreenState extends State<SplashLoadingScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _splashBackground,
-      body: Center(
+      body: Align(
+        alignment: const Alignment(0, -0.05),
         child: AnimatedBuilder(
           animation: _controller,
           builder: (context, child) {
             return Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Transform.scale(
                   scale: _logoScaleAnimation.value,

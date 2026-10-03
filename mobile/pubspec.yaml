@@ -76,7 +76,7 @@ dev_dependencies:
 
 flutter_native_splash:
   color: "#0C0C0C"
-  image: assets/images/logo.png
+  image: assets/images/splash_logo.png
   android: true
   ios: true
 
