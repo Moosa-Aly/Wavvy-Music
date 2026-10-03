@@ -211,6 +211,11 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   }
 
   Widget _buildHeader() {
+    final firebaseUser = context.select<AuthService, User?>((s) => s.firebaseUser);
+    final hasSkippedAuth = context.select<AuthService, bool>((s) => s.hasSkippedAuth);
+    final isGoogleConnected = context.select<AuthService, bool>((s) => s.isGoogleConnected);
+    final isGuest = firebaseUser == null || hasSkippedAuth || !isGoogleConnected;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -223,7 +228,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         ),
         const SizedBox(height: 12),
         Text(
-          'Your profile is synced from your Google account.',
+          isGuest
+              ? 'You\'re browsing as a guest. Sign in with Google to sync.'
+              : 'Your profile is synced from your Google account.',
           style: AppTypography.bodyLg.copyWith(
             color: AppColors.onSurfaceVariant,
           ),
@@ -235,8 +242,16 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   Widget _buildUserInfo(BuildContext context) {
     final userProfile = context.select<AuthService, UserProfile?>((s) => s.userProfileModel);
     final firebaseUser = context.select<AuthService, User?>((s) => s.firebaseUser);
-    final displayName = userProfile?.displayName ?? firebaseUser?.displayName ?? 'Google Account';
-    final email = userProfile?.email ?? firebaseUser?.email ?? 'Not connected';
+    final hasSkippedAuth = context.select<AuthService, bool>((s) => s.hasSkippedAuth);
+    final isGoogleConnected = context.select<AuthService, bool>((s) => s.isGoogleConnected);
+    final isGuest = firebaseUser == null || hasSkippedAuth || !isGoogleConnected;
+
+    final displayName = isGuest
+        ? 'Guest'
+        : (userProfile?.displayName ?? firebaseUser?.displayName ?? 'Google Account');
+    final email = isGuest
+        ? 'Gmail not connected'
+        : (userProfile?.email ?? firebaseUser?.email ?? 'Not connected');
 
     final double paddingValue = ResponsiveUtils.isSmallPhone(context) ? 16.0 : 24.0;
     return Container(
@@ -296,7 +311,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.mail_outline, size: ResponsiveUtils.scale(context, 14.0), color: AppColors.onSurfaceVariant),
+              Icon(isGuest ? Icons.person_off : Icons.mail_outline, size: ResponsiveUtils.scale(context, 14.0), color: AppColors.onSurfaceVariant),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
@@ -317,19 +332,29 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               vertical: ResponsiveUtils.scale(context, 6.0),
             ),
             decoration: BoxDecoration(
-              color: AppColors.primaryContainer.withValues(alpha: 0.1),
+              color: isGuest
+                  ? Colors.white.withValues(alpha: 0.05)
+                  : AppColors.primaryContainer.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: AppColors.primaryContainer.withValues(alpha: 0.2)),
+              border: Border.all(
+                color: isGuest
+                    ? Colors.white.withValues(alpha: 0.1)
+                    : AppColors.primaryContainer.withValues(alpha: 0.2),
+              ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.verified_user, size: ResponsiveUtils.scale(context, 12.0), color: AppColors.primaryContainer),
+                Icon(
+                  isGuest ? Icons.person_outline : Icons.verified_user,
+                  size: ResponsiveUtils.scale(context, 12.0),
+                  color: isGuest ? AppColors.onSurfaceVariant : AppColors.primaryContainer,
+                ),
                 const SizedBox(width: 6),
                 Text(
-                  'SYNCED FROM GOOGLE ACCOUNT',
+                  isGuest ? 'GUEST MODE' : 'SYNCED FROM GOOGLE ACCOUNT',
                   style: AppTypography.labelSm.copyWith(
-                    color: AppColors.primaryContainer,
+                    color: isGuest ? AppColors.onSurfaceVariant : AppColors.primaryContainer,
                     fontWeight: FontWeight.bold,
                     fontSize: ResponsiveUtils.scale(context, 10.0),
                     letterSpacing: 1.0,
