@@ -62,12 +62,14 @@ class MusicService extends ChangeNotifier {
   Future<void> _loadSongsFromDb() async {
     try {
       final songs = await DatabaseHelper.instance.getAllSongs();
+      appLogger.i('SQLite load: ${songs.length} total songs from database');
       _localSongs = songs.where((s) => s.source == app.SongSource.local).toList();
       _driveSongs = songs.where((s) => s.source == app.SongSource.googleDrive).toList();
+      appLogger.i('SQLite load: ${_localSongs.length} local, ${_driveSongs.length} drive songs');
       _recalculateCaches();
       notifyListeners();
-    } catch (e) {
-      appLogger.e('Error loading songs from database: $e');
+    } catch (e, stackTrace) {
+      appLogger.e('Error loading songs from database: $e\n$stackTrace');
     }
   }
 
@@ -362,6 +364,7 @@ class MusicService extends ChangeNotifier {
       
       // Save to SQLite for persistence across restarts
       await DatabaseHelper.instance.insertSongs(_localSongs);
+      appLogger.i('SQLite persist: saved ${_localSongs.length} local songs to database');
       
       // If Drive songs are not in memory, restore them from SQLite
       if (_driveSongs.isEmpty) {
@@ -532,6 +535,7 @@ class MusicService extends ChangeNotifier {
 
       // Save to SQLite
       await DatabaseHelper.instance.insertSongs(_driveSongs);
+      appLogger.i('SQLite persist: saved ${_driveSongs.length} drive songs to database');
 
       // Load local songs from database so that the combined library is available
       final allDbSongs = await DatabaseHelper.instance.getAllSongs();

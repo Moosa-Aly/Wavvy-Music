@@ -4,6 +4,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter/foundation.dart';
 import '../models/song_model.dart';
 import '../models/listening_session.dart';
+import '../utils/logger.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
@@ -23,7 +24,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -43,7 +44,11 @@ CREATE TABLE songs (
   source INTEGER NOT NULL,
   driveFileId TEXT,
   isDownloaded INTEGER NOT NULL,
-  playableUrl TEXT
+  playableUrl TEXT,
+  createdAt INTEGER,
+  updatedAt INTEGER,
+  playCount INTEGER DEFAULT 0,
+  lastPlayedAt INTEGER
 )
 ''');
 
@@ -106,37 +111,62 @@ CREATE TABLE daily_stats (
 )
 ''');
     }
+
+    if (oldVersion < 3) {
+      // Add columns that SongModel.toMap() produces but were missing from the
+      // original schema — this was the root cause of songs not persisting after
+      // app restart (sqflite silently rejected inserts with unknown columns).
+      await db.execute('ALTER TABLE songs ADD COLUMN createdAt INTEGER');
+      await db.execute('ALTER TABLE songs ADD COLUMN updatedAt INTEGER');
+      await db.execute('ALTER TABLE songs ADD COLUMN playCount INTEGER DEFAULT 0');
+      await db.execute('ALTER TABLE songs ADD COLUMN lastPlayedAt INTEGER');
+    }
   }
 
   Future<void> insertOrUpdateSong(SongModel song) async {
     if (kIsWeb) return;
-    final db = await instance.database;
-    await db.insert(
-      'songs',
-      song.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-  }
-
-  Future<void> insertSongs(List<SongModel> songs) async {
-    if (kIsWeb) return;
-    final db = await instance.database;
-    Batch batch = db.batch();
-    for (var song in songs) {
-      batch.insert(
+    try {
+      final db = await instance.database;
+      await db.insert(
         'songs',
         song.toMap(),
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
+    } catch (e) {
+      appLogger.e('DatabaseHelper.insertOrUpdateSong failed for id=${song.id}: $e');
     }
-    await batch.commit(noResult: true);
+  }
+
+  Future<void> insertSongs(List<SongModel> songs) async {
+    if (kIsWeb) return;
+    try {
+      final db = await instance.database;
+      Batch batch = db.batch();
+      for (var song in songs) {
+        batch.insert(
+          'songs',
+          song.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+      appLogger.i('DatabaseHelper.insertSongs: batch-inserted ${songs.length} songs');
+    } catch (e) {
+      appLogger.e('DatabaseHelper.insertSongs failed for ${songs.length} songs: $e');
+    }
   }
 
   Future<List<SongModel>> getAllSongs() async {
     if (kIsWeb) return [];
-    final db = await instance.database;
-    final result = await db.query('songs');
-    return result.map((json) => SongModel.fromMap(json)).toList();
+    try {
+      final db = await instance.database;
+      final result = await db.query('songs');
+      appLogger.i('DatabaseHelper.getAllSongs: ${result.length} rows from SQLite');
+      return result.map((json) => SongModel.fromMap(json)).toList();
+    } catch (e) {
+      appLogger.e('DatabaseHelper.getAllSongs failed: $e');
+      return [];
+    }
   }
 
   Future<void> updateSongMetadata(String id, String title, String artist, String? genre) async {
