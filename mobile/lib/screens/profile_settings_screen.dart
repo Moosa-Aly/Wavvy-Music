@@ -34,6 +34,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   int _driveLimit = 0;
   bool _isFetchingDrive = false;
   bool _isDriveConnecting = false;
+  bool _isLoggingOut = false;
 
   // Batch 2 Fix 4: Use ValueNotifier to avoid rebuilding the entire widget
   // tree when the profile image loads. Only the avatar circle subscribes.
@@ -209,6 +210,15 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                       ],
                     ),
                   ),
+                ),
+              ),
+
+            // Batch 4 Fix 3: Fade-to-black overlay during logout to prevent any
+            // flash of the logged-out profile screen in the background.
+            if (_isLoggingOut)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: Colors.black.withValues(alpha: 0.85),
                 ),
               ),
           ],
@@ -1068,9 +1078,23 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     );
   }
 
-  void _showConnectGoogleSheet(BuildContext context) {
-    GlassBottomSheet.show(
+  /// Batch 4 Fix 5: Reusable helper that de-duplicates glass bottom sheet boilerplate,
+  /// integrating spring physics, GPU-composited blur, and system UI restoration.
+  Future<T?> _showGlassSheet<T>({
+    required WidgetBuilder builder,
+    bool isDismissible = true,
+    bool enableDrag = true,
+  }) {
+    return GlassBottomSheet.show<T>(
       context: context,
+      builder: builder,
+      isDismissible: isDismissible,
+      enableDrag: enableDrag,
+    );
+  }
+
+  void _showConnectGoogleSheet(BuildContext context) {
+    _showGlassSheet(
       builder: (ctx) => GlassBottomSheet(
         title: 'Connect Google Account',
         icon: Icons.cloud_outlined,
@@ -1084,7 +1108,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               Navigator.pop(ctx);
               Navigator.pushAndRemoveUntil(
                 context,
-                SmoothPageRoute(page: const AuthGate()),
+                FadePageRoute(page: const AuthGate()),
                 (route) => false,
               );
             },
@@ -1103,46 +1127,82 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
   void _showLogoutSheet(BuildContext context) {
     final authService = Provider.of<AuthService>(context, listen: false);
-    FocusScope.of(context).unfocus();
-    SystemChannels.textInput.invokeMethod('TextInput.hide');
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      elevation: 0,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-      builder: (ctx) => GlassBottomSheet(title: 'Log Out?',
-        icon: Icons.logout_rounded,
-        description: 'You will be signed out of your Wavvy account on this device.',
-        actions: [
-          GlassButton(title: 'Cancel',
-            icon: Icons.close,
-            onPressed: () => Navigator.pop(ctx),
-            isDestructive: false,
-          ),
-          const SizedBox(height: 12),
-          GlassButton(title: 'Log Out',
-            icon: Icons.exit_to_app,
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await authService.logout();
-              if (context.mounted) {
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(builder: (_) => const AuthGate()),
-                  (route) => false,
-                );
-              }
-            },
-            isDestructive: true,
-          ),
-        ],
+    bool isLoggingOut = false;
+
+    _showGlassSheet(
+      builder: (ctx) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          return PopScope(
+            canPop: !isLoggingOut,
+            child: GlassBottomSheet(
+              title: isLoggingOut ? 'Logging Out...' : 'Log Out?',
+              icon: isLoggingOut ? Icons.hourglass_top_rounded : Icons.logout_rounded,
+              iconColor: Colors.redAccent,
+              description: isLoggingOut
+                  ? 'Clearing session and securing your music library...'
+                  : 'You will be signed out of your Wavvy account on this device.',
+              actions: [
+                GlassButton(
+                  title: isLoggingOut ? 'Logging Out...' : 'Log Out',
+                  icon: Icons.exit_to_app,
+                  isDestructive: true,
+                  isLoading: isLoggingOut,
+                  onPressed: () async {
+                    if (isLoggingOut) return;
+                    setSheetState(() => isLoggingOut = true);
+                    if (mounted) {
+                      setState(() => _isLoggingOut = true);
+                    }
+
+                    try {
+                      await authService.logout();
+                      if (context.mounted) {
+                        Navigator.of(context).pushAndRemoveUntil(
+                          FadePageRoute(
+                            page: const AuthGate(),
+                            duration: const Duration(milliseconds: 500),
+                          ),
+                          (route) => false,
+                        );
+                      }
+                    } catch (e, stack) {
+                      appLogger.e('Error during logout', error: e, stackTrace: stack);
+                      if (mounted) {
+                        setState(() => _isLoggingOut = false);
+                      }
+                      if (sheetContext.mounted) {
+                        setSheetState(() => isLoggingOut = false);
+                      }
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Failed to log out: $e'),
+                            backgroundColor: Colors.redAccent,
+                          ),
+                        );
+                      }
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                Opacity(
+                  opacity: isLoggingOut ? 0.4 : 1.0,
+                  child: GlassButton(
+                    title: 'Cancel',
+                    icon: Icons.close,
+                    isSecondary: true,
+                    onPressed: () {
+                      if (isLoggingOut) return;
+                      Navigator.pop(sheetContext);
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
-    ).then((_) {
-      FocusScope.of(context).unfocus();
-      SystemChannels.textInput.invokeMethod('TextInput.hide');
-      SystemUiHelper.setCustomImmersiveMode();
-    });
+    );
   }
 
   Widget _buildLogoBranding() {

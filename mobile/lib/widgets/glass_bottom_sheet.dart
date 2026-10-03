@@ -43,6 +43,7 @@ class GlassBottomSheet extends StatelessWidget {
   final String? description;
   final List<Widget> actions;
   final double blurSigma;
+  final Color? iconColor;
 
   const GlassBottomSheet({
     super.key,
@@ -51,6 +52,7 @@ class GlassBottomSheet extends StatelessWidget {
     this.description,
     required this.actions,
     this.blurSigma = 12.0,
+    this.iconColor,
   });
 
   /// Helper to show a luxury glass bottom sheet with smooth spring physics, custom 
@@ -102,6 +104,8 @@ class GlassBottomSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Color accentColor = iconColor ?? AppColors.primaryContainer;
+
     return RepaintBoundary(
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
@@ -156,18 +160,18 @@ class GlassBottomSheet extends StatelessWidget {
                   width: 72,
                   height: 72,
                   decoration: BoxDecoration(
-                    color: AppColors.primaryContainer.withValues(alpha: 0.1),
+                    color: accentColor.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.primaryContainer.withValues(alpha: 0.2), width: 1.5),
+                    border: Border.all(color: accentColor.withValues(alpha: 0.2), width: 1.5),
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.primaryContainer.withValues(alpha: 0.2),
+                        color: accentColor.withValues(alpha: 0.2),
                         blurRadius: 20,
                         spreadRadius: 5,
                       ),
                     ],
                   ),
-                  child: Icon(icon, color: AppColors.primaryContainer, size: 36),
+                  child: Icon(icon, color: accentColor, size: 36),
                 ),
                 const SizedBox(height: 24),
                 
@@ -208,6 +212,7 @@ class GlassButton extends StatefulWidget {
   final bool isDestructive;
   final bool isPrimary;
   final bool isSecondary;
+  final bool isLoading;
   final Color? customColor;
 
   const GlassButton({
@@ -218,6 +223,7 @@ class GlassButton extends StatefulWidget {
     this.isDestructive = false,
     this.isPrimary = false,
     this.isSecondary = false,
+    this.isLoading = false,
     this.customColor,
   });
 
@@ -253,15 +259,18 @@ class _GlassButtonState extends State<GlassButton> with SingleTickerProviderStat
   }
 
   void _onTapDown(TapDownDetails details) {
+    if (widget.isLoading) return;
     _scaleController.forward();
   }
 
   void _onTapUp(TapUpDetails details) {
+    if (widget.isLoading) return;
     _scaleController.reverse();
     widget.onPressed();
   }
 
   void _onTapCancel() {
+    if (widget.isLoading) return;
     _scaleController.reverse();
   }
 
@@ -278,7 +287,13 @@ class _GlassButtonState extends State<GlassButton> with SingleTickerProviderStat
       iconColor = Colors.redAccent;
       backgroundColor = Colors.redAccent.withValues(alpha: 0.15);
       border = Border.all(color: Colors.redAccent.withValues(alpha: 0.3));
-      boxShadow = [];
+      boxShadow = [
+        BoxShadow(
+          color: Colors.redAccent.withValues(alpha: 0.25),
+          blurRadius: 16,
+          offset: const Offset(0, 4),
+        ),
+      ];
     } else if (widget.isPrimary) {
       textColor = Colors.white;
       iconColor = Colors.white;
@@ -315,9 +330,9 @@ class _GlassButtonState extends State<GlassButton> with SingleTickerProviderStat
     }
 
     return GestureDetector(
-      onTapDown: _onTapDown,
-      onTapUp: _onTapUp,
-      onTapCancel: _onTapCancel,
+      onTapDown: widget.isLoading ? null : _onTapDown,
+      onTapUp: widget.isLoading ? null : _onTapUp,
+      onTapCancel: widget.isLoading ? null : _onTapCancel,
       behavior: HitTestBehavior.opaque,
       child: RepaintBoundary(
         child: ScaleTransition(
@@ -333,7 +348,17 @@ class _GlassButtonState extends State<GlassButton> with SingleTickerProviderStat
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(widget.icon, color: iconColor, size: 22),
+                if (widget.isLoading)
+                  SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      valueColor: AlwaysStoppedAnimation<Color>(textColor),
+                    ),
+                  )
+                else
+                  Icon(widget.icon, color: iconColor, size: 22),
                 const SizedBox(width: 12),
                 Text(
                   widget.title,
