@@ -105,7 +105,39 @@ class SmoothPageRoute<T> extends PageRouteBuilder<T> {
         );
 }
 
+/// Luxury fade page transition.
+/// Provides a smooth, composited crossfade transition between routes.
+class FadePageRoute<T> extends PageRouteBuilder<T> {
+  final Widget page;
+  final Duration duration;
+
+  FadePageRoute({
+    required this.page,
+    this.duration = const Duration(milliseconds: 400),
+  }) : super(
+          transitionDuration: duration,
+          reverseTransitionDuration: duration,
+          pageBuilder: (context, animation, secondaryAnimation) => page,
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            return RepaintBoundary(
+              child: FadeTransition(
+                opacity: CurvedAnimation(
+                  parent: animation,
+                  curve: Curves.easeOutCubic,
+                  reverseCurve: Curves.easeInCubic,
+                ),
+                child: child,
+              ),
+            );
+          },
+        );
+}
+
+/// Alias mapping for backward compatibility.
+typedef FadeRoute<T> = FadePageRoute<T>;
+
 /// Alias mapping for backward compatibility. Now utilizes the same ultimate premium transition.
 class CinematicPageRoute<T> extends SmoothPageRoute<T> {
   CinematicPageRoute({required super.page});
 }
+

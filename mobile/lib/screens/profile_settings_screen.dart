@@ -1069,45 +1069,36 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   }
 
   void _showConnectGoogleSheet(BuildContext context) {
-    FocusScope.of(context).unfocus();
-    SystemChannels.textInput.invokeMethod('TextInput.hide');
-    showModalBottomSheet(
+    GlassBottomSheet.show(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      elevation: 0,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
       builder: (ctx) => GlassBottomSheet(
         title: 'Connect Google Account',
         icon: Icons.cloud_outlined,
         description: 'Sign in with your Google account to sync your music library to the cloud.',
         actions: [
           GlassButton(
-            title: 'Cancel',
-            icon: Icons.close,
-            onPressed: () => Navigator.pop(ctx),
-            isDestructive: false,
-          ),
-          const SizedBox(height: 12),
-          GlassButton(
             title: 'Connect with Google',
             icon: Icons.login_rounded,
+            isPrimary: true,
             onPressed: () {
               Navigator.pop(ctx);
               Navigator.pushAndRemoveUntil(
                 context,
-                MaterialPageRoute(builder: (_) => const AuthGate()),
+                SmoothPageRoute(page: const AuthGate()),
                 (route) => false,
               );
             },
           ),
+          const SizedBox(height: 12),
+          GlassButton(
+            title: 'Cancel',
+            icon: Icons.close,
+            isSecondary: true,
+            onPressed: () => Navigator.pop(ctx),
+          ),
         ],
       ),
-    ).then((_) {
-      FocusScope.of(context).unfocus();
-      SystemChannels.textInput.invokeMethod('TextInput.hide');
-      SystemUiHelper.setCustomImmersiveMode();
-    });
+    );
   }
 
   void _showLogoutSheet(BuildContext context) {
