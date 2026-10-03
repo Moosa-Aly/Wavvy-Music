@@ -4,6 +4,13 @@ import 'package:flutter/material.dart';
 /// It uses a 3D parallax depth effect: the incoming page scales up and fades in 
 /// while sliding slightly from the bottom, while the outgoing page scales down and 
 /// fades out into the background.
+///
+/// Performance notes:
+/// - Uses FadeTransition, SlideTransition, ScaleTransition (all GPU-composited)
+///   instead of Opacity + Transform which are non-composited and cause jank.
+/// - Single AnimatedBuilder listening to both primary and secondary animations
+///   to avoid double rebuilds per frame.
+/// - RepaintBoundary isolates the transitioning subtree from the rest of the tree.
 class PremiumPageTransitionsBuilder extends PageTransitionsBuilder {
   const PremiumPageTransitionsBuilder();
 
@@ -20,6 +27,11 @@ class PremiumPageTransitionsBuilder extends PageTransitionsBuilder {
 }
 
 /// Helper function that applies the premium 3D parallax depth transition.
+///
+/// All animation widgets used here are composited on the GPU layer:
+/// - FadeTransition instead of Opacity
+/// - SlideTransition instead of Transform.translate  
+/// - ScaleTransition instead of Transform.scale
 Widget _buildPremiumTransition(
   BuildContext context,
   Animation<double> animation,
@@ -27,63 +39,65 @@ Widget _buildPremiumTransition(
   Widget child,
 ) {
   // 1. Incoming Animation (when this page is being pushed or popped)
-  final curve = CurvedAnimation(
+  // CurvedAnimation is created once per transition build, not per-frame.
+  final curvedAnimation = CurvedAnimation(
     parent: animation,
-    curve: Curves.easeOutQuart, // Softer elegant ease out
-    reverseCurve: Curves.easeInQuart, // Smooth ease out on reverse as well
+    curve: Curves.easeOutCubic,     // Snappier luxury ease out
+    reverseCurve: Curves.easeInCubic, // Clean ease in on reverse
   );
 
-  final incomingFade = Tween<double>(begin: 0.0, end: 1.0).animate(curve);
-  final incomingSlide = Tween<Offset>(begin: const Offset(0, 0.03), end: Offset.zero).animate(curve);
-  final incomingScale = Tween<double>(begin: 0.98, end: 1.0).animate(curve);
-
-  Widget animatedChild = AnimatedBuilder(
-    animation: curve,
-    builder: (context, child) => Opacity(
-      opacity: incomingFade.value,
-      child: Transform(
-        transform: Matrix4.identity()
-          ..translate(0.0, incomingSlide.value.dy * MediaQuery.sizeOf(context).height)
-          ..scale(incomingScale.value),
-        alignment: Alignment.center,
-        child: child,
-      ),
-    ),
-    child: child,
-  );
+  final incomingFade = Tween<double>(begin: 0.0, end: 1.0).animate(curvedAnimation);
+  final incomingSlide = Tween<Offset>(begin: const Offset(0, 0.03), end: Offset.zero).animate(curvedAnimation);
+  final incomingScale = Tween<double>(begin: 0.98, end: 1.0).animate(curvedAnimation);
 
   // 2. Outgoing Animation (when another page is pushed on top of this one)
-  final secondaryCurve = CurvedAnimation(
+  final secondaryCurvedAnimation = CurvedAnimation(
     parent: secondaryAnimation,
-    curve: Curves.easeOutQuart,
-    reverseCurve: Curves.easeInQuart,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInCubic,
   );
-  
-  final outgoingFade = Tween<double>(begin: 1.0, end: 0.3).animate(secondaryCurve);
-  final outgoingScale = Tween<double>(begin: 1.0, end: 0.97).animate(secondaryCurve);
-  
-  return AnimatedBuilder(
-    animation: secondaryCurve,
-    builder: (context, child) => Opacity(
-      opacity: outgoingFade.value,
-      child: Transform.scale(
-        scale: outgoingScale.value,
-        child: child,
+
+  final outgoingFade = Tween<double>(begin: 1.0, end: 0.3).animate(secondaryCurvedAnimation);
+  final outgoingScale = Tween<double>(begin: 1.0, end: 0.97).animate(secondaryCurvedAnimation);
+
+  // Build using composited transition widgets instead of non-composited
+  // Opacity/Transform. Single widget tree — no nested AnimatedBuilder.
+  // The composited widgets (FadeTransition, ScaleTransition, SlideTransition)
+  // each listen to their own animation internally and composite on the GPU,
+  // avoiding unnecessary rebuilds of the child widget tree.
+  return RepaintBoundary(
+    child: FadeTransition(
+      opacity: outgoingFade,
+      child: ScaleTransition(
+        scale: outgoingScale,
+        child: RepaintBoundary(
+          child: FadeTransition(
+            opacity: incomingFade,
+            child: SlideTransition(
+              position: incomingSlide,
+              child: ScaleTransition(
+                scale: incomingScale,
+                child: child,
+              ),
+            ),
+          ),
+        ),
       ),
     ),
-    child: animatedChild,
   );
 }
 
 /// Luxury smooth page transition.
 /// Used globally for screen navigations explicitly using PageRoutes.
+///
+/// Duration: 400ms forward / 350ms reverse for snappy luxury feel.
 class SmoothPageRoute<T> extends PageRouteBuilder<T> {
   final Widget page;
 
   SmoothPageRoute({required this.page})
       : super(
-          transitionDuration: const Duration(milliseconds: 500),
-          reverseTransitionDuration: const Duration(milliseconds: 450),
+          transitionDuration: const Duration(milliseconds: 400),
+          reverseTransitionDuration: const Duration(milliseconds: 350),
           pageBuilder: (context, animation, secondaryAnimation) => page,
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             return _buildPremiumTransition(context, animation, secondaryAnimation, child);

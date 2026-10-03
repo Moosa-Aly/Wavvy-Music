@@ -40,10 +40,32 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   @override
   void initState() {
     super.initState();
+    // Defer all data loading until the route transition animation completes.
+    // Calling setState() during the entry animation causes jitter because it
+    // triggers layout recalculation mid-transition.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future.microtask(() {
-        if (mounted) _initData();
-      });
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      if (route?.animation != null) {
+        // Wait for the push animation to fully complete before loading data
+        void statusListener(AnimationStatus status) {
+          if (status == AnimationStatus.completed) {
+            route!.animation!.removeStatusListener(statusListener);
+            if (mounted) _initData();
+          }
+        }
+        if (route!.animation!.isCompleted) {
+          // Already completed (e.g., no animation), load immediately
+          _initData();
+        } else {
+          route.animation!.addStatusListener(statusListener);
+        }
+      } else {
+        // Fallback: let the transition settle before loading
+        Future.delayed(const Duration(milliseconds: 500), () {
+          if (mounted) _initData();
+        });
+      }
     });
   }
 
@@ -184,23 +206,25 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
           },
         ),
       ],
-      flexibleSpace: ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.black.withValues(alpha: 0.9),
-                  Colors.black.withValues(alpha: 0.7),
-                ],
-              ),
-              border: Border(
-                bottom: BorderSide(
-                  color: AppColors.primaryContainer.withValues(alpha: 0.1),
-                  width: 1,
+      flexibleSpace: RepaintBoundary(
+        child: ClipRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.9),
+                    Colors.black.withValues(alpha: 0.7),
+                  ],
+                ),
+                border: Border(
+                  bottom: BorderSide(
+                    color: AppColors.primaryContainer.withValues(alpha: 0.1),
+                    width: 1,
+                  ),
                 ),
               ),
             ),
