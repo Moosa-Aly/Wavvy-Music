@@ -35,11 +35,18 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   bool _isFetchingDrive = false;
   bool _isDriveConnecting = false;
 
-  ImageProvider? _profileImageProvider;
+  // Batch 2 Fix 4: Use ValueNotifier to avoid rebuilding the entire widget
+  // tree when the profile image loads. Only the avatar circle subscribes.
+  final ValueNotifier<ImageProvider?> _profileImageNotifier = ValueNotifier<ImageProvider?>(null);
 
   @override
   void initState() {
     super.initState();
+    // Batch 2 Fix 2: Precache the logo asset so it's ready when _buildLogoBranding paints
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      precacheImage(const AssetImage('assets/images/logo.png'), context);
+    });
     // Defer all data loading until the route transition animation completes.
     // Calling setState() during the entry animation causes jitter because it
     // triggers layout recalculation mid-transition.
@@ -69,16 +76,22 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     });
   }
 
+  @override
+  void dispose() {
+    _profileImageNotifier.dispose();
+    super.dispose();
+  }
+
   void _initData() {
     final authService = Provider.of<AuthService>(context, listen: false);
     final userProfile = authService.userProfileModel;
     if (userProfile != null && userProfile.photoURL != null) {
       if (userProfile.photoURL!.startsWith('file://')) {
-        _profileImageProvider = FileImage(File(userProfile.photoURL!.replaceFirst('file://', '')));
+        _profileImageNotifier.value = FileImage(File(userProfile.photoURL!.replaceFirst('file://', '')));
       } else {
-        _profileImageProvider = CachedNetworkImageProvider(userProfile.photoURL!.replaceAll('=s96-c', '=s400-c'));
+        _profileImageNotifier.value = CachedNetworkImageProvider(userProfile.photoURL!.replaceAll('=s96-c', '=s400-c'));
       }
-      setState(() {});
+      // No setState() needed — the ValueListenableBuilder on the avatar handles it
     }
 
     _fetchDriveData();
@@ -102,10 +115,19 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Batch 2 Fix 1: Hoist all context.select() calls into the parent build()
+    // method. Previously each section builder independently called 3–4 selectors,
+    // causing redundant listener overhead and re-evaluation.
     final firebaseUser = context.select<AuthService, User?>((s) => s.firebaseUser);
     final hasSkippedAuth = context.select<AuthService, bool>((s) => s.hasSkippedAuth);
     final isGoogleConnected = context.select<AuthService, bool>((s) => s.isGoogleConnected);
+    final userProfile = context.select<AuthService, UserProfile?>((s) => s.userProfileModel);
     final isGuest = firebaseUser == null || hasSkippedAuth || !isGoogleConnected;
+
+    // Batch 2 Fix 3: Cache scale factor once per build instead of calling
+    // ResponsiveUtils.scale() 20+ times (each call does MediaQuery.sizeOf lookup).
+    final double scaleFactor = ResponsiveUtils.scaleFactor(context);
+    final bool isSmall = ResponsiveUtils.isSmallPhone(context);
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -126,17 +148,39 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                   padding: EdgeInsets.only(left: 20.0, right: 20.0, top: 32.0, bottom: 48.0 + MediaQuery.of(context).viewPadding.bottom),
                   sliver: SliverList(
                     delegate: SliverChildListDelegate([
-                      _buildHeader(),
+                      _buildHeader(isGuest: isGuest),
                       const SizedBox(height: 32),
-                      _buildUserInfo(context),
+                      _buildUserInfo(
+                        context,
+                        userProfile: userProfile,
+                        firebaseUser: firebaseUser,
+                        isGuest: isGuest,
+                        scaleFactor: scaleFactor,
+                        isSmall: isSmall,
+                      ),
                       const SizedBox(height: 32),
-                      _buildCloudStorage(context),
+                      // Batch 2 Fix 5: Wrap below-fold sections in RepaintBoundary
+                      // to isolate them from scroll-driven repaints.
+                      RepaintBoundary(
+                        child: _buildCloudStorage(
+                          context,
+                          userProfile: userProfile,
+                          firebaseUser: firebaseUser,
+                          isGuest: isGuest,
+                          isSmall: isSmall,
+                          scaleFactor: scaleFactor,
+                        ),
+                      ),
                       const SizedBox(height: 32),
                       if (!isGuest) ...[
-                        _buildCloudSync(context),
+                        RepaintBoundary(
+                          child: _buildCloudSync(context, scaleFactor: scaleFactor, isSmall: isSmall),
+                        ),
                         const SizedBox(height: 32),
                       ],
-                      _buildActiveSessions(context),
+                      RepaintBoundary(
+                        child: _buildActiveSessions(context, scaleFactor: scaleFactor, isSmall: isSmall),
+                      ),
                       const SizedBox(height: 48),
                       _buildLogoBranding(),
                     ]),
@@ -145,24 +189,24 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               ],
             ),
 
+            // Batch 2 Fix 9: Simplified connecting overlay — uses a plain
+            // semi-transparent color fill instead of a full-screen BackdropFilter
+            // that re-blurs the entire widget tree every frame.
             if (_isDriveConnecting)
               Positioned.fill(
-                child: Container(
-                  color: Colors.black.withValues(alpha: 0.6),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const CircularProgressIndicator(color: AppColors.primaryContainer),
-                          const SizedBox(height: 16),
-                          Text(
-                            'Loading Profile...',
-                            style: AppTypography.titleMd.copyWith(color: Colors.white),
-                          ),
-                        ],
-                      ),
+                child: ColoredBox(
+                  color: Colors.black.withValues(alpha: 0.7),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const CircularProgressIndicator(color: AppColors.primaryContainer),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Loading Profile...',
+                          style: AppTypography.titleMd.copyWith(color: Colors.white),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -234,12 +278,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     );
   }
 
-  Widget _buildHeader() {
-    final firebaseUser = context.select<AuthService, User?>((s) => s.firebaseUser);
-    final hasSkippedAuth = context.select<AuthService, bool>((s) => s.hasSkippedAuth);
-    final isGoogleConnected = context.select<AuthService, bool>((s) => s.isGoogleConnected);
-    final isGuest = firebaseUser == null || hasSkippedAuth || !isGoogleConnected;
-
+  // Batch 2 Fix 1: Accept pre-computed values from parent build() instead of
+  // independently calling 3 context.select() calls that duplicate parent selectors.
+  Widget _buildHeader({required bool isGuest}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -263,13 +304,18 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     );
   }
 
-  Widget _buildUserInfo(BuildContext context) {
-    final userProfile = context.select<AuthService, UserProfile?>((s) => s.userProfileModel);
-    final firebaseUser = context.select<AuthService, User?>((s) => s.firebaseUser);
-    final hasSkippedAuth = context.select<AuthService, bool>((s) => s.hasSkippedAuth);
-    final isGoogleConnected = context.select<AuthService, bool>((s) => s.isGoogleConnected);
-    final isGuest = firebaseUser == null || hasSkippedAuth || !isGoogleConnected;
-
+  // Batch 2 Fix 1: Accept pre-computed values from parent build().
+  // Batch 2 Fix 3: Use pre-cached scaleFactor instead of calling ResponsiveUtils.scale() repeatedly.
+  // Batch 2 Fix 4: Avatar uses ValueListenableBuilder for targeted rebuilds.
+  // Batch 2 Fix 8: Shadow container wrapped in RepaintBoundary.
+  Widget _buildUserInfo(
+    BuildContext context, {
+    required UserProfile? userProfile,
+    required User? firebaseUser,
+    required bool isGuest,
+    required double scaleFactor,
+    required bool isSmall,
+  }) {
     final displayName = isGuest
         ? 'Guest'
         : (userProfile?.displayName ?? firebaseUser?.displayName ?? 'Google Account');
@@ -277,7 +323,18 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         ? 'Gmail not connected'
         : (userProfile?.email ?? firebaseUser?.email ?? 'Not connected');
 
-    final double paddingValue = ResponsiveUtils.isSmallPhone(context) ? 16.0 : 24.0;
+    final double paddingValue = isSmall ? 16.0 : 24.0;
+    // Pre-compute scaled values once using the cached scaleFactor
+    final double avatarSize = 128.0 * scaleFactor;
+    final double iconSize = 64.0 * scaleFactor;
+    final double nameSize = 22.0 * scaleFactor;
+    final double emailIconSize = 14.0 * scaleFactor;
+    final double emailFontSize = 14.0 * scaleFactor;
+    final double badgePadH = 12.0 * scaleFactor;
+    final double badgePadV = 6.0 * scaleFactor;
+    final double badgeIconSize = 12.0 * scaleFactor;
+    final double badgeFontSize = 10.0 * scaleFactor;
+
     return Container(
       padding: EdgeInsets.all(paddingValue),
       decoration: BoxDecoration(
@@ -286,37 +343,47 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       ),
       child: Column(
         children: [
-          Container(
-            width: ResponsiveUtils.scale(context, 128.0),
-            height: ResponsiveUtils.scale(context, 128.0),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: AppColors.surfaceContainerHighest,
-              border: Border.all(
-                color: AppColors.outlineVariant.withValues(alpha: 0.3),
-                width: 1,
-              ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.black45,
-                  blurRadius: 20,
-                  offset: Offset(0, 10),
-                ),
-              ],
-              image: _profileImageProvider != null
-                  ? DecorationImage(
-                      image: _profileImageProvider!,
-                      fit: BoxFit.cover,
-                    )
-                  : null,
+          // Batch 2 Fix 4: Only the avatar rebuilds when the image loads
+          // via ValueListenableBuilder, not the entire widget tree.
+          // Batch 2 Fix 8: RepaintBoundary isolates the shadow from scroll repaints.
+          RepaintBoundary(
+            child: ValueListenableBuilder<ImageProvider?>(
+              valueListenable: _profileImageNotifier,
+              builder: (context, imageProvider, _) {
+                return Container(
+                  width: avatarSize,
+                  height: avatarSize,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.surfaceContainerHighest,
+                    border: Border.all(
+                      color: AppColors.outlineVariant.withValues(alpha: 0.3),
+                      width: 1,
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Colors.black45,
+                        blurRadius: 20,
+                        offset: Offset(0, 10),
+                      ),
+                    ],
+                    image: imageProvider != null
+                        ? DecorationImage(
+                            image: imageProvider,
+                            fit: BoxFit.cover,
+                          )
+                        : null,
+                  ),
+                  child: imageProvider == null
+                      ? Icon(
+                          Icons.person,
+                          size: iconSize,
+                          color: AppColors.onSurfaceVariant,
+                        )
+                      : null,
+                );
+              },
             ),
-            child: _profileImageProvider == null
-                ? Icon(
-                    Icons.person,
-                    size: ResponsiveUtils.scale(context, 64.0),
-                    color: AppColors.onSurfaceVariant,
-                  )
-                : null,
           ),
           const SizedBox(height: 20),
           Text(
@@ -324,7 +391,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             style: AppTypography.titleLg.copyWith(
               color: Colors.white,
               fontWeight: FontWeight.bold,
-              fontSize: ResponsiveUtils.scale(context, 22.0),
+              fontSize: nameSize,
             ),
             textAlign: TextAlign.center,
             maxLines: 1,
@@ -335,14 +402,14 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(isGuest ? Icons.person_off : Icons.mail_outline, size: ResponsiveUtils.scale(context, 14.0), color: AppColors.onSurfaceVariant),
+              Icon(isGuest ? Icons.person_off : Icons.mail_outline, size: emailIconSize, color: AppColors.onSurfaceVariant),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
                   email,
                   style: AppTypography.bodyMd.copyWith(
                     color: AppColors.onSurfaceVariant,
-                    fontSize: ResponsiveUtils.scale(context, 14.0),
+                    fontSize: emailFontSize,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -352,8 +419,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
           const SizedBox(height: 16),
           Container(
             padding: EdgeInsets.symmetric(
-              horizontal: ResponsiveUtils.scale(context, 12.0),
-              vertical: ResponsiveUtils.scale(context, 6.0),
+              horizontal: badgePadH,
+              vertical: badgePadV,
             ),
             decoration: BoxDecoration(
               color: isGuest
@@ -371,7 +438,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               children: [
                 Icon(
                   isGuest ? Icons.person_outline : Icons.verified_user,
-                  size: ResponsiveUtils.scale(context, 12.0),
+                  size: badgeIconSize,
                   color: isGuest ? AppColors.onSurfaceVariant : AppColors.primaryContainer,
                 ),
                 const SizedBox(width: 6),
@@ -380,7 +447,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                   style: AppTypography.labelSm.copyWith(
                     color: isGuest ? AppColors.onSurfaceVariant : AppColors.primaryContainer,
                     fontWeight: FontWeight.bold,
-                    fontSize: ResponsiveUtils.scale(context, 10.0),
+                    fontSize: badgeFontSize,
                     letterSpacing: 1.0,
                   ),
                 ),
@@ -392,20 +459,37 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     );
   }
 
-  Widget _buildCloudStorage(BuildContext context) {
-    final double paddingValue = ResponsiveUtils.isSmallPhone(context) ? 16.0 : 24.0;
-    final userProfile = context.select<AuthService, UserProfile?>((s) => s.userProfileModel);
+  // Batch 2 Fix 1: Accept pre-computed values from parent build().
+  // Batch 2 Fix 3: Use pre-cached scaleFactor.
+  // Batch 2 Fix 8: Wrap shadow containers in RepaintBoundary.
+  Widget _buildCloudStorage(
+    BuildContext context, {
+    required UserProfile? userProfile,
+    required User? firebaseUser,
+    required bool isGuest,
+    required bool isSmall,
+    required double scaleFactor,
+  }) {
+    final double paddingValue = isSmall ? 16.0 : 24.0;
+    // isScanning is legitimately needed here as a separate selector since
+    // it comes from MusicService, not AuthService — keep this one.
     final isScanning = context.select<MusicService, bool>((s) => s.isScanning);
-    final firebaseUser = context.select<AuthService, User?>((s) => s.firebaseUser);
-    final hasSkippedAuth = context.select<AuthService, bool>((s) => s.hasSkippedAuth);
-    final isGoogleConnected = context.select<AuthService, bool>((s) => s.isGoogleConnected);
     final email = userProfile?.email ?? 'Not connected';
-    final isGuest = firebaseUser == null || hasSkippedAuth || !isGoogleConnected;
 
     // Convert bytes to GB
     final usageGb = _driveLimit > 0 ? (_driveUsage / (1024 * 1024 * 1024)).toStringAsFixed(2) : '0.00';
     final limitGb = _driveLimit > 0 ? (_driveLimit / (1024 * 1024 * 1024)).toStringAsFixed(2) : '15.00';
     final progress = _driveLimit > 0 ? (_driveUsage / _driveLimit).clamp(0.0, 1.0) : 0.0;
+
+    // Pre-compute scaled values
+    final double iconSize16 = 16.0 * scaleFactor;
+    final double gapSize8 = 8.0 * scaleFactor;
+    final double fontSize13 = 13.0 * scaleFactor;
+    final double padH10 = 10.0 * scaleFactor;
+    final double padV4 = 4.0 * scaleFactor;
+    final double fontSize11 = 11.0 * scaleFactor;
+    final double gapHeight12 = 12.0 * scaleFactor;
+    final double barHeight8 = 8.0 * scaleFactor;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -487,23 +571,26 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                   children: [
                     Row(
                       children: [
-                        Container(
-                          width: 56,
-                          height: 56,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF1A1A1A),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Colors.black26,
-                                blurRadius: 4,
-                                offset: Offset(0, 2),
-                                blurStyle: BlurStyle.inner,
-                              )
-                            ],
+                        // Batch 2 Fix 8: Isolate boxShadow from scroll repaints
+                        RepaintBoundary(
+                          child: Container(
+                            width: 56,
+                            height: 56,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1A1A1A),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Colors.black26,
+                                  blurRadius: 4,
+                                  offset: Offset(0, 2),
+                                  blurStyle: BlurStyle.inner,
+                                )
+                              ],
+                            ),
+                            child: const Icon(Icons.cloud, color: Colors.white, size: 28), // Simplified icon
                           ),
-                          child: const Icon(Icons.cloud, color: Colors.white, size: 28), // Simplified icon
                         ),
                         const SizedBox(width: 20),
                         Expanded(
@@ -539,22 +626,22 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.pie_chart_rounded, size: ResponsiveUtils.scale(context, 16.0), color: AppColors.primaryContainer),
-                            SizedBox(width: ResponsiveUtils.scale(context, 8.0)),
+                            Icon(Icons.pie_chart_rounded, size: iconSize16, color: AppColors.primaryContainer),
+                            SizedBox(width: gapSize8),
                             Text(
                               'Storage',
                               style: AppTypography.labelLg.copyWith(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w600,
-                                fontSize: ResponsiveUtils.scale(context, 13.0),
+                                fontSize: fontSize13,
                               ),
                             ),
                           ],
                         ),
                         Container(
                           padding: EdgeInsets.symmetric(
-                            horizontal: ResponsiveUtils.scale(context, 10.0),
-                            vertical: ResponsiveUtils.scale(context, 4.0),
+                            horizontal: padH10,
+                            vertical: padV4,
                           ),
                           decoration: BoxDecoration(
                             color: AppColors.primaryContainer.withValues(alpha: 0.1),
@@ -566,19 +653,19 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                             style: AppTypography.labelSm.copyWith(
                               color: AppColors.primaryContainer,
                               fontWeight: FontWeight.bold,
-                              fontSize: ResponsiveUtils.scale(context, 11.0),
+                              fontSize: fontSize11,
                               letterSpacing: 0.3,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    SizedBox(height: ResponsiveUtils.scale(context, 12.0)),
+                    SizedBox(height: gapHeight12),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(999),
                       child: LinearProgressIndicator(
                         value: progress,
-                        minHeight: ResponsiveUtils.scale(context, 8.0),
+                        minHeight: barHeight8,
                         backgroundColor: const Color(0xFF1A1A1A),
                         valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primaryContainer),
                       ),
@@ -603,7 +690,10 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     );
   }
 
-  Widget _buildCloudSync(BuildContext context) {
+  // Batch 2 Fix 3: Accept pre-cached isSmall/scaleFactor.
+  // SettingsService and MusicService selectors are kept here since they are
+  // distinct providers that aren't hoisted to build().
+  Widget _buildCloudSync(BuildContext context, {required double scaleFactor, required bool isSmall}) {
     final autoUpload = context.select<SettingsService, bool>((s) => s.autoUpload);
     final syncFrequency = context.select<SettingsService, String>((s) => s.syncFrequency);
     final isScanning = context.select<MusicService, bool>((s) => s.isScanning);
@@ -616,7 +706,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         _buildSectionTitle('Cloud Sync', 'Control how your library syncs with Google Drive.'),
         const SizedBox(height: 16),
         Container(
-          padding: EdgeInsets.all(ResponsiveUtils.isSmallPhone(context) ? 16.0 : 24.0),
+          padding: EdgeInsets.all(isSmall ? 16.0 : 24.0),
           decoration: BoxDecoration(
             color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(24),
@@ -818,9 +908,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     );
   }
 
-  Widget _buildActiveSessions(BuildContext context) {
-    final double paddingValue = ResponsiveUtils.isSmallPhone(context) ? 16.0 : 24.0;
-    final bool isSmall = ResponsiveUtils.isSmallPhone(context);
+  // Batch 2 Fix 3: Accept pre-cached isSmall/scaleFactor.
+  Widget _buildActiveSessions(BuildContext context, {required double scaleFactor, required bool isSmall}) {
+    final double paddingValue = isSmall ? 16.0 : 24.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -837,16 +927,16 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildActiveSessionInfo(context),
+                    _buildActiveSessionInfo(context, scaleFactor: scaleFactor),
                     const SizedBox(height: 16),
-                    _buildActiveSessionLogOutButton(context),
+                    _buildActiveSessionLogOutButton(context, scaleFactor: scaleFactor),
                   ],
                 )
               : Row(
                   children: [
-                    Expanded(child: _buildActiveSessionInfo(context)),
+                    Expanded(child: _buildActiveSessionInfo(context, scaleFactor: scaleFactor)),
                     const SizedBox(width: 12),
-                    _buildActiveSessionLogOutButton(context),
+                    _buildActiveSessionLogOutButton(context, scaleFactor: scaleFactor),
                   ],
                 ),
         ),
@@ -888,7 +978,8 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     }
   }
 
-  Widget _buildActiveSessionInfo(BuildContext context) {
+  // Batch 2 Fix 3: Accept pre-cached scaleFactor.
+  Widget _buildActiveSessionInfo(BuildContext context, {required double scaleFactor}) {
     return Row(
             children: [
               Container(
@@ -915,7 +1006,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                           style: AppTypography.titleMd.copyWith(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
-                            fontSize: ResponsiveUtils.scale(context, 16.0),
+                            fontSize: 16.0 * scaleFactor,
                           ),
                         ),
                         Container(
@@ -929,7 +1020,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                             'CURRENT',
                             style: AppTypography.labelSm.copyWith(
                               color: AppColors.primaryContainer,
-                              fontSize: ResponsiveUtils.scale(context, 10.0),
+                              fontSize: 10.0 * scaleFactor,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -941,7 +1032,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                       context.select<AuthService, String?>((s) => s.userProfileModel?.email) ?? 'No email is connected',
                       style: AppTypography.bodyMd.copyWith(
                         color: AppColors.onSurfaceVariant,
-                        fontSize: ResponsiveUtils.scale(context, 14.0),
+                        fontSize: 14.0 * scaleFactor,
                       ),
                       overflow: TextOverflow.ellipsis,
                       maxLines: 1,
@@ -953,14 +1044,15 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
           );
   }
 
-  Widget _buildActiveSessionLogOutButton(BuildContext context) {
+  // Batch 2 Fix 3: Accept pre-cached scaleFactor.
+  Widget _buildActiveSessionLogOutButton(BuildContext context, {required double scaleFactor}) {
     return OutlinedButton(
       onPressed: () => _showLogoutSheet(context),
       style: OutlinedButton.styleFrom(
         side: BorderSide(color: AppColors.primaryContainer.withValues(alpha: 0.3)),
         padding: EdgeInsets.symmetric(
-            horizontal: ResponsiveUtils.scale(context, 24.0), 
-            vertical: ResponsiveUtils.scale(context, 12.0)
+            horizontal: 24.0 * scaleFactor, 
+            vertical: 12.0 * scaleFactor
         ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       ),
@@ -969,7 +1061,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         style: AppTypography.labelSm.copyWith(
           color: AppColors.primaryContainer,
           fontWeight: FontWeight.bold,
-          fontSize: ResponsiveUtils.scale(context, 12.0),
+          fontSize: 12.0 * scaleFactor,
           letterSpacing: 1.0,
         ),
       ),

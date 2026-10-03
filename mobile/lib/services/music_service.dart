@@ -30,6 +30,12 @@ class MusicService extends ChangeNotifier {
   String _uploadStatusText = '';
   Timer? _syncTimer;
 
+  // Drive storage quota cache — avoids redundant API calls when navigating
+  // back to the profile screen. TTL: 5 minutes.
+  Map<String, dynamic>? _cachedDriveQuota;
+  DateTime? _driveQuotaCachedAt;
+  static const _driveQuotaCacheTtl = Duration(minutes: 5);
+
   // Metadata overrides and download status tracking
   Map<String, Map<String, String>> _metadataOverrides = {};
   final Set<String> _downloadingSongIds = {};
@@ -598,7 +604,15 @@ class MusicService extends ChangeNotifier {
     return _scanCount;
   }
 
-  Future<Map<String, dynamic>> fetchDriveStorage() async {
+  Future<Map<String, dynamic>> fetchDriveStorage({bool forceRefresh = false}) async {
+    // Return cached quota if within TTL and not force-refreshing
+    if (!forceRefresh &&
+        _cachedDriveQuota != null &&
+        _driveQuotaCachedAt != null &&
+        DateTime.now().difference(_driveQuotaCachedAt!) < _driveQuotaCacheTtl) {
+      return _cachedDriveQuota!;
+    }
+
     final token = await _authService.getDriveToken(promptLogin: false);
     if (token == null) return {'usage': '0', 'limit': '0'};
 
@@ -610,7 +624,10 @@ class MusicService extends ChangeNotifier {
 
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
-      return data['storageQuota'] as Map<String, dynamic>;
+      final quota = data['storageQuota'] as Map<String, dynamic>;
+      _cachedDriveQuota = quota;
+      _driveQuotaCachedAt = DateTime.now();
+      return quota;
     } else {
       throw Exception('Failed to fetch storage info: ${response.body}');
     }
