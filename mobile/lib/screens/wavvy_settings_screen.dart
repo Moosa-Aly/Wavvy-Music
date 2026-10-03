@@ -1,9 +1,7 @@
 import 'dart:ui';
 import 'dart:async';
 import 'dart:io';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import '../theme/app_colors.dart';
@@ -12,14 +10,19 @@ import '../theme/responsive_utils.dart';
 import '../services/music_service.dart';
 import '../services/settings_service.dart';
 import '../services/audio_player_service.dart';
-import '../main.dart';
+import '../utils/page_transitions.dart';
 import 'profile_settings_screen.dart';
 import 'smart_fixer_screen.dart';
 import '../widgets/wavvy_background.dart';
 import '../widgets/glass_bottom_sheet.dart';
 
 class WavvySettingsScreen extends StatefulWidget {
-  const WavvySettingsScreen({super.key});
+  final bool openedFromProfile;
+
+  const WavvySettingsScreen({
+    super.key,
+    this.openedFromProfile = false,
+  });
 
   @override
   State<WavvySettingsScreen> createState() => _WavvySettingsScreenState();
@@ -65,7 +68,9 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Cache responsive layout metrics once per build to eliminate repeated MediaQuery lookups
     final scaleFactor = ResponsiveUtils.scaleFactor(context);
+    final isSmall = ResponsiveUtils.isSmallPhone(context);
     
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -75,7 +80,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
         glowAlignment: Alignment.topRight,
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
-          cacheExtent: 500,
+          cacheExtent: 500.0,
           slivers: [
             _buildAppBar(context),
             SliverPadding(
@@ -94,19 +99,19 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                     case 1:
                       return SizedBox(height: 32.0 * scaleFactor);
                     case 2:
-                      return _buildPlaybackEngine(context, scaleFactor);
+                      return _buildPlaybackEngine(context, scaleFactor, isSmall);
                     case 3:
                       return SizedBox(height: 32.0 * scaleFactor);
                     case 4:
-                      return _buildLocalLibrary(context, scaleFactor);
+                      return _buildLocalLibrary(context, scaleFactor, isSmall);
                     case 5:
                       return SizedBox(height: 32.0 * scaleFactor);
                     case 6:
-                      return _buildPrivacy(context, scaleFactor);
+                      return _buildPrivacy(context, scaleFactor, isSmall);
                     case 7:
                       return SizedBox(height: 32.0 * scaleFactor);
                     case 8:
-                      return _buildApp(context, scaleFactor);
+                      return _buildApp(context, scaleFactor, isSmall);
                     default:
                       return const SizedBox.shrink();
                   }
@@ -140,6 +145,10 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
           fontSize: 24.0,
         ),
       ),
+      actions: const [
+        // Balances the 48dp leading IconButton for true title centering across all screen sizes
+        SizedBox(width: 48),
+      ],
       flexibleSpace: RepaintBoundary(
         child: ClipRect(
           child: BackdropFilter(
@@ -162,33 +171,35 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
   }
 
   Widget _buildHeader(BuildContext context, double scaleFactor) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'WAVVY SETTINGS',
-          style: AppTypography.labelSm.copyWith(
-            color: AppColors.primaryContainer,
-            letterSpacing: 2.0,
+    return RepaintBoundary(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'WAVVY SETTINGS',
+            style: AppTypography.labelSm.copyWith(
+              color: AppColors.primaryContainer,
+              letterSpacing: 2.0,
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'Settings',
-          style: AppTypography.displayLg.copyWith(
-            color: AppColors.onSurface,
-            fontSize: 36.0 * scaleFactor,
+          const SizedBox(height: 12),
+          Text(
+            'Settings',
+            style: AppTypography.displayLg.copyWith(
+              color: AppColors.onSurface,
+              fontSize: 36.0 * scaleFactor,
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Customize your playback, library, sync, and app preferences.',
-          style: AppTypography.bodyLg.copyWith(
-            color: AppColors.onSurfaceVariant,
-            fontSize: 16.0 * scaleFactor,
+          const SizedBox(height: 8),
+          Text(
+            'Customize your playback, library, sync, and app preferences.',
+            style: AppTypography.bodyLg.copyWith(
+              color: AppColors.onSurfaceVariant,
+              fontSize: 16.0 * scaleFactor,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -212,8 +223,8 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
     );
   }
 
-  Widget _buildCard(BuildContext context, {required List<Widget> children, required double scaleFactor}) {
-    final double paddingValue = ResponsiveUtils.isSmallPhone(context) ? 16.0 : 24.0;
+  Widget _buildCard(BuildContext context, {required List<Widget> children, required double scaleFactor, required bool isSmall}) {
+    final double paddingValue = isSmall ? 16.0 : 24.0;
     return RepaintBoundary(
       child: Container(
         padding: EdgeInsets.all(paddingValue),
@@ -265,6 +276,13 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
   Widget _buildSliderRow(
       BuildContext context, String label, double initialValue, double min, double max, String suffix, ValueChanged<double> onSaved, double scaleFactor) {
     double localValue = initialValue;
+    final sliderTheme = SliderTheme.of(context).copyWith(
+      activeTrackColor: AppColors.primaryContainer,
+      inactiveTrackColor: AppColors.surfaceVariant,
+      thumbColor: AppColors.primaryContainer,
+      trackHeight: 4.0,
+      overlayShape: SliderComponentShape.noOverlay,
+    );
     return StatefulBuilder(
       builder: (context, setState) {
         return Column(
@@ -290,13 +308,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
             ),
             const SizedBox(height: 8),
             SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                activeTrackColor: AppColors.primaryContainer,
-                inactiveTrackColor: AppColors.surfaceVariant,
-                thumbColor: AppColors.primaryContainer,
-                trackHeight: 4.0,
-                overlayShape: SliderComponentShape.noOverlay,
-              ),
+              data: sliderTheme,
               child: Slider(
                 value: localValue,
                 min: min,
@@ -425,64 +437,44 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
 
 
   void _showTermsSheet(BuildContext context) {
-    showModalBottomSheet(
+    GlassBottomSheet.show(
       context: context,
-      backgroundColor: AppColors.surfaceCard,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(
-          top: 24, left: 24, right: 24,
-          bottom: MediaQuery.of(context).viewPadding.bottom + 16,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Terms and Conditions', style: AppTypography.titleMd.copyWith(color: AppColors.onSurface)),
-            const SizedBox(height: 16),
-            const Text('These are the terms and conditions for using Wavvy Music. By using the app you agree to these terms.', style: TextStyle(color: AppColors.onSurfaceVariant)),
-            const SizedBox(height: 24),
-            Center(
-              child: TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Close', style: TextStyle(color: AppColors.primaryContainer)),
-              ),
-            ),
-          ],
-        ),
+      builder: (ctx) => GlassBottomSheet(
+        title: 'Terms and Conditions',
+        icon: Icons.description_outlined,
+        description: 'These are the terms and conditions for using Wavvy Music. By using the app you agree to these terms.',
+        actions: [
+          GlassButton(
+            title: 'Close',
+            icon: Icons.close,
+            isPrimary: true,
+            onPressed: () => Navigator.pop(ctx),
+          ),
+        ],
       ),
     );
   }
 
   void _showPrivacySheet(BuildContext context) {
-    showModalBottomSheet(
+    GlassBottomSheet.show(
       context: context,
-      backgroundColor: AppColors.surfaceCard,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(
-          top: 24, left: 24, right: 24,
-          bottom: MediaQuery.of(context).viewPadding.bottom + 16,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Privacy Policy', style: AppTypography.titleMd.copyWith(color: AppColors.onSurface)),
-            const SizedBox(height: 16),
-            const Text('We value your privacy. We do not sell your personal data.', style: TextStyle(color: AppColors.onSurfaceVariant)),
-            const SizedBox(height: 24),
-            Center(
-              child: TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Close', style: TextStyle(color: AppColors.primaryContainer)),
-              ),
-            ),
-          ],
-        ),
+      builder: (ctx) => GlassBottomSheet(
+        title: 'Privacy Policy',
+        icon: Icons.shield_outlined,
+        description: 'We value your privacy. We do not sell your personal data.',
+        actions: [
+          GlassButton(
+            title: 'Close',
+            icon: Icons.close,
+            isPrimary: true,
+            onPressed: () => Navigator.pop(ctx),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildPlaybackEngine(BuildContext context, double scaleFactor) {
+  Widget _buildPlaybackEngine(BuildContext context, double scaleFactor, bool isSmall) {
     return Selector<SettingsService, ({String quality, double volume, double crossfadeTransition, bool crossfade, bool gaplessPlayback, bool volumeNormalization, bool monoAudio})>(
       selector: (_, s) => (
         quality: s.audioQuality,
@@ -503,6 +495,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
               _buildCard(
                 context,
                 scaleFactor: scaleFactor,
+                isSmall: isSmall,
                 children: [
                   _buildLuxuryDropdown(
                     context,
@@ -539,23 +532,26 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
     );
   }
 
-  Widget _buildLocalLibrary(BuildContext context, double scaleFactor) {
-    final music = context.read<MusicService>();
-    final localCount = context.select<MusicService, int>((m) => m.localSongs.length);
-    final totalBytes = context.select<MusicService, int>((m) => m.localLibrarySizeBytes);
-    final String storageName = 'Device Storage';
+  Widget _buildLocalLibrary(BuildContext context, double scaleFactor, bool isSmall) {
+    return Selector<MusicService, ({int count, int bytes})>(
+      selector: (_, m) => (count: m.localSongs.length, bytes: m.localLibrarySizeBytes),
+      builder: (context, data, _) {
+        final music = context.read<MusicService>();
+        final localCount = data.count;
+        final totalBytes = data.bytes;
+        const String storageName = 'Device Storage';
 
-    final double totalLibraryMB = totalBytes / (1024 * 1024);
+        final double totalLibraryMB = totalBytes / (1024 * 1024);
 
-    final String usedStorage = totalLibraryMB >= 1
-        ? '${totalLibraryMB.toStringAsFixed(1)} MB'
-        : '${(totalBytes / 1024).toStringAsFixed(0)} KB';
-    final String freeStorage = localCount > 0 ? '$localCount tracks' : 'Empty';
+        final String usedStorage = totalLibraryMB >= 1
+            ? '${totalLibraryMB.toStringAsFixed(1)} MB'
+            : '${(totalBytes / 1024).toStringAsFixed(0)} KB';
+        final String freeStorage = localCount > 0 ? '$localCount tracks' : 'Empty';
 
-    final double maxMb = totalLibraryMB > 0 ? totalLibraryMB * 2 : 100;
-    double widthFactor = (totalLibraryMB / maxMb).clamp(0.0, 1.0);
+        final double maxMb = totalLibraryMB > 0 ? totalLibraryMB * 2 : 100;
+        final double widthFactor = (totalLibraryMB / maxMb).clamp(0.0, 1.0);
 
-    return RepaintBoundary(
+        return RepaintBoundary(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -563,6 +559,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
               _buildCard(
                 context,
                 scaleFactor: scaleFactor,
+                isSmall: isSmall,
                 children: [
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -606,7 +603,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                       child: Container(
                         decoration: BoxDecoration(
                           color: AppColors.primaryContainer,
-                      borderRadius: BorderRadius.circular(999),
+                          borderRadius: BorderRadius.circular(999),
                         ),
                       ),
                     ),
@@ -643,7 +640,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                         onPressed: () {
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (_) => const SmartFixerScreen()),
+                            SmoothPageRoute(page: const SmartFixerScreen()),
                           );
                         },
                         icon: const Icon(Icons.auto_fix_high_rounded, size: 18, color: AppColors.primary),
@@ -651,7 +648,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.primary,
                           backgroundColor: AppColors.surfaceVariant,
-                          side: BorderSide(color: AppColors.primary.withOpacity(0.3)),
+                          side: BorderSide(color: AppColors.primary.withValues(alpha: 0.3)),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                         ),
                       ),
@@ -680,9 +677,11 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
             ],
           ),
         );
+      },
+    );
   }
 
-  Widget _buildPrivacy(BuildContext context, double scaleFactor) {
+  Widget _buildPrivacy(BuildContext context, double scaleFactor, bool isSmall) {
     return Selector<SettingsService, bool>(
       selector: (_, s) => s.recentlyPlayed,
       builder: (context, recentlyPlayed, _) {
@@ -695,6 +694,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
               _buildCard(
                 context,
                 scaleFactor: scaleFactor,
+                isSmall: isSmall,
                 children: [
                   _buildToggleRow(context, 'Show Recently Played', recentlyPlayed, (val) => settings.setRecentlyPlayed(val), scaleFactor),
                 ],
@@ -706,7 +706,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
     );
   }
 
-  Widget _buildApp(BuildContext context, double scaleFactor) {
+  Widget _buildApp(BuildContext context, double scaleFactor, bool isSmall) {
     return Selector<SettingsService, ({bool reduceMotion, bool haptics, bool notifications})>(
       selector: (_, s) => (
         reduceMotion: s.reduceMotion,
@@ -723,6 +723,7 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
               _buildCard(
                 context,
                 scaleFactor: scaleFactor,
+                isSmall: isSmall,
                 children: [
                   _buildToggleRow(context, 'Reduce Motion', data.reduceMotion, (val) => settings.setReduceMotion(val), scaleFactor),
                   const SizedBox(height: 12),
@@ -740,10 +741,14 @@ class _WavvySettingsScreenState extends State<WavvySettingsScreen> {
                       ),
                       GestureDetector(
                         onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => const ProfileSettingsScreen()),
-                          );
+                          if (widget.openedFromProfile && Navigator.canPop(context)) {
+                            Navigator.pop(context);
+                          } else {
+                            Navigator.push(
+                              context,
+                              SmoothPageRoute(page: const ProfileSettingsScreen()),
+                            );
+                          }
                         },
                         child: Text('Profile Settings', style: AppTypography.bodySm.copyWith(color: AppColors.onSurfaceVariant)),
                       ),

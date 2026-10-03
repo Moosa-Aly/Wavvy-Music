@@ -252,10 +252,11 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       actions: [
         IconButton(
           icon: const Icon(Icons.more_vert, color: AppColors.onSurface),
+          tooltip: 'Settings',
           onPressed: () {
             Navigator.push(
               context,
-              SmoothPageRoute(page: const WavvySettingsScreen()),
+              SmoothPageRoute(page: const WavvySettingsScreen(openedFromProfile: true)),
             );
           },
         ),
