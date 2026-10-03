@@ -171,108 +171,147 @@ CREATE TABLE daily_stats (
 
   Future<void> updateSongMetadata(String id, String title, String artist, String? genre) async {
     if (kIsWeb) return;
-    final db = await instance.database;
-    await db.update(
-      'songs',
-      {
-        'title': title,
-        'artist': artist,
-        'genre': genre,
-      },
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    try {
+      final db = await instance.database;
+      await db.update(
+        'songs',
+        {
+          'title': title,
+          'artist': artist,
+          'genre': genre,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    } catch (e) {
+      appLogger.e('DatabaseHelper.updateSongMetadata failed for id=$id: $e');
+    }
   }
 
   Future<void> deleteSong(String id) async {
     if (kIsWeb) return;
-    final db = await instance.database;
-    await db.delete('songs', where: 'id = ?', whereArgs: [id]);
+    try {
+      final db = await instance.database;
+      await db.delete('songs', where: 'id = ?', whereArgs: [id]);
+    } catch (e) {
+      appLogger.e('DatabaseHelper.deleteSong failed for id=$id: $e');
+    }
   }
 
   Future<void> clearDatabase() async {
     if (kIsWeb) return;
-    final db = await instance.database;
-    await db.delete('songs');
-    await db.delete('listening_sessions');
-    await db.delete('daily_stats');
+    try {
+      final db = await instance.database;
+      await db.delete('songs');
+      await db.delete('listening_sessions');
+      await db.delete('daily_stats');
+    } catch (e) {
+      appLogger.e('DatabaseHelper.clearDatabase failed: $e');
+    }
   }
 
   // --- Listening Sessions ---
 
   Future<void> insertListeningSession(ListeningSession session) async {
     if (kIsWeb) return;
-    final db = await instance.database;
-    await db.insert(
-      'listening_sessions',
-      session.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    try {
+      final db = await instance.database;
+      await db.insert(
+        'listening_sessions',
+        session.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } catch (e) {
+      appLogger.e('DatabaseHelper.insertListeningSession failed: $e');
+    }
   }
 
   Future<List<ListeningSession>> getUnsyncedSessions() async {
     if (kIsWeb) return [];
-    final db = await instance.database;
-    final result = await db.query(
-      'listening_sessions',
-      where: 'synced = ?',
-      whereArgs: [0],
-    );
-    return result.map((json) => ListeningSession.fromMap(json)).toList();
+    try {
+      final db = await instance.database;
+      final result = await db.query(
+        'listening_sessions',
+        where: 'synced = ?',
+        whereArgs: [0],
+      );
+      return result.map((json) => ListeningSession.fromMap(json)).toList();
+    } catch (e) {
+      appLogger.e('DatabaseHelper.getUnsyncedSessions failed: $e');
+      return [];
+    }
   }
 
   Future<void> markSessionsAsSynced(List<String> ids) async {
     if (kIsWeb || ids.isEmpty) return;
-    final db = await instance.database;
-    
-    Batch batch = db.batch();
-    for (String id in ids) {
-      batch.update(
-        'listening_sessions',
-        {'synced': 1},
-        where: 'id = ?',
-        whereArgs: [id],
-      );
+    try {
+      final db = await instance.database;
+      
+      Batch batch = db.batch();
+      for (String id in ids) {
+        batch.update(
+          'listening_sessions',
+          {'synced': 1},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      }
+      await batch.commit(noResult: true);
+    } catch (e) {
+      appLogger.e('DatabaseHelper.markSessionsAsSynced failed: $e');
     }
-    await batch.commit(noResult: true);
   }
 
   Future<List<ListeningSession>> getSessionsInDateRange(DateTime start, DateTime end) async {
     if (kIsWeb) return [];
-    final db = await instance.database;
-    final result = await db.query(
-      'listening_sessions',
-      where: 'started_at >= ? AND started_at <= ?',
-      whereArgs: [start.toIso8601String(), end.toIso8601String()],
-      orderBy: 'started_at DESC',
-    );
-    return result.map((json) => ListeningSession.fromMap(json)).toList();
+    try {
+      final db = await instance.database;
+      final result = await db.query(
+        'listening_sessions',
+        where: 'started_at >= ? AND started_at <= ?',
+        whereArgs: [start.toIso8601String(), end.toIso8601String()],
+        orderBy: 'started_at DESC',
+      );
+      return result.map((json) => ListeningSession.fromMap(json)).toList();
+    } catch (e) {
+      appLogger.e('DatabaseHelper.getSessionsInDateRange failed: $e');
+      return [];
+    }
   }
 
   // --- Daily Stats ---
 
   Future<void> updateDailyStats(String date, Map<String, dynamic> stats) async {
     if (kIsWeb) return;
-    final db = await instance.database;
-    stats['date'] = date;
-    await db.insert(
-      'daily_stats',
-      stats,
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    try {
+      final db = await instance.database;
+      stats['date'] = date;
+      await db.insert(
+        'daily_stats',
+        stats,
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } catch (e) {
+      appLogger.e('DatabaseHelper.updateDailyStats failed: $e');
+    }
   }
 
   Future<Map<String, dynamic>?> getDailyStats(String date) async {
     if (kIsWeb) return null;
-    final db = await instance.database;
-    final result = await db.query(
-      'daily_stats',
-      where: 'date = ?',
-      whereArgs: [date],
-    );
-    if (result.isNotEmpty) {
-      return result.first;
+    try {
+      final db = await instance.database;
+      final result = await db.query(
+        'daily_stats',
+        where: 'date = ?',
+        whereArgs: [date],
+      );
+      if (result.isNotEmpty) {
+        return result.first;
+      }
+      return null;
+    } catch (e) {
+      appLogger.e('DatabaseHelper.getDailyStats failed: $e');
+      return null;
     }
-    return null;
   }
 }

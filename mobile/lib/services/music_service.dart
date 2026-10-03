@@ -51,11 +51,15 @@ class MusicService extends ChangeNotifier {
   }
 
   Future<void> _init() async {
-    await _loadSongsFromDb();
-    await _loadMetadataOverrides();
-    await _loadLikedSongsAndPlaylists();
+    try {
+      await _loadSongsFromDb();
+      await _loadMetadataOverrides();
+      await _loadLikedSongsAndPlaylists();
+    } catch (e, stackTrace) {
+      appLogger.e('MusicService._init() failed (degrading gracefully): $e\n$stackTrace');
+    }
     _isInitialized = true;
-    notifyListeners();
+    _safeNotify();
     _startBackgroundSync();
   }
 
@@ -67,7 +71,7 @@ class MusicService extends ChangeNotifier {
       _driveSongs = songs.where((s) => s.source == app.SongSource.googleDrive).toList();
       appLogger.i('SQLite load: ${_localSongs.length} local, ${_driveSongs.length} drive songs');
       _recalculateCaches();
-      notifyListeners();
+      _safeNotify();
     } catch (e, stackTrace) {
       appLogger.e('Error loading songs from database: $e\n$stackTrace');
     }
@@ -122,6 +126,14 @@ class MusicService extends ChangeNotifier {
   void dispose() {
     _syncTimer?.cancel();
     super.dispose();
+  }
+
+  /// Guarded notifyListeners — prevents calling after disposal which would
+  /// throw during background sync or if the provider is torn down mid-scan.
+  void _safeNotify() {
+    if (hasListeners) {
+      notifyListeners();
+    }
   }
 
   List<app.SongModel> get localSongs => _localSongs;
@@ -213,7 +225,7 @@ class MusicService extends ChangeNotifier {
     }
     
     _recalculateCaches();
-    notifyListeners();
+    _safeNotify();
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -239,7 +251,7 @@ class MusicService extends ChangeNotifier {
     } catch (e) {
       appLogger.e('Error loading liked songs/playlists: $e');
     }
-    notifyListeners();
+    _safeNotify();
   }
 
   // Liked Songs
@@ -261,7 +273,7 @@ class MusicService extends ChangeNotifier {
     } else {
       _likedSongIds.add(id);
     }
-    notifyListeners();
+    _safeNotify();
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -290,13 +302,13 @@ class MusicService extends ChangeNotifier {
       songIds: songIds,
     );
     _playlists.add(newPlaylist);
-    notifyListeners();
+    _safeNotify();
     await _savePlaylists();
   }
 
   Future<void> deletePlaylist(String id) async {
     _playlists.removeWhere((p) => p.id == id);
-    notifyListeners();
+    _safeNotify();
     await _savePlaylists();
   }
 
@@ -304,7 +316,7 @@ class MusicService extends ChangeNotifier {
     final index = _playlists.indexWhere((p) => p.id == updatedPlaylist.id);
     if (index != -1) {
       _playlists[index] = updatedPlaylist;
-      notifyListeners();
+      _safeNotify();
       await _savePlaylists();
     }
   }
@@ -335,12 +347,12 @@ class MusicService extends ChangeNotifier {
     _isScanning = true;
     _scanProgress = 'Requesting storage permission...';
     _scanCount = 0;
-    notifyListeners();
+    _safeNotify();
 
     if (kIsWeb) {
       _scanProgress = 'Scanning not available on Web.';
       _isScanning = false;
-      notifyListeners();
+      _safeNotify();
       return 0;
     }
 
@@ -350,12 +362,12 @@ class MusicService extends ChangeNotifier {
       if (!hasPermission) {
         _scanProgress = 'Permission denied.';
         _isScanning = false;
-        notifyListeners();
+        _safeNotify();
         return 0;
       }
 
       _scanProgress = 'Scanning local files...';
-      notifyListeners();
+      _safeNotify();
 
       // Query audio files
       final List<app.SongModel> localAudios = await _queryAudioFiles();
@@ -391,30 +403,35 @@ class MusicService extends ChangeNotifier {
       }
       // Rebuild genre/artist caches even if the scan partially failed so any
       // recovered tracks (local + Drive restored from SQLite) still populate
-      // the home screen before notifyListeners() fires below.
+      // the home screen before _safeNotify() fires below.
       try {
         _recalculateCaches();
       } catch (err) {
         appLogger.e('Cache recalculation failed: $err');
       }
-      notifyListeners();
+      _safeNotify();
     } finally {
       _isScanning = false;
-      notifyListeners();
+      _safeNotify();
     }
     return _scanCount;
   }
 
   Future<bool> _requestStoragePermission() async {
-    // Android 13+: READ_EXTERNAL_STORAGE is deprecated, use READ_MEDIA_AUDIO
-    // Request audio permission first (maps to READ_MEDIA_AUDIO on API 33+)
-    var audioStatus = await Permission.audio.request();
-    
-    // Storage permission for older Android or fallback
-    if (audioStatus.isGranted) return true;
-    
-    var storageStatus = await Permission.storage.request();
-    return storageStatus.isGranted;
+    try {
+      // Android 13+: READ_EXTERNAL_STORAGE is deprecated, use READ_MEDIA_AUDIO
+      // Request audio permission first (maps to READ_MEDIA_AUDIO on API 33+)
+      var audioStatus = await Permission.audio.request();
+      
+      // Storage permission for older Android or fallback
+      if (audioStatus.isGranted) return true;
+      
+      var storageStatus = await Permission.storage.request();
+      return storageStatus.isGranted;
+    } catch (e) {
+      appLogger.e('Permission request failed (continuing without): $e');
+      return false;
+    }
   }
 
   Future<List<app.SongModel>> _queryAudioFiles() async {
@@ -485,7 +502,7 @@ class MusicService extends ChangeNotifier {
       _isScanning = true;
       _scanProgress = 'Connecting to Google Drive...';
       _scanCount = 0;
-      notifyListeners();
+      _safeNotify();
     }
 
     try {
@@ -494,14 +511,14 @@ class MusicService extends ChangeNotifier {
         if (!silent) {
           _scanProgress = 'Please log in with Google to sync Drive.';
           _isScanning = false;
-          notifyListeners();
+          _safeNotify();
         }
         return 0;
       }
 
       if (!silent) {
         _scanProgress = 'Scanning Drive for audio files...';
-        notifyListeners();
+        _safeNotify();
       }
 
       final driveFiles = await _fetchDriveAudioFiles(token);
@@ -576,7 +593,7 @@ class MusicService extends ChangeNotifier {
       // Always notify (even for silent background syncs) so refreshed
       // genre/artist caches propagate to the home screen.
       _isScanning = false;
-      notifyListeners();
+      _safeNotify();
     }
     return _scanCount;
   }
@@ -651,12 +668,12 @@ class MusicService extends ChangeNotifier {
     }
 
     _downloadingSongIds.add(song.id);
-    notifyListeners();
+    _safeNotify();
 
     final token = await _authService.getDriveToken();
     if (token == null) {
       _downloadingSongIds.remove(song.id);
-      notifyListeners();
+      _safeNotify();
       throw Exception('Not logged in to Google Drive');
     }
 
@@ -717,7 +734,7 @@ class MusicService extends ChangeNotifier {
       rethrow;
     } finally {
       _downloadingSongIds.remove(song.id);
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -768,7 +785,7 @@ class MusicService extends ChangeNotifier {
     await DatabaseHelper.instance.deleteSong(songId);
 
     _recalculateCaches();
-    notifyListeners();
+    _safeNotify();
   }
 
   /// Uploads local songs that are not already present in Google Drive.
@@ -800,7 +817,7 @@ class MusicService extends ChangeNotifier {
     _uploadProgress = 0.0;
     _uploadStatusText = 'Preparing upload...';
     int uploadedBytes = 0;
-    notifyListeners();
+    _safeNotify();
 
     for (final song in songsToUpload) {
       try {
@@ -833,7 +850,7 @@ class MusicService extends ChangeNotifier {
             final uploadedMb = (uploadedBytes / (1024 * 1024)).toStringAsFixed(1);
             final totalMb = (totalBytes / (1024 * 1024)).toStringAsFixed(1);
             _uploadStatusText = 'Uploading... $uploadedMb MB / $totalMb MB';
-            notifyListeners();
+            _safeNotify();
           }
         }, onDone: () {
           request.sink.close();
@@ -883,13 +900,13 @@ class MusicService extends ChangeNotifier {
 
     _uploadProgress = 1.0;
     _uploadStatusText = 'Completed';
-    notifyListeners();
+    _safeNotify();
     
     // Give user a moment to see "Completed"
     await Future.delayed(const Duration(seconds: 2));
     
     _isUploadingToDrive = false;
-    notifyListeners();
+    _safeNotify();
 
     // Refresh Drive songs list after upload
     await scanGoogleDrive(silent: true);
