@@ -439,42 +439,16 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
-                        onPressed: _isDriveConnecting ? null : () async {
-                          setState(() => _isDriveConnecting = true);
-                          try {
-                            await context.read<AuthService>().loginWithGoogle();
-                            if (mounted) {
-                              SystemUiHelper.setCustomImmersiveMode();
-                              await context.read<MusicService>().scanGoogleDrive();
-                              _initData();
-                            }
-                          } catch (e) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Failed to connect to Google Drive'),
-                                  behavior: SnackBarBehavior.floating,
-                                  margin: EdgeInsets.only(bottom: 100, left: 16, right: 16),
-                                ),
-                              );
-                            }
-                          } finally {
-                            if (mounted) {
-                              setState(() => _isDriveConnecting = false);
-                            }
-                          }
-                        },
+                        onPressed: () => _showConnectGoogleSheet(context),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primaryContainer,
                           foregroundColor: Colors.black,
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                         ),
-                        icon: _isDriveConnecting 
-                            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
-                            : const Icon(Icons.link),
+                        icon: const Icon(Icons.link),
                         label: Text(
-                          _isDriveConnecting ? 'CONNECTING...' : 'CONNECT TO GOOGLE DRIVE',
+                          'CONNECT TO GOOGLE DRIVE',
                           style: AppTypography.labelSm.copyWith(
                             fontWeight: FontWeight.bold,
                             letterSpacing: 1.0,
@@ -976,6 +950,48 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         ),
       ),
     );
+  }
+
+  void _showConnectGoogleSheet(BuildContext context) {
+    FocusScope.of(context).unfocus();
+    SystemChannels.textInput.invokeMethod('TextInput.hide');
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
+      builder: (ctx) => GlassBottomSheet(
+        title: 'Connect Google Account',
+        icon: Icons.cloud_outlined,
+        description: 'Sign in with your Google account to sync your music library to the cloud.',
+        actions: [
+          GlassButton(
+            title: 'Cancel',
+            icon: Icons.close,
+            onPressed: () => Navigator.pop(ctx),
+            isDestructive: false,
+          ),
+          const SizedBox(height: 12),
+          GlassButton(
+            title: 'Connect with Google',
+            icon: Icons.login_rounded,
+            onPressed: () {
+              Navigator.pop(ctx);
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => const AuthGate()),
+                (route) => false,
+              );
+            },
+          ),
+        ],
+      ),
+    ).then((_) {
+      FocusScope.of(context).unfocus();
+      SystemChannels.textInput.invokeMethod('TextInput.hide');
+      SystemUiHelper.setCustomImmersiveMode();
+    });
   }
 
   void _showLogoutSheet(BuildContext context) {
