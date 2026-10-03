@@ -13,7 +13,6 @@ import '../theme/responsive_utils.dart';
 import 'genre_details_screen.dart';
 import 'artist_details_screen.dart';
 import 'search_screen.dart';
-import 'scanning_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -154,21 +153,8 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
                         ),
                         const SliverToBoxAdapter(child: SizedBox(height: 24)),
 
-                        // 3. Top Offline Artists
-                        if (topArtists.isEmpty)
-                          SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
-                            sliver: SliverToBoxAdapter(
-                              child: _buildAnimatedItem(
-                                index: 8,
-                                child: _buildScanPrompt(
-                                  'No artists found yet',
-                                  'Scan your library to see your top artists.',
-                                ),
-                              ),
-                            ),
-                          )
-                        else ...[
+                        // 3. Top Offline Artists (only shown when artists exist)
+                        if (topArtists.isNotEmpty) ...[
                           SliverToBoxAdapter(
                             child: _buildAnimatedItem(
                               index: 8, // Fixed index after genres
@@ -299,77 +285,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
           ),
         ),
       ],
-    );
-  }
-
-  /// Helpful prompt shown on the home screen when genre or artist caches
-  /// are empty. Points the user at the library scan flow instead of leaving
-  /// them staring at empty sections after a completed scan.
-  Widget _buildScanPrompt(String title, String subtitle) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      decoration: BoxDecoration(
-        color: const Color(0xFF131110),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: const Color(0xFF2C221F),
-          width: 1.2,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.library_music_outlined,
-            size: 32,
-            color: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            style: AppTypography.titleLg.copyWith(
-              color: AppColors.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            subtitle,
-            style: AppTypography.bodyMd.copyWith(
-              color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
-            ),
-          ),
-          const SizedBox(height: 20),
-          _buildScanButton(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildScanButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 48,
-      child: ElevatedButton.icon(
-        onPressed: () {
-          AppHaptics.lightImpact(context);
-          Navigator.push(
-            context,
-            SmoothPageRoute(
-              page: const ScanningScreen(isRescan: true, scanType: 'local'),
-            ),
-          );
-        },
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primaryContainer,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(999),
-          ),
-          elevation: 0,
-        ),
-        icon: const Icon(Icons.refresh_rounded),
-        label: const Text('Scan Library'),
-      ),
     );
   }
 
