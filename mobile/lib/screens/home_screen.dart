@@ -148,24 +148,10 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
                           ),
                         ),
                         const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                        if (genres.isEmpty)
-                          SliverPadding(
-                            padding: const EdgeInsets.symmetric(horizontal: 24),
-                            sliver: SliverToBoxAdapter(
-                              child: _buildAnimatedItem(
-                                index: 2,
-                                child: _buildScanPrompt(
-                                  'No genres found yet',
-                                  'Scan your library to discover genres.',
-                                ),
-                              ),
-                            ),
-                          )
-                        else
-                          SliverPadding(
-                            padding: const EdgeInsets.symmetric(horizontal: 24),
-                            sliver: _buildGenreGridSliver(context, genres, startIndex: 2),
-                          ),
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          sliver: _buildGenreGridSliver(context, genres, startIndex: 2),
+                        ),
                         const SliverToBoxAdapter(child: SizedBox(height: 24)),
 
                         // 3. Top Offline Artists
