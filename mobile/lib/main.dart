@@ -225,24 +225,53 @@ class SplashLoadingScreen extends StatefulWidget {
 class _SplashLoadingScreenState extends State<SplashLoadingScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-  late Animation<double> _opacityAnimation;
+  late Animation<double> _logoScaleAnimation;
+  late Animation<double> _textOpacityAnimation;
+  late Animation<double> _textSlideAnimation;
+
+  // Must match pubspec.yaml → flutter_native_splash → color: "#0C0C0C"
+  static const Color _splashBackground = Color(0xFF0C0C0C);
+
+  // Native splash logo size in dp.
+  // Source image is 256 px; flutter_native_splash generates density buckets
+  // (mdpi 64 px, hdpi 96 px, … xxxhdpi 256 px) → 64 logical dp on every device.
+  static const double _nativeLogoSize = 64.0;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
-    )..repeat(reverse: true);
-
-    _scaleAnimation = Tween<double>(begin: 0.92, end: 1.05).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+      duration: const Duration(milliseconds: 1200),
     );
 
-    _opacityAnimation = Tween<double>(begin: 0.6, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+    // Logo starts at native-splash scale (1.0) and smoothly grows to 1.15,
+    // creating the "seamless grow" illusion (Instagram-style).
+    _logoScaleAnimation = Tween<double>(begin: 1.0, end: 1.15).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.0, 0.7, curve: Curves.easeOutCubic),
+      ),
     );
+
+    // "Wavvy" text fades in after a short stagger so the logo grows first.
+    _textOpacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.35, 1.0, curve: Curves.easeOut),
+      ),
+    );
+
+    // Text slides upward 16 dp as it fades in (0.0 → 1.0 maps to +16 → 0).
+    _textSlideAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
+      ),
+    );
+
+    // One-shot forward — no repeat, no reverse.
+    _controller.forward();
   }
 
   @override
@@ -254,25 +283,28 @@ class _SplashLoadingScreenState extends State<SplashLoadingScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surfaceContainerLowest,
+      backgroundColor: _splashBackground,
       body: Center(
         child: AnimatedBuilder(
           animation: _controller,
           builder: (context, child) {
-            return Transform.scale(
-              scale: _scaleAnimation.value,
-              child: Opacity(
-                opacity: _opacityAnimation.value,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Image.asset(
-                      'assets/images/logo.png',
-                      width: 80,
-                      height: 80,
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
+            return Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Transform.scale(
+                  scale: _logoScaleAnimation.value,
+                  child: Image.asset(
+                    'assets/images/logo.png',
+                    width: _nativeLogoSize,
+                    height: _nativeLogoSize,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Transform.translate(
+                  offset: Offset(0, (1 - _textSlideAnimation.value) * 16),
+                  child: Opacity(
+                    opacity: _textOpacityAnimation.value,
+                    child: Text(
                       'Wavvy',
                       style: AppTypography.displayLg.copyWith(
                         color: AppColors.primaryContainer,
@@ -280,9 +312,9 @@ class _SplashLoadingScreenState extends State<SplashLoadingScreen>
                         letterSpacing: -1.0,
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             );
           },
         ),
