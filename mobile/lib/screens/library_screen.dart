@@ -55,29 +55,6 @@ class _LibraryScreenState extends State<LibraryScreen> with SingleTickerProvider
         return Scaffold(
         extendBodyBehindAppBar: true,
         backgroundColor: AppColors.background,
-        floatingActionButton: Padding(
-          padding: EdgeInsets.only(bottom: 120 + MediaQuery.of(context).viewPadding.bottom),
-          child: FloatingActionButton.extended(
-            heroTag: 'scan_library_fab',
-            onPressed: () {
-              Navigator.push(
-                context,
-                SmoothPageRoute(page: ScanningScreen(isRescan: true, scanType: isOnDriveTab ? 'drive' : 'local')),
-              );
-            },
-            backgroundColor: AppColors.primaryContainer,
-            foregroundColor: Colors.white,
-            elevation: 4,
-            icon: Icon(isOnDriveTab ? Icons.sync : Icons.sync_rounded),
-            label: Text(
-              isOnDriveTab ? 'Sync Drive' : 'Scan Library',
-              style: AppTypography.labelLg.copyWith(
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-              ),
-            ),
-          ),
-        ),
         body: Stack(
       children: [
         WavvyBackground(
