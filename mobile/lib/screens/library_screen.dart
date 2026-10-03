@@ -16,8 +16,33 @@ import '../theme/responsive_utils.dart';
 import '../widgets/shimmer_loading.dart';
 import '../widgets/confirm_dialog.dart';
 
-class LibraryScreen extends StatelessWidget {
+class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
+
+  @override
+  State<LibraryScreen> createState() => _LibraryScreenState();
+}
+
+class _LibraryScreenState extends State<LibraryScreen> with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(() {
+      // Rebuild when the tab index changes so the reload button updates
+      if (!_tabController.indexIsChanging) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -25,10 +50,9 @@ class LibraryScreen extends StatelessWidget {
       builder: (context, musicService, child) {
         final localSongs = musicService.localSongs;
         final driveSongs = musicService.driveSongs;
+        final bool isOnDriveTab = _tabController.index == 1;
 
-        return DefaultTabController(
-          length: 2,
-          child: Scaffold(
+        return Scaffold(
         extendBodyBehindAppBar: true,
         backgroundColor: AppColors.background,
         floatingActionButton: Padding(
@@ -38,15 +62,15 @@ class LibraryScreen extends StatelessWidget {
             onPressed: () {
               Navigator.push(
                 context,
-                SmoothPageRoute(page: const ScanningScreen(isRescan: true, scanType: 'local')),
+                SmoothPageRoute(page: ScanningScreen(isRescan: true, scanType: isOnDriveTab ? 'drive' : 'local')),
               );
             },
             backgroundColor: AppColors.primaryContainer,
             foregroundColor: Colors.white,
             elevation: 4,
-            icon: const Icon(Icons.sync_rounded),
+            icon: Icon(isOnDriveTab ? Icons.sync : Icons.sync_rounded),
             label: Text(
-              'Scan Library',
+              isOnDriveTab ? 'Sync Drive' : 'Scan Library',
               style: AppTypography.labelLg.copyWith(
                 fontWeight: FontWeight.bold,
                 color: Colors.white,
@@ -92,11 +116,11 @@ class LibraryScreen extends StatelessWidget {
                         IconButton(
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
-                          tooltip: 'Scan Local Library',
+                          tooltip: isOnDriveTab ? 'Sync Google Drive' : 'Scan Local Library',
                           onPressed: () {
                             Navigator.push(
                               context,
-                              SmoothPageRoute(page: const ScanningScreen(isRescan: true, scanType: 'local')),
+                              SmoothPageRoute(page: ScanningScreen(isRescan: true, scanType: isOnDriveTab ? 'drive' : 'local')),
                             );
                           },
                           icon: Icon(Icons.refresh_rounded, size: ResponsiveUtils.scale(context, 20.0)),
@@ -143,6 +167,7 @@ class LibraryScreen extends StatelessWidget {
 
               // Tab Bar
               TabBar(
+                controller: _tabController,
                 isScrollable: true,
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 tabAlignment: TabAlignment.start,
@@ -163,6 +188,7 @@ class LibraryScreen extends StatelessWidget {
               // Tab Content
               Expanded(
                 child: TabBarView(
+                  controller: _tabController,
                   children: [
                     _buildTrackList(localSongs, context, isLocal: true),
                     _buildDriveTab(driveSongs, context),
@@ -266,7 +292,6 @@ class LibraryScreen extends StatelessWidget {
       ),
   ],
 ),
-    ),
   );
       },
     );
