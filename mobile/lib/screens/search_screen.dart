@@ -72,6 +72,7 @@ class _SearchScreenState extends State<SearchScreen> {
     return Scaffold(
       extendBodyBehindAppBar: true,
       extendBody: true,
+      resizeToAvoidBottomInset: false,
       backgroundColor: AppColors.background,
       body: WavvyBackground(
         glowAlignment: Alignment.topRight,
@@ -167,17 +168,27 @@ class _SearchScreenState extends State<SearchScreen> {
             // Search Results
             Expanded(
               child: _query.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Type to search your library...',
-                        style: AppTypography.bodyLg.copyWith(color: AppColors.onSurfaceVariant),
+                  ? Padding(
+                      padding: EdgeInsets.only(
+                        bottom: MediaQuery.of(context).viewInsets.bottom,
+                      ),
+                      child: Center(
+                        child: Text(
+                          'Type to search your library...',
+                          style: AppTypography.bodyLg.copyWith(color: AppColors.onSurfaceVariant),
+                        ),
                       ),
                     )
                   : filteredSongs.isEmpty
-                      ? Center(
-                          child: Text(
-                            'No results found for "$_query"',
-                            style: AppTypography.bodyLg.copyWith(color: AppColors.onSurfaceVariant),
+                      ? Padding(
+                          padding: EdgeInsets.only(
+                            bottom: MediaQuery.of(context).viewInsets.bottom,
+                          ),
+                          child: Center(
+                            child: Text(
+                              'No results found for "$_query"',
+                              style: AppTypography.bodyLg.copyWith(color: AppColors.onSurfaceVariant),
+                            ),
                           ),
                         )
                       : ListView.builder(
@@ -185,7 +196,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           cacheExtent: 800,
                           padding: EdgeInsets.only(
                             left: 24, right: 24, top: 8,
-                            bottom: 8 + MediaQuery.of(context).viewPadding.bottom,
+                            bottom: 8 + MediaQuery.of(context).viewPadding.bottom + MediaQuery.of(context).viewInsets.bottom,
                           ),
                           itemCount: filteredSongs.length,
                           itemBuilder: (context, index) {
