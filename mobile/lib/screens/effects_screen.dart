@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:provider/provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
@@ -13,13 +14,11 @@ class EffectsScreen extends StatefulWidget {
   State<EffectsScreen> createState() => _EffectsScreenState();
 }
 
-class _EffectsScreenState extends State<EffectsScreen> with SingleTickerProviderStateMixin {
+class _EffectsScreenState extends State<EffectsScreen> {
   // Current values (10 Bands)
   List<double> _eqValues = List.filled(10, 0.0);
   String _activePreset = 'Flat';
   bool _eqEnabled = false;
-
-  late AnimationController _visController;
 
   final List<String> _frequencies = ['32', '64', '125', '250', '500', '1K', '2K', '4K', '8K', '16K'];
 
@@ -48,10 +47,6 @@ class _EffectsScreenState extends State<EffectsScreen> with SingleTickerProvider
   @override
   void initState() {
     super.initState();
-    _visController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 500),
-    )..repeat(reverse: true);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final audioService = Provider.of<AudioPlayerService>(context, listen: false);
@@ -60,12 +55,6 @@ class _EffectsScreenState extends State<EffectsScreen> with SingleTickerProvider
       });
       _applyEq();
     });
-  }
-
-  @override
-  void dispose() {
-    _visController.dispose();
-    super.dispose();
   }
 
   void _applyEq() {
@@ -190,12 +179,12 @@ class _EffectsScreenState extends State<EffectsScreen> with SingleTickerProvider
         
         return Container(
           width: double.infinity,
-          height: 140, // Increased height to prevent lines escaping box
+          height: 140,
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(20), // More luxury radius
-            border: Border.all(color: AppColors.primary.withValues(alpha: 0.15)), // Luxury border color
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppColors.primary.withValues(alpha: 0.15)),
             boxShadow: [
               BoxShadow(
                 color: AppColors.primary.withValues(alpha: 0.05),
@@ -207,69 +196,50 @@ class _EffectsScreenState extends State<EffectsScreen> with SingleTickerProvider
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  'LIVE SIGNATURE',
-                  style: AppTypography.labelSm.copyWith(
-                    color: AppColors.primary,
-                    letterSpacing: 2,
-                    fontSize: 10,
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      'LIVE SIGNATURE',
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.primary,
+                        letterSpacing: 2,
+                        fontSize: 10,
+                      ),
+                    ),
                   ),
-                ),
+                  const Spacer(),
+                  // Pulsing dot indicator when playing
+                  if (isPlaying)
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.primary.withValues(alpha: 0.5),
+                            blurRadius: 6,
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
               ),
-              const Spacer(),
-              AnimatedBuilder(
-                animation: _visController,
-                builder: (context, child) {
-                  return Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: List.generate(11, (index) {
-                      // Base heights based on desktop UI screenshot
-                      final baseHeights = [20, 30, 45, 60, 40, 70, 50, 65, 45, 60, 25];
-                      
-                      // Calculate height based on animation and isPlaying
-                      double currentHeight = baseHeights[index].toDouble();
-                      if (isPlaying) {
-                        // Add some organic variance if playing
-                        double variance = sin(_visController.value * pi * 2 + index) * 15;
-                        currentHeight += variance;
-                      } else {
-                        // Flat if paused
-                        currentHeight = baseHeights[index] * 0.4;
-                      }
-                      
-                      // Colors matching desktop UI
-                      Color barColor = AppColors.surfaceVariant;
-                      if (index == 2 || index == 5 || index == 8) {
-                        barColor = AppColors.primary;
-                      } else if (index == 3 || index == 6) {
-                        barColor = AppColors.primary.withOpacity(0.5);
-                      }
-
-                      return AnimatedContainer(
-                        duration: const Duration(milliseconds: 100),
-                        width: 24, // Thicker bars for sleek look
-                        height: currentHeight.clamp(5, 70),
-                        decoration: BoxDecoration(
-                          color: barColor,
-                          borderRadius: BorderRadius.circular(2),
-                          boxShadow: barColor == AppColors.primary && isPlaying ? [
-                            BoxShadow(
-                              color: AppColors.primary.withOpacity(0.3),
-                              blurRadius: 10,
-                            )
-                          ] : null,
-                        ),
-                      );
-                    }),
-                  );
-                },
+              const SizedBox(height: 8),
+              // Real EQ-curve visualiser (replaces fake sin() bars)
+              Expanded(
+                child: _LiveSignatureVisualizer(
+                  eqValues: _eqValues,
+                  isPlaying: isPlaying,
+                  eqEnabled: _eqEnabled,
+                ),
               ),
             ],
           ),
@@ -463,4 +433,216 @@ class _EffectsScreenState extends State<EffectsScreen> with SingleTickerProvider
       ),
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// Live Signature Visualizer — Reactive EQ-curve visualization
+// ---------------------------------------------------------------------------
+// Each of 11 bars maps to an interpolated point on the 10-band EQ frequency
+// response curve.  When playing, bars animate with organic noise-based jitter
+// (±5 % scaled by the current EQ gain at that frequency).  When paused, bars
+// smoothly decay to a flat baseline.  EQ changes animate with spring physics.
+// ---------------------------------------------------------------------------
+
+class _LiveSignatureVisualizer extends StatefulWidget {
+  final List<double> eqValues;
+  final bool isPlaying;
+  final bool eqEnabled;
+
+  const _LiveSignatureVisualizer({
+    required this.eqValues,
+    required this.isPlaying,
+    required this.eqEnabled,
+  });
+
+  @override
+  State<_LiveSignatureVisualizer> createState() =>
+      _LiveSignatureVisualizerState();
+}
+
+class _LiveSignatureVisualizerState extends State<_LiveSignatureVisualizer>
+    with SingleTickerProviderStateMixin {
+  late Ticker _ticker;
+  double _playingAmplitude = 0.0;
+  final List<double> _displayedBands = List.filled(11, 0.0);
+  int _lastTickMs = 0;
+
+  // ── Lifecycle ──────────────────────────────────────────────────────────
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker(_onTick)..start();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  // ── Value-noise helpers (hash-based, no dependencies) ──────────────────
+
+  /// 1-D value noise with smoothstep interpolation.  Returns values in ≈ -1…+1.
+  static double _valueNoise(double x) {
+    final xi = x.floor();
+    final xf = x - xi;
+    final u = xf * xf * (3.0 - 2.0 * xf); // smoothstep
+    return _lerpD(_hash(xi), _hash(xi + 1), u);
+  }
+
+  static double _hash(int n) {
+    var x = ((n & 0xFFFFFFFF) ^ 0xDEADBEEF);
+    x = ((x >> 16) ^ x) * 0x45d9f3b;
+    x = ((x >> 16) ^ x) * 0x45d9f3b;
+    x = (x >> 16) ^ x;
+    return (x & 0xFFFF) / 32768.0 - 1.0;
+  }
+
+  static double _lerpD(double a, double b, double t) => a + (b - a) * t;
+
+  // ── Per-frame tick ─────────────────────────────────────────────────────
+
+  void _onTick(Duration elapsed) {
+    final nowMs = elapsed.inMilliseconds;
+    final dt =
+        _lastTickMs == 0 ? 16.0 : (nowMs - _lastTickMs).toDouble().clamp(1.0, 100.0);
+    _lastTickMs = nowMs;
+
+    // --- Smooth playing-amplitude transition (Curves.easeOutCubic feel) ---
+    final targetAmp = widget.isPlaying ? 1.0 : 0.0;
+    final ampDecay = 1.0 - pow(0.003, dt / 16.0);
+    _playingAmplitude += (targetAmp - _playingAmplitude) * ampDecay;
+
+    // --- Compute 11 visualiser bars from the 10-band EQ curve -------------
+    final eq = widget.eqValues;
+    final eqLen = eq.length;
+    for (int i = 0; i < 11; i++) {
+      // Interpolate position across the EQ bands
+      final eqPos = i * (eqLen - 1) / 10.0;
+      final lo = eqPos.floor().clamp(0, eqLen - 1);
+      final hi = (lo + 1).clamp(0, eqLen - 1);
+      final frac = eqPos - lo;
+      final eqValue = eq[lo] + (eq[hi] - eq[lo]) * frac;
+
+      // Organic noise jitter — each bar has a unique phase offset
+      double noise = 0.0;
+      if (_playingAmplitude > 0.01) {
+        final time = nowMs / 350.0;
+        noise = _valueNoise(time + i * 1.7) *
+            (eqValue.abs() / 12.0 + 0.2) *
+            2.5 *
+            _playingAmplitude;
+      }
+
+      // Target = EQ shape × playing amplitude + noise
+      final target = eqValue * _playingAmplitude + noise;
+
+      // Spring toward target (fast attack, smooth settle)
+      final springK = 1.0 - pow(0.008, dt / 16.0);
+      _displayedBands[i] += (target - _displayedBands[i]) * springK;
+    }
+
+    if (mounted) setState(() {});
+  }
+
+  // ── Build ──────────────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _LiveSignaturePainter(
+        barValues: _displayedBands,
+        playingAmplitude: _playingAmplitude,
+        baseColor: AppColors.surfaceVariant,
+        accentColor: AppColors.primary,
+      ),
+      size: Size.infinite,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// CustomPainter — renders 11 gradient bars + glow + zero-line
+// ---------------------------------------------------------------------------
+
+class _LiveSignaturePainter extends CustomPainter {
+  final List<double> barValues;
+  final double playingAmplitude;
+  final Color baseColor;
+  final Color accentColor;
+
+  _LiveSignaturePainter({
+    required this.barValues,
+    required this.playingAmplitude,
+    required this.baseColor,
+    required this.accentColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const int barCount = 11;
+    const double barWidth = 22.0;
+    const Radius barRadius = Radius.circular(3);
+
+    final double totalBarWidth = barCount * barWidth;
+    final double gap = (size.width - totalBarWidth) / (barCount + 1);
+    final double midY = size.height * 0.5;
+    final double maxExtent = size.height * 0.42;
+
+    // ── Thin horizontal zero-line at the midpoint ─────────────────────────
+    final linePaint = Paint()
+      ..color = baseColor.withValues(alpha: 0.25)
+      ..strokeWidth = 1.0;
+    canvas.drawLine(Offset(0, midY), Offset(size.width, midY), linePaint);
+
+    // ── Draw each bar ─────────────────────────────────────────────────────
+    for (int i = 0; i < barCount && i < barValues.length; i++) {
+      final double x = gap + i * (barWidth + gap);
+      final double value = barValues[i].clamp(-12.0, 12.0);
+      final double normalized = value / 12.0;
+      final double extent = normalized * maxExtent;
+
+      double top, bottom;
+      if (extent >= 0) {
+        top = midY - extent;
+        bottom = midY;
+      } else {
+        top = midY;
+        bottom = midY + extent.abs();
+      }
+
+      // Minimum visible height so flat EQ still shows hairline bars
+      if ((bottom - top).abs() < 2.0) {
+        top = midY - 1.0;
+        bottom = midY + 1.0;
+      }
+
+      final barRect = Rect.fromLTRB(x, top, x + barWidth, bottom);
+      final rrect = RRect.fromRectAndRadius(barRect, barRadius);
+
+      // ── Gradient fill: base colour → accent tinted by gain ──────────────
+      final double t = normalized.abs();
+      final gradient = LinearGradient(
+        begin: Alignment.bottomCenter,
+        end: Alignment.topCenter,
+        colors: [
+          Color.lerp(baseColor, accentColor, t * 0.3)!,
+          Color.lerp(baseColor, accentColor, t)!,
+        ],
+      );
+      canvas.drawRRect(rrect, Paint()..shader = gradient.createShader(barRect));
+
+      // ── Glow for high-gain bars when playing ────────────────────────────
+      if (t > 0.3 && playingAmplitude > 0.1) {
+        final glowPaint = Paint()
+          ..color = accentColor.withValues(alpha: 0.25 * playingAmplitude * t)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+        canvas.drawRRect(rrect, glowPaint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LiveSignaturePainter oldDelegate) => true;
 }

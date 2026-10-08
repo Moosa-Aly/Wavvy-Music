@@ -16,6 +16,7 @@ class AudioPlayerService extends ChangeNotifier {
   late final AudioPlayer _player;
   AndroidEqualizer? _equalizer;
   bool _eqEnabled = false;
+  List<double> _currentEqBands = List.filled(10, 0.0);
 
   SongModel? _currentTrack;
   List<SongModel> _playQueue = [];
@@ -51,6 +52,7 @@ class AudioPlayerService extends ChangeNotifier {
   List<SongModel> get recentTracks => _recentTracks;
   String get audioQuality => _audioQuality;
   bool get eqEnabled => _eqEnabled;
+  List<double> get currentEqBands => List.unmodifiable(_currentEqBands);
   double get volume => _player.volume;
 
 
@@ -424,6 +426,9 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   Future<void> updateEqualizer(List<double> uiBands) async {
+    // Store the current EQ curve for visualization consumers
+    _currentEqBands = List.from(uiBands);
+
     // uiBands is a 10-element list representing dB from -12 to +12
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android && _equalizer != null) {
       final hwParams = await _equalizer!.parameters;
