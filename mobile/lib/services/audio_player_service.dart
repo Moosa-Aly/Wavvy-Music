@@ -448,11 +448,20 @@ class AudioPlayerService extends ChangeNotifier {
         return minDb + (normalized * (maxDb - minDb));
       }
 
-      // Map UI bands to Hardware bands
-      double ratio = uiBands.length / hwBands.length;
-      for (int i = 0; i < hwBands.length; i++) {
-        int uiIndex = (i * ratio).floor().clamp(0, uiBands.length - 1);
-        await hwBands[i].setGain(scaleValue(uiBands[uiIndex]));
+      // Map UI bands to hardware bands via proper linear interpolation.
+      // This ensures every hardware band gets a smooth intermediate value
+      // rather than the naive floor(i * ratio) which skips UI bands.
+      final int uiCount = uiBands.length;
+      final int hwCount = hwBands.length;
+      for (int i = 0; i < hwCount; i++) {
+        final double uiPos = hwCount > 1
+            ? i * (uiCount - 1) / (hwCount - 1)
+            : 0;
+        final int lo = uiPos.floor().clamp(0, uiCount - 1);
+        final int hi = (lo + 1).clamp(0, uiCount - 1);
+        final double frac = uiPos - lo;
+        final double interpolated = uiBands[lo] + (uiBands[hi] - uiBands[lo]) * frac;
+        await hwBands[i].setGain(scaleValue(interpolated));
       }
     }
   }

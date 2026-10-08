@@ -15,12 +15,24 @@ class EffectsScreen extends StatefulWidget {
 }
 
 class _EffectsScreenState extends State<EffectsScreen> {
-  // Current values (10 Bands)
+  // Current values — always 10 bands internally
   List<double> _eqValues = List.filled(10, 0.0);
   String _activePreset = 'Flat Reference';
   bool _eqEnabled = false;
+  bool _is10BandMode = false; // false = 5-band (default), true = 10-band (pro)
 
-  final List<String> _frequencies = ['32', '64', '125', '250', '500', '1K', '2K', '4K', '8K', '16K'];
+  // Frequency labels per mode
+  static const List<String> _frequencies10Band = ['32', '64', '125', '250', '500', '1K', '2K', '4K', '8K', '16K'];
+  static const List<String> _frequencies5Band = ['60', '230', '910', '3.6K', '14K'];
+
+  // 5-band ↔ 10-band mapping: each 5-band slider controls a pair of adjacent 10-band entries
+  static const List<List<int>> _bandMap5to10 = [
+    [0, 1],  // 60Hz  → 32Hz, 64Hz
+    [2, 3],  // 230Hz → 125Hz, 250Hz
+    [4, 5],  // 910Hz → 500Hz, 1kHz
+    [6, 7],  // 3.6kHz → 2kHz, 4kHz
+    [8, 9],  // 14kHz → 8kHz, 16kHz
+  ];
 
   // 10-band EQ curves — acoustically calibrated against standard ISO frequency
   // response targets.  Bands: 32Hz · 64Hz · 125Hz · 250Hz · 500Hz · 1kHz · 2kHz · 4kHz · 8kHz · 16kHz
@@ -68,9 +80,23 @@ class _EffectsScreenState extends State<EffectsScreen> {
     audioService.updateEqualizer(_eqValues);
   }
 
+  /// Returns averaged 5-band display values from the internal 10-band state.
+  List<double> _get5BandValues() {
+    return _bandMap5to10.map((pair) =>
+      (_eqValues[pair[0]] + _eqValues[pair[1]]) / 2.0
+    ).toList();
+  }
+
   void _onSliderChanged(int index, double value) {
     setState(() {
-      _eqValues[index] = value;
+      if (_is10BandMode) {
+        _eqValues[index] = value;
+      } else {
+        // 5-band mode: set both adjacent 10-band values
+        final pair = _bandMap5to10[index];
+        _eqValues[pair[0]] = value;
+        _eqValues[pair[1]] = value;
+      }
       _activePreset = 'Custom';
     });
     _applyEq();
@@ -335,13 +361,66 @@ class _EffectsScreenState extends State<EffectsScreen> {
     );
   }
 
+  Widget _buildBandToggle() {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceVariant.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      padding: const EdgeInsets.all(2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildToggleSegment('5-BAND', !_is10BandMode),
+          _buildToggleSegment('10-BAND', _is10BandMode),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildToggleSegment(String label, bool isSelected) {
+    return GestureDetector(
+      onTap: () {
+        if ((label == '10-BAND') != _is10BandMode) {
+          setState(() => _is10BandMode = !_is10BandMode);
+        }
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.primary.withValues(alpha: 0.15) : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: isSelected ? AppColors.primary.withValues(alpha: 0.5) : Colors.transparent,
+            width: 1,
+          ),
+        ),
+        child: Text(
+          label,
+          style: AppTypography.labelSm.copyWith(
+            color: isSelected ? AppColors.primary : AppColors.onSurfaceVariant,
+            fontSize: 10,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            letterSpacing: 1,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildEqSection() {
+    final int bandCount = _is10BandMode ? 10 : 5;
+    final List<String> freqLabels = _is10BandMode ? _frequencies10Band : _frequencies5Band;
+    final List<double> displayValues = _is10BandMode ? _eqValues : _get5BandValues();
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.surfaceVariant.withOpacity(0.3)),
+        border: Border.all(color: AppColors.surfaceVariant.withValues(alpha: 0.3)),
       ),
       child: Column(
         children: [
@@ -349,55 +428,77 @@ class _EffectsScreenState extends State<EffectsScreen> {
             children: [
               const Icon(Icons.tune, color: AppColors.onSurfaceVariant, size: 20),
               const SizedBox(width: 8),
-              Text('5-Band Parametric EQ', style: AppTypography.titleMd),
+              Text('Parametric EQ', style: AppTypography.titleMd),
               const Spacer(),
-              Text(_activePreset, style: AppTypography.labelSm.copyWith(color: AppColors.primary)),
+              _buildBandToggle(),
             ],
           ),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 240,
-            child: Opacity(
-              opacity: _eqEnabled ? 1.0 : 0.4,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: List.generate(5, (index) {
-                  return Expanded(
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: RotatedBox(
-                            quarterTurns: 3,
-                            child: SliderTheme(
-                              data: SliderThemeData(
-                                trackHeight: 4,
-                                activeTrackColor: AppColors.primary,
-                                inactiveTrackColor: AppColors.surfaceVariant,
-                                thumbColor: Colors.white,
-                                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-                              ),
-                              child: Slider(
-                                value: _eqValues[index],
-                                min: -12.0,
-                                max: 12.0,
-                                onChanged: _eqEnabled ? (val) => _onSliderChanged(index, val) : null,
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                _activePreset,
+                style: AppTypography.labelSm.copyWith(color: AppColors.primary),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 300),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            child: SizedBox(
+              key: ValueKey<bool>(_is10BandMode),
+              height: 240,
+              child: Opacity(
+                opacity: _eqEnabled ? 1.0 : 0.4,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: List.generate(bandCount, (index) {
+                    return Expanded(
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: RotatedBox(
+                              quarterTurns: 3,
+                              child: SliderTheme(
+                                data: SliderThemeData(
+                                  trackHeight: _is10BandMode ? 3 : 4,
+                                  activeTrackColor: AppColors.primary,
+                                  inactiveTrackColor: AppColors.surfaceVariant,
+                                  thumbColor: Colors.white,
+                                  thumbShape: RoundSliderThumbShape(
+                                    enabledThumbRadius: _is10BandMode ? 5 : 6,
+                                  ),
+                                  overlayShape: RoundSliderOverlayShape(
+                                    overlayRadius: _is10BandMode ? 12 : 14,
+                                  ),
+                                ),
+                                child: Slider(
+                                  value: displayValues[index],
+                                  min: -12.0,
+                                  max: 12.0,
+                                  onChanged: _eqEnabled
+                                      ? (val) => _onSliderChanged(index, val)
+                                      : null,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _frequencies[index],
-                          style: AppTypography.labelSm.copyWith(
-                            color: AppColors.onSurfaceVariant,
-                            fontSize: 10,
+                          const SizedBox(height: 8),
+                          Text(
+                            freqLabels[index],
+                            style: AppTypography.labelSm.copyWith(
+                              color: AppColors.onSurfaceVariant,
+                              fontSize: _is10BandMode ? 9 : 10,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
+                        ],
+                      ),
+                    );
+                  }),
+                ),
               ),
             ),
           ),
