@@ -17,6 +17,7 @@ class AudioPlayerService extends ChangeNotifier {
   AndroidEqualizer? _equalizer;
   bool _eqEnabled = false;
   List<double> _currentEqBands = List.filled(10, 0.0);
+  String _activePresetId = 'Flat Reference';
 
   SongModel? _currentTrack;
   List<SongModel> _playQueue = [];
@@ -52,6 +53,7 @@ class AudioPlayerService extends ChangeNotifier {
   List<SongModel> get recentTracks => _recentTracks;
   String get audioQuality => _audioQuality;
   bool get eqEnabled => _eqEnabled;
+  String get activePresetId => _activePresetId;
   List<double> get currentEqBands => List.unmodifiable(_currentEqBands);
   double get volume => _player.volume;
 
@@ -98,6 +100,23 @@ class AudioPlayerService extends ChangeNotifier {
         }
         notifyListeners();
       }
+
+      // --- Restore persisted EQ state ---
+      _eqEnabled = prefs.getBool('eq_enabled') ?? false;
+      _activePresetId = prefs.getString('eq_active_preset_id') ?? 'Flat Reference';
+      final bandsJson = prefs.getString('eq_custom_bands');
+      if (bandsJson != null) {
+        final decoded = jsonDecode(bandsJson) as List;
+        _currentEqBands = decoded.map((e) => (e as num).toDouble()).toList();
+      }
+      // Apply restored EQ to hardware
+      if (_equalizer != null) {
+        await _equalizer!.setEnabled(_eqEnabled);
+        if (_eqEnabled) {
+          await updateEqualizer(_currentEqBands);
+        }
+      }
+      notifyListeners();
     } catch (e) {
       appLogger.e('Error loading saved state: $e');
     }
@@ -464,6 +483,27 @@ class AudioPlayerService extends ChangeNotifier {
         await hwBands[i].setGain(scaleValue(interpolated));
       }
     }
+  }
+
+  /// Persists the full EQ state (enabled, active preset, band values) to
+  /// SharedPreferences so it survives app restarts.
+  Future<void> persistEqState({
+    required bool eqEnabled,
+    required String activePresetId,
+    required List<double> bands,
+  }) async {
+    _eqEnabled = eqEnabled;
+    _activePresetId = activePresetId;
+    _currentEqBands = List.from(bands);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('eq_enabled', eqEnabled);
+      await prefs.setString('eq_active_preset_id', activePresetId);
+      await prefs.setString('eq_custom_bands', jsonEncode(bands));
+    } catch (e) {
+      appLogger.e('Error persisting EQ state: $e');
+    }
+    notifyListeners();
   }
 
   @override

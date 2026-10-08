@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -6,6 +7,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 import '../widgets/wavvy_background.dart';
 import '../services/audio_player_service.dart';
+import '../services/database_helper.dart';
 
 class EffectsScreen extends StatefulWidget {
   const EffectsScreen({super.key});
@@ -20,6 +22,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
   String _activePreset = 'Flat Reference';
   bool _eqEnabled = false;
   bool _is10BandMode = false; // false = 5-band (default), true = 10-band (pro)
+  List<Map<String, dynamic>> _customPresets = []; // user-saved presets from SQLite
 
   // Frequency labels per mode
   static const List<String> _frequencies10Band = ['32', '64', '125', '250', '500', '1K', '2K', '4K', '8K', '16K'];
@@ -70,14 +73,38 @@ class _EffectsScreenState extends State<EffectsScreen> {
       final audioService = Provider.of<AudioPlayerService>(context, listen: false);
       setState(() {
         _eqEnabled = audioService.eqEnabled;
+        _activePreset = audioService.activePresetId;
+        // Restore band values: use built-in curve if a built-in preset,
+        // otherwise use the persisted custom band values.
+        if (_presets.containsKey(_activePreset)) {
+          _eqValues = List.from(_presets[_activePreset]!);
+        } else {
+          final persisted = audioService.currentEqBands;
+          if (persisted.length == 10) {
+            _eqValues = List.from(persisted);
+          }
+        }
       });
       _applyEq();
+      _loadCustomPresets();
     });
+  }
+
+  Future<void> _loadCustomPresets() async {
+    final presets = await DatabaseHelper.instance.getCustomEqPresets();
+    if (mounted) {
+      setState(() => _customPresets = presets);
+    }
   }
 
   void _applyEq() {
     final audioService = Provider.of<AudioPlayerService>(context, listen: false);
     audioService.updateEqualizer(_eqValues);
+    audioService.persistEqState(
+      eqEnabled: _eqEnabled,
+      activePresetId: _activePreset,
+      bands: _eqValues,
+    );
   }
 
   /// Returns averaged 5-band display values from the internal 10-band state.
@@ -109,6 +136,19 @@ class _EffectsScreenState extends State<EffectsScreen> {
         _eqValues = List.from(_presets[name]!);
       });
       _applyEq();
+    } else {
+      // Check custom presets from SQLite
+      final custom = _customPresets.where((p) => p['name'] == name);
+      if (custom.isNotEmpty) {
+        final bands = (jsonDecode(custom.first['bands'] as String) as List)
+            .map((e) => (e as num).toDouble())
+            .toList();
+        setState(() {
+          _activePreset = name;
+          _eqValues = bands;
+        });
+        _applyEq();
+      }
     }
   }
 
@@ -116,6 +156,11 @@ class _EffectsScreenState extends State<EffectsScreen> {
     setState(() => _eqEnabled = value);
     final audioService = Provider.of<AudioPlayerService>(context, listen: false);
     audioService.enableEqualizer(value);
+    audioService.persistEqState(
+      eqEnabled: value,
+      activePresetId: _activePreset,
+      bands: _eqValues,
+    );
   }
 
   @override
@@ -311,54 +356,179 @@ class _EffectsScreenState extends State<EffectsScreen> {
 
               return GestureDetector(
                 onTap: () => _applyPreset(presetName),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: isSelected ? AppColors.primary : AppColors.surfaceVariant.withOpacity(0.3),
-                      width: isSelected ? 1.5 : 1.0,
-                    ),
-                    boxShadow: isSelected ? [
-                      BoxShadow(
-                        color: AppColors.primary.withOpacity(0.1),
-                        blurRadius: 10,
-                        spreadRadius: 1,
-                      )
-                    ] : null,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Icon(meta['icon'] as IconData, color: isSelected ? AppColors.primary : AppColors.onSurface, size: 20),
-                          if (isSelected) 
-                            const Icon(Icons.radio_button_checked, color: AppColors.primary, size: 16)
-                          else
-                            Icon(Icons.circle_outlined, color: AppColors.onSurfaceVariant.withOpacity(0.3), size: 16),
-                        ],
-                      ),
-                      const Spacer(),
-                      Text(presetName, style: AppTypography.labelMd, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      const SizedBox(height: 2),
-                      Text(
-                        meta['desc'] as String,
-                        style: AppTypography.bodySm.copyWith(color: AppColors.onSurfaceVariant, fontSize: 10),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
+                child: _buildPresetCard(
+                  name: presetName,
+                  icon: meta['icon'] as IconData,
+                  description: meta['desc'] as String,
+                  isSelected: isSelected,
                 ),
               );
             },
           ),
+
+        // --- Custom presets section ---
+        if (_customPresets.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  height: 0.5,
+                  color: AppColors.surfaceVariant.withValues(alpha: 0.4),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(
+                  'Your Presets',
+                  style: AppTypography.labelSm.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                    letterSpacing: 1.5,
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Container(
+                  height: 0.5,
+                  color: AppColors.surfaceVariant.withValues(alpha: 0.4),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: 2.0,
+            ),
+            itemCount: _customPresets.length,
+            itemBuilder: (context, index) {
+              final preset = _customPresets[index];
+              final name = preset['name'] as String;
+              final isSelected = _activePreset == name;
+
+              return GestureDetector(
+                onTap: () => _applyPreset(name),
+                onLongPress: () => _showDeletePresetDialog(preset),
+                child: _buildPresetCard(
+                  name: name,
+                  icon: Icons.music_note,
+                  description: '${preset['bandMode'] == 5 ? '5' : '10'}-band custom preset',
+                  isSelected: isSelected,
+                  isCustom: true,
+                ),
+              );
+            },
+          ),
+        ],
       ],
     );
+  }
+
+  Widget _buildPresetCard({
+    required String name,
+    required IconData icon,
+    required String description,
+    required bool isSelected,
+    bool isCustom = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isSelected ? AppColors.primary : AppColors.surfaceVariant.withOpacity(0.3),
+          width: isSelected ? 1.5 : 1.0,
+        ),
+        boxShadow: isSelected ? [
+          BoxShadow(
+            color: AppColors.primary.withOpacity(0.1),
+            blurRadius: 10,
+            spreadRadius: 1,
+          )
+        ] : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Icon(icon, color: isSelected ? AppColors.primary : AppColors.onSurface, size: 20),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (isCustom)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: Icon(
+                        Icons.edit_outlined,
+                        color: AppColors.onSurfaceVariant.withOpacity(0.3),
+                        size: 12,
+                      ),
+                    ),
+                  if (isSelected) 
+                    const Icon(Icons.radio_button_checked, color: AppColors.primary, size: 16)
+                  else
+                    Icon(Icons.circle_outlined, color: AppColors.onSurfaceVariant.withOpacity(0.3), size: 16),
+                ],
+              ),
+            ],
+          ),
+          const Spacer(),
+          Text(name, style: AppTypography.labelMd, maxLines: 1, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 2),
+          Text(
+            description,
+            style: AppTypography.bodySm.copyWith(color: AppColors.onSurfaceVariant, fontSize: 10),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showDeletePresetDialog(Map<String, dynamic> preset) async {
+    final name = preset['name'] as String;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('Delete Preset', style: AppTypography.titleMd),
+        content: Text(
+          'Are you sure you want to delete "$name"? This cannot be undone.',
+          style: AppTypography.bodyMd.copyWith(color: AppColors.onSurfaceVariant),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text('Cancel', style: TextStyle(color: AppColors.onSurfaceVariant)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.redAccent)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      await DatabaseHelper.instance.deleteEqPreset(preset['id'] as String);
+      // If the deleted preset was active, revert to Flat Reference
+      if (_activePreset == name) {
+        _applyPreset('Flat Reference');
+      }
+      _loadCustomPresets();
+    }
   }
 
   Widget _buildBandToggle() {
@@ -522,9 +692,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
               Expanded(
                 flex: 2,
                 child: ElevatedButton.icon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Preset saved!')));
-                  },
+                  onPressed: _showSavePresetSheet,
                   icon: const Icon(Icons.save, size: 18),
                   label: const Text('Save Profile'),
                   style: ElevatedButton.styleFrom(
@@ -541,6 +709,275 @@ class _EffectsScreenState extends State<EffectsScreen> {
       ),
     );
   }
+
+  // ---------------------------------------------------------------------------
+  // Save Preset — Glass bottom sheet with name field + mini EQ curve preview
+  // ---------------------------------------------------------------------------
+
+  void _showSavePresetSheet() {
+    final nameController = TextEditingController();
+    String? errorText;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(context).viewInsets.bottom,
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: AppColors.surface.withValues(alpha: 0.97),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.15),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primary.withValues(alpha: 0.08),
+                      blurRadius: 30,
+                      spreadRadius: -5,
+                      offset: const Offset(0, -10),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Handle bar
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceVariant,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Text('Save Custom Preset', style: AppTypography.titleMd),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Name your current EQ curve to quickly recall it later.',
+                      style: AppTypography.bodySm.copyWith(
+                        color: AppColors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Mini EQ curve preview
+                    Container(
+                      height: 48,
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppColors.surfaceVariant.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: CustomPaint(
+                        painter: _MiniEqCurvePainter(
+                          values: _eqValues,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Name text field
+                    TextField(
+                      controller: nameController,
+                      maxLength: 24,
+                      autofocus: true,
+                      style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface),
+                      decoration: InputDecoration(
+                        hintText: 'Preset name',
+                        hintStyle: AppTypography.bodyMd.copyWith(
+                          color: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
+                        ),
+                        errorText: errorText,
+                        filled: true,
+                        fillColor: AppColors.background,
+                        counterStyle: AppTypography.labelSm.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: AppColors.surfaceVariant),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(
+                            color: AppColors.surfaceVariant.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: AppColors.primary),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Save button
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () async {
+                          final name = nameController.text.trim();
+                          if (name.isEmpty) {
+                            setSheetState(() => errorText = 'Please enter a name.');
+                            return;
+                          }
+
+                          // Check against built-in names
+                          if (_presets.containsKey(name)) {
+                            setSheetState(() => errorText = 'A built-in preset with this name already exists.');
+                            return;
+                          }
+
+                          // Check against existing custom names
+                          final taken = await DatabaseHelper.instance.isPresetNameTaken(name);
+                          if (taken) {
+                            setSheetState(() => errorText = 'You already have a preset named "$name".');
+                            return;
+                          }
+
+                          // Generate unique ID
+                          final id = '${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(99999)}';
+                          final nowMs = DateTime.now().millisecondsSinceEpoch;
+
+                          await DatabaseHelper.instance.insertEqPreset({
+                            'id': id,
+                            'name': name,
+                            'bands': jsonEncode(_eqValues),
+                            'bandMode': _is10BandMode ? 10 : 5,
+                            'isDefault': 0,
+                            'createdAt': nowMs,
+                            'updatedAt': nowMs,
+                          });
+
+                          if (mounted) {
+                            Navigator.pop(context);
+                            // Select the new preset
+                            setState(() => _activePreset = name);
+                            _applyEq();
+                            _loadCustomPresets();
+                            ScaffoldMessenger.of(this.context).showSnackBar(
+                              SnackBar(
+                                content: Text('Preset "$name" saved!'),
+                                behavior: SnackBarBehavior.floating,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text('Save'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Mini EQ Curve Painter — compact curve preview for the save sheet
+// ---------------------------------------------------------------------------
+
+class _MiniEqCurvePainter extends CustomPainter {
+  final List<double> values;
+  final Color color;
+
+  _MiniEqCurvePainter({required this.values, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.isEmpty) return;
+
+    final midY = size.height / 2;
+    final maxExtent = size.height * 0.4;
+
+    final path = Path();
+    final fillPath = Path();
+
+    for (int i = 0; i < values.length; i++) {
+      final x = i * size.width / (values.length - 1);
+      final y = midY - (values[i] / 12.0) * maxExtent;
+      if (i == 0) {
+        path.moveTo(x, y);
+        fillPath.moveTo(x, y);
+      } else {
+        // Smooth cubic interpolation between points
+        final prevX = (i - 1) * size.width / (values.length - 1);
+        final cpX = (prevX + x) / 2;
+        final prevY = midY - (values[i - 1] / 12.0) * maxExtent;
+        path.cubicTo(cpX, prevY, cpX, y, x, y);
+        fillPath.cubicTo(cpX, prevY, cpX, y, x, y);
+      }
+    }
+
+    // Fill under curve
+    fillPath.lineTo(size.width, midY);
+    fillPath.lineTo(0, midY);
+    fillPath.close();
+    canvas.drawPath(
+      fillPath,
+      Paint()..color = color.withValues(alpha: 0.1),
+    );
+
+    // Draw zero line
+    canvas.drawLine(
+      Offset(0, midY),
+      Offset(size.width, midY),
+      Paint()
+        ..color = color.withValues(alpha: 0.15)
+        ..strokeWidth = 0.5,
+    );
+
+    // Draw curve stroke
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MiniEqCurvePainter oldDelegate) =>
+      oldDelegate.values != values;
 }
 
 // ---------------------------------------------------------------------------

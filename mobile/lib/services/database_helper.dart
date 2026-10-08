@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -79,6 +79,18 @@ CREATE TABLE daily_stats (
   top_artist TEXT
 )
 ''');
+
+    await db.execute('''
+CREATE TABLE eq_presets (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  bands TEXT NOT NULL,
+  bandMode INTEGER DEFAULT 10,
+  isDefault INTEGER DEFAULT 0,
+  createdAt INTEGER NOT NULL,
+  updatedAt INTEGER NOT NULL
+)
+''');
   }
 
   Future _upgradeDB(Database db, int oldVersion, int newVersion) async {
@@ -120,6 +132,20 @@ CREATE TABLE daily_stats (
       await db.execute('ALTER TABLE songs ADD COLUMN updatedAt INTEGER');
       await db.execute('ALTER TABLE songs ADD COLUMN playCount INTEGER DEFAULT 0');
       await db.execute('ALTER TABLE songs ADD COLUMN lastPlayedAt INTEGER');
+    }
+
+    if (oldVersion < 4) {
+      await db.execute('''
+CREATE TABLE eq_presets (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  bands TEXT NOT NULL,
+  bandMode INTEGER DEFAULT 10,
+  isDefault INTEGER DEFAULT 0,
+  createdAt INTEGER NOT NULL,
+  updatedAt INTEGER NOT NULL
+)
+''');
     }
   }
 
@@ -312,6 +338,69 @@ CREATE TABLE daily_stats (
     } catch (e) {
       appLogger.e('DatabaseHelper.getDailyStats failed: $e');
       return null;
+    }
+  }
+
+  // --- EQ Presets ---
+
+  Future<void> insertEqPreset(Map<String, dynamic> preset) async {
+    if (kIsWeb) return;
+    try {
+      final db = await instance.database;
+      await db.insert(
+        'eq_presets',
+        preset,
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      appLogger.i('DatabaseHelper.insertEqPreset: saved "${preset['name']}"');
+    } catch (e) {
+      appLogger.e('DatabaseHelper.insertEqPreset failed: $e');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getCustomEqPresets() async {
+    if (kIsWeb) return [];
+    try {
+      final db = await instance.database;
+      final result = await db.query(
+        'eq_presets',
+        where: 'isDefault = ?',
+        whereArgs: [0],
+        orderBy: 'createdAt ASC',
+      );
+      appLogger.i('DatabaseHelper.getCustomEqPresets: ${result.length} custom presets');
+      return result;
+    } catch (e) {
+      appLogger.e('DatabaseHelper.getCustomEqPresets failed: $e');
+      return [];
+    }
+  }
+
+  Future<bool> isPresetNameTaken(String name) async {
+    if (kIsWeb) return false;
+    try {
+      final db = await instance.database;
+      final result = await db.query(
+        'eq_presets',
+        where: 'name = ?',
+        whereArgs: [name],
+        limit: 1,
+      );
+      return result.isNotEmpty;
+    } catch (e) {
+      appLogger.e('DatabaseHelper.isPresetNameTaken failed: $e');
+      return false;
+    }
+  }
+
+  Future<void> deleteEqPreset(String id) async {
+    if (kIsWeb) return;
+    try {
+      final db = await instance.database;
+      await db.delete('eq_presets', where: 'id = ?', whereArgs: [id]);
+      appLogger.i('DatabaseHelper.deleteEqPreset: deleted id=$id');
+    } catch (e) {
+      appLogger.e('DatabaseHelper.deleteEqPreset failed: $e');
     }
   }
 }
