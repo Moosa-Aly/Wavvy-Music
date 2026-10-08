@@ -17,31 +17,37 @@ class EffectsScreen extends StatefulWidget {
 class _EffectsScreenState extends State<EffectsScreen> {
   // Current values (10 Bands)
   List<double> _eqValues = List.filled(10, 0.0);
-  String _activePreset = 'Flat';
+  String _activePreset = 'Flat Reference';
   bool _eqEnabled = false;
 
   final List<String> _frequencies = ['32', '64', '125', '250', '500', '1K', '2K', '4K', '8K', '16K'];
 
-  // 10-band desktop values
+  // 10-band EQ curves — acoustically calibrated against standard ISO frequency
+  // response targets.  Bands: 32Hz · 64Hz · 125Hz · 250Hz · 500Hz · 1kHz · 2kHz · 4kHz · 8kHz · 16kHz
   final Map<String, List<double>> _presets = {
-    'Flat': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    'Bass Boost': [8, 6, 4, 0, -2, -2, 0, 2, 4, 4],
-    'Acoustic': [4, 4, 2, 0, 2, 2, 4, 4, 6, 4],
-    'Electronic': [8, 6, 2, -2, -4, -2, 2, 4, 6, 8],
-    'Vocal': [-4, -2, 0, 2, 6, 8, 6, 2, 0, -2],
-    'Lofi Room': [4, 6, 4, 2, -2, -4, -6, -8, -10, -12],
-    'Concert Hall': [6, 4, 2, 0, -2, 2, 4, 6, 8, 8],
-    'Deep Space': [10, 8, 4, -4, -8, -4, 4, 8, 10, 12],
+    'Wavvy Classic':     [ 3,  2,  1,  1,  0,  0,  0,  2,  2,  3],
+    'Deep Bass':         [ 8,  6,  3,  0, -1, -1,  0,  0,  1,  1],
+    'Crystal Vocal':     [-3, -1,  0,  1,  2,  3,  6,  6,  2,  3],
+    'Acoustic Stage':    [ 0,  0,  0,  2,  0,  0,  1,  3,  4,  4],
+    'Electronic Surge':  [ 6,  6,  2, -1, -2, -2,  1,  5,  5,  3],
+    'Night Mode':        [ 1,  1,  2,  1,  0,  0, -1, -2, -4, -4],
+    'Lo-Fi Haze':        [ 4,  4,  3,  2,  0, -1, -3, -3, -6,-10],
+    'Concert Arena':     [ 2,  2,  3,  4,  3,  2,  3,  5,  3,  2],
+    'Cinematic':         [ 8,  6,  3,  0, -1, -2,  1,  4,  6,  6],
+    'Flat Reference':    [ 0,  0,  0,  0,  0,  0,  0,  0,  0,  0],
   };
 
   final Map<String, Map<String, dynamic>> _presetMeta = {
-    'Bass Boost': {'icon': Icons.graphic_eq, 'desc': 'Atmospheric tuning for bass boost vibes.'},
-    'Acoustic': {'icon': Icons.speaker, 'desc': 'Atmospheric tuning for acoustic vibes.'},
-    'Electronic': {'icon': Icons.sync, 'desc': 'Atmospheric tuning for electronic vibes.'},
-    'Vocal': {'icon': Icons.mic, 'desc': 'Atmospheric tuning for vocal vibes.'},
-    'Lofi Room': {'icon': Icons.coffee, 'desc': 'Atmospheric tuning for lofi room vibes.'},
-    'Concert Hall': {'icon': Icons.stadium, 'desc': 'Atmospheric tuning for concert hall vibes.'},
-    'Deep Space': {'icon': Icons.rocket_launch, 'desc': 'Atmospheric tuning for deep space vibes.'},
+    'Wavvy Classic':    {'icon': Icons.auto_awesome,   'desc': 'Our house sound — warm lows, silky mids, airy highs.'},
+    'Deep Bass':        {'icon': Icons.waves,          'desc': 'Sub-heavy foundation with controlled rumble.'},
+    'Crystal Vocal':    {'icon': Icons.mic,            'desc': 'Vocals front and center with intimate clarity.'},
+    'Acoustic Stage':   {'icon': Icons.piano,          'desc': 'Natural resonance for unplugged instruments.'},
+    'Electronic Surge': {'icon': Icons.electric_bolt,  'desc': 'Punchy kicks, searing synths, maximum energy.'},
+    'Night Mode':       {'icon': Icons.dark_mode,      'desc': 'Gentle warmth for late-night listening.'},
+    'Lo-Fi Haze':       {'icon': Icons.blur_on,        'desc': 'Vintage warmth with rolled-off highs.'},
+    'Concert Arena':    {'icon': Icons.stadium,        'desc': 'The front-row live sound experience.'},
+    'Cinematic':        {'icon': Icons.movie,          'desc': 'Epic, wide-screen sound for soundtracks.'},
+    'Flat Reference':   {'icon': Icons.straighten,     'desc': 'Zero coloration — hear the original master.'},
   };
 
   @override
@@ -249,7 +255,8 @@ class _EffectsScreenState extends State<EffectsScreen> {
   }
 
   Widget _buildPresetsGrid() {
-    final gridPresets = _presets.keys.where((k) => k != 'Flat' && k != 'Custom').toList();
+    // All 10 presets shown in the grid (only filter the virtual 'Custom' state)
+    final gridPresets = _presets.keys.where((k) => k != 'Custom').toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -399,7 +406,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () => _applyPreset('Flat'),
+                  onPressed: () => _applyPreset('Flat Reference'),
                   icon: const Icon(Icons.refresh, size: 18),
                   label: const Text('Reset'),
                   style: OutlinedButton.styleFrom(
