@@ -109,13 +109,6 @@ class AudioPlayerService extends ChangeNotifier {
         final decoded = jsonDecode(bandsJson) as List;
         _currentEqBands = decoded.map((e) => (e as num).toDouble()).toList();
       }
-      // Apply restored EQ to hardware
-      if (_equalizer != null) {
-        await _equalizer!.setEnabled(_eqEnabled);
-        if (_eqEnabled) {
-          await updateEqualizer(_currentEqBands);
-        }
-      }
       notifyListeners();
     } catch (e) {
       appLogger.e('Error loading saved state: $e');
@@ -297,6 +290,16 @@ class AudioPlayerService extends ChangeNotifier {
       _currentTrack = song;
       _saveState();
       
+      // If EQ was enabled, apply it safely now that an audio session is active
+      if (_eqEnabled && _equalizer != null) {
+        try {
+          await _equalizer!.setEnabled(true);
+          await updateEqualizer(_currentEqBands);
+        } catch (e) {
+          appLogger.e('Error applying equalizer on track start: $e');
+        }
+      }
+
       if (autoPlay) {
         await _player.play();
       }
@@ -437,11 +440,18 @@ class AudioPlayerService extends ChangeNotifier {
   // --- Equalizer Logic ---
   
   Future<void> enableEqualizer(bool enable) async {
+    _eqEnabled = enable;
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android && _equalizer != null) {
-      _eqEnabled = enable;
-      await _equalizer!.setEnabled(enable);
-      notifyListeners();
+      try {
+        await _equalizer!.setEnabled(enable);
+        if (enable) {
+          await updateEqualizer(_currentEqBands);
+        }
+      } catch (e) {
+        appLogger.e('Error toggling equalizer: $e');
+      }
     }
+    notifyListeners();
   }
 
   Future<void> updateEqualizer(List<double> uiBands) async {
@@ -450,37 +460,41 @@ class AudioPlayerService extends ChangeNotifier {
 
     // uiBands is a 10-element list representing dB from -12 to +12
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android && _equalizer != null) {
-      final hwParams = await _equalizer!.parameters;
-      final hwBands = hwParams.bands;
-      if (hwBands.isEmpty) return;
+      try {
+        final hwParams = await _equalizer!.parameters.timeout(
+          const Duration(milliseconds: 500),
+        );
+        final hwBands = hwParams.bands;
+        if (hwBands.isEmpty) return;
 
-      final minDb = hwParams.minDecibels;
-      final maxDb = hwParams.maxDecibels;
-      // UI allows -12 to +12
-      const double uiMin = -12.0;
-      const double uiMax = 12.0;
+        final minDb = hwParams.minDecibels;
+        final maxDb = hwParams.maxDecibels;
+        // UI allows -12 to +12
+        const double uiMin = -12.0;
+        const double uiMax = 12.0;
 
-      double scaleValue(double uiValue) {
-        // Normalize UI value (-12 to 12) to 0.0 - 1.0
-        double normalized = (uiValue - uiMin) / (uiMax - uiMin);
-        // Map to hardware range
-        return minDb + (normalized * (maxDb - minDb));
-      }
+        double scaleValue(double uiValue) {
+          // Normalize UI value (-12 to 12) to 0.0 - 1.0
+          double normalized = (uiValue - uiMin) / (uiMax - uiMin);
+          // Map to hardware range
+          return minDb + (normalized * (maxDb - minDb));
+        }
 
-      // Map UI bands to hardware bands via proper linear interpolation.
-      // This ensures every hardware band gets a smooth intermediate value
-      // rather than the naive floor(i * ratio) which skips UI bands.
-      final int uiCount = uiBands.length;
-      final int hwCount = hwBands.length;
-      for (int i = 0; i < hwCount; i++) {
-        final double uiPos = hwCount > 1
-            ? i * (uiCount - 1) / (hwCount - 1)
-            : 0;
-        final int lo = uiPos.floor().clamp(0, uiCount - 1);
-        final int hi = (lo + 1).clamp(0, uiCount - 1);
-        final double frac = uiPos - lo;
-        final double interpolated = uiBands[lo] + (uiBands[hi] - uiBands[lo]) * frac;
-        await hwBands[i].setGain(scaleValue(interpolated));
+        // Map UI bands to hardware bands via proper linear interpolation.
+        final int uiCount = uiBands.length;
+        final int hwCount = hwBands.length;
+        for (int i = 0; i < hwCount; i++) {
+          final double uiPos = hwCount > 1
+              ? i * (uiCount - 1) / (hwCount - 1)
+              : 0;
+          final int lo = uiPos.floor().clamp(0, uiCount - 1);
+          final int hi = (lo + 1).clamp(0, uiCount - 1);
+          final double frac = uiPos - lo;
+          final double interpolated = uiBands[lo] + (uiBands[hi] - uiBands[lo]) * frac;
+          await hwBands[i].setGain(scaleValue(interpolated));
+        }
+      } catch (e) {
+        appLogger.e('updateEqualizer: Failed to update hardware bands: $e');
       }
     }
   }

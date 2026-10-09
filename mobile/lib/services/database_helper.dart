@@ -69,7 +69,7 @@ CREATE TABLE listening_sessions (
 ''');
 
     await db.execute('''
-CREATE TABLE daily_stats (
+CREATE TABLE IF NOT EXISTS daily_stats (
   date TEXT PRIMARY KEY,
   total_listen_ms INTEGER DEFAULT 0,
   songs_played INTEGER DEFAULT 0,
@@ -81,7 +81,7 @@ CREATE TABLE daily_stats (
 ''');
 
     await db.execute('''
-CREATE TABLE eq_presets (
+CREATE TABLE IF NOT EXISTS eq_presets (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   bands TEXT NOT NULL,
@@ -96,7 +96,7 @@ CREATE TABLE eq_presets (
   Future _upgradeDB(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await db.execute('''
-CREATE TABLE listening_sessions (
+CREATE TABLE IF NOT EXISTS listening_sessions (
   id TEXT PRIMARY KEY,
   song_id TEXT NOT NULL,
   song_title TEXT NOT NULL,
@@ -112,7 +112,7 @@ CREATE TABLE listening_sessions (
 ''');
 
       await db.execute('''
-CREATE TABLE daily_stats (
+CREATE TABLE IF NOT EXISTS daily_stats (
   date TEXT PRIMARY KEY,
   total_listen_ms INTEGER DEFAULT 0,
   songs_played INTEGER DEFAULT 0,
@@ -128,15 +128,23 @@ CREATE TABLE daily_stats (
       // Add columns that SongModel.toMap() produces but were missing from the
       // original schema — this was the root cause of songs not persisting after
       // app restart (sqflite silently rejected inserts with unknown columns).
-      await db.execute('ALTER TABLE songs ADD COLUMN createdAt INTEGER');
-      await db.execute('ALTER TABLE songs ADD COLUMN updatedAt INTEGER');
-      await db.execute('ALTER TABLE songs ADD COLUMN playCount INTEGER DEFAULT 0');
-      await db.execute('ALTER TABLE songs ADD COLUMN lastPlayedAt INTEGER');
+      try {
+        await db.execute('ALTER TABLE songs ADD COLUMN createdAt INTEGER');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE songs ADD COLUMN updatedAt INTEGER');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE songs ADD COLUMN playCount INTEGER DEFAULT 0');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE songs ADD COLUMN lastPlayedAt INTEGER');
+      } catch (_) {}
     }
 
     if (oldVersion < 4) {
       await db.execute('''
-CREATE TABLE eq_presets (
+CREATE TABLE IF NOT EXISTS eq_presets (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   bands TEXT NOT NULL,

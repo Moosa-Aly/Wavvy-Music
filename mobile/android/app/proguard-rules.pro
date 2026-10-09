@@ -24,10 +24,18 @@
 # -----------------------------------------------------
 # just_audio (ExoPlayer & Media3)
 # -----------------------------------------------------
+-keep class com.ryanheise.just_audio.** { *; }
 -keep class com.google.android.exoplayer2.** { *; }
 -keep class androidx.media3.** { *; }
+-dontwarn com.ryanheise.just_audio.**
 -dontwarn com.google.android.exoplayer2.**
 -dontwarn androidx.media3.**
+
+# -----------------------------------------------------
+# SQLite & Media Query Plugins
+# -----------------------------------------------------
+-keep class com.tekartik.sqflite.** { *; }
+-keep class com.lucasjosino.on_audio_query.** { *; }
 
 # -----------------------------------------------------
 # Generic Plugin Utilities
