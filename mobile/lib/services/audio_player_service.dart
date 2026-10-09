@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../utils/logger.dart';
 import 'package:http/http.dart' as http;
 import 'dart:math';
@@ -18,6 +19,9 @@ class AudioPlayerService extends ChangeNotifier {
   bool _eqEnabled = false;
   List<double> _currentEqBands = List.filled(10, 0.0);
   String _activePresetId = 'Reference';
+  int _eqUpdateEpoch = 0;
+  bool _isUpdatingHwEq = false;
+  Timer? _persistEqTimer;
 
   SongModel? _currentTrack;
   List<SongModel> _playQueue = [];
@@ -470,52 +474,66 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   Future<void> updateEqualizer(List<double> uiBands) async {
-    // Store the current EQ curve for visualization consumers
     _currentEqBands = List.from(uiBands);
+    notifyListeners();
 
-    // uiBands is a 10-element list representing dB from -12 to +12
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android && _equalizer != null) {
-      try {
-        final hwParams = await _equalizer!.parameters.timeout(
-          const Duration(milliseconds: 500),
-        );
-        final hwBands = hwParams.bands;
-        if (hwBands.isEmpty) return;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android || _equalizer == null) {
+      return;
+    }
 
-        final minDb = hwParams.minDecibels;
-        final maxDb = hwParams.maxDecibels;
-        // UI allows -12 to +12
-        const double uiMin = -12.0;
-        const double uiMax = 12.0;
+    final currentEpoch = ++_eqUpdateEpoch;
+    
+    // Trailing micro-debounce to absorb rapid tapping jitter
+    await Future.delayed(const Duration(milliseconds: 30));
+    if (currentEpoch != _eqUpdateEpoch) return; // Superceded by newer request
 
-        double scaleValue(double uiValue) {
-          // Normalize UI value (-12 to 12) to 0.0 - 1.0
-          double normalized = (uiValue - uiMin) / (uiMax - uiMin);
-          // Map to hardware range
-          return minDb + (normalized * (maxDb - minDb));
-        }
+    if (_isUpdatingHwEq) return;
+    _isUpdatingHwEq = true;
 
-        // Map UI bands to hardware bands via proper linear interpolation.
-        final int uiCount = uiBands.length;
-        final int hwCount = hwBands.length;
-        for (int i = 0; i < hwCount; i++) {
-          final double uiPos = hwCount > 1
-              ? i * (uiCount - 1) / (hwCount - 1)
-              : 0;
-          final int lo = uiPos.floor().clamp(0, uiCount - 1);
-          final int hi = (lo + 1).clamp(0, uiCount - 1);
-          final double frac = uiPos - lo;
-          final double interpolated = uiBands[lo] + (uiBands[hi] - uiBands[lo]) * frac;
-          await hwBands[i].setGain(scaleValue(interpolated));
-        }
-      } catch (e) {
-        appLogger.e('updateEqualizer: Failed to update hardware bands: $e');
+    try {
+      final hwParams = await _equalizer!.parameters.timeout(
+        const Duration(milliseconds: 300),
+      );
+      final hwBands = hwParams.bands;
+      if (hwBands.isEmpty) return;
+
+      final minDb = hwParams.minDecibels;
+      final maxDb = hwParams.maxDecibels;
+      const double uiMin = -12.0;
+      const double uiMax = 12.0;
+
+      double scaleValue(double uiValue) {
+        double normalized = (uiValue.clamp(uiMin, uiMax) - uiMin) / (uiMax - uiMin);
+        return minDb + (normalized * (maxDb - minDb));
+      }
+
+      final int uiCount = _currentEqBands.length;
+      final int hwCount = hwBands.length;
+
+      for (int i = 0; i < hwCount; i++) {
+        // If a new update arrived while looping, abort early
+        if (currentEpoch != _eqUpdateEpoch) break;
+        final double uiPos = hwCount > 1 ? i * (uiCount - 1) / (hwCount - 1) : 0;
+        final int lo = uiPos.floor().clamp(0, uiCount - 1);
+        final int hi = (lo + 1).clamp(0, uiCount - 1);
+        final double frac = uiPos - lo;
+        final double interpolated = _currentEqBands[lo] + (_currentEqBands[hi] - _currentEqBands[lo]) * frac;
+        await hwBands[i].setGain(scaleValue(interpolated));
+      }
+    } catch (e) {
+      appLogger.e('updateEqualizer: hardware sync error: $e');
+    } finally {
+      _isUpdatingHwEq = false;
+      // If a newer epoch arrived while we were processing, trigger final sync
+      if (_eqUpdateEpoch != currentEpoch) {
+        updateEqualizer(_currentEqBands);
       }
     }
   }
 
   /// Persists the full EQ state (enabled, active preset, band values) to
   /// SharedPreferences so it survives app restarts.
+  /// Debounced with a 250ms trailing quiet buffer to prevent disk I/O bottlenecks.
   Future<void> persistEqState({
     required bool eqEnabled,
     required String activePresetId,
@@ -524,19 +542,24 @@ class AudioPlayerService extends ChangeNotifier {
     _eqEnabled = eqEnabled;
     _activePresetId = activePresetId;
     _currentEqBands = List.from(bands);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('eq_enabled', eqEnabled);
-      await prefs.setString('eq_active_preset_id', activePresetId);
-      await prefs.setString('eq_custom_bands', jsonEncode(bands));
-    } catch (e) {
-      appLogger.e('Error persisting EQ state: $e');
-    }
     notifyListeners();
+
+    _persistEqTimer?.cancel();
+    _persistEqTimer = Timer(const Duration(milliseconds: 250), () async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('eq_enabled', _eqEnabled);
+        await prefs.setString('eq_active_preset_id', _activePresetId);
+        await prefs.setString('eq_custom_bands', jsonEncode(_currentEqBands));
+      } catch (e) {
+        appLogger.e('Error persisting EQ state: $e');
+      }
+    });
   }
 
   @override
   void dispose() {
+    _persistEqTimer?.cancel();
     _finalizeSession();
     _player.dispose();
     super.dispose();

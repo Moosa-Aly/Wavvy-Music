@@ -219,8 +219,14 @@ class _EffectsScreenState extends State<EffectsScreen> {
   }
 
   void _applyPreset(String name) {
+    if (!_eqEnabled) {
+      _eqEnabled = true;
+      final audioService = Provider.of<AudioPlayerService>(context, listen: false);
+      audioService.enableEqualizer(true);
+    }
     if (_presets.containsKey(name)) {
       setState(() {
+        _eqEnabled = true;
         _activePreset = name;
         _eqValues = List.from(_presets[name]!);
       });
@@ -247,6 +253,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
               finalBands = List<double>.filled(10, 0.0);
             }
             setState(() {
+              _eqEnabled = true;
               _activePreset = name;
               _eqValues = finalBands;
             });
@@ -317,25 +324,10 @@ class _EffectsScreenState extends State<EffectsScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
             onPressed: () => Navigator.pop(context),
             icon: const Icon(Icons.arrow_back, color: AppColors.onBackground),
-          ),
-          Row(
-            children: [
-              Text(
-                'Enable EQ',
-                style: AppTypography.labelMd.copyWith(color: AppColors.onSurfaceVariant),
-              ),
-              Switch(
-                value: _eqEnabled,
-                onChanged: _toggleEq,
-                activeThumbColor: _brandOrange,
-                activeTrackColor: _brandOrange.withValues(alpha: 0.5),
-              ),
-            ],
           ),
         ],
       ),
@@ -947,9 +939,22 @@ class _EffectsScreenState extends State<EffectsScreen> {
             children: [
               const Icon(Icons.tune, color: AppColors.onSurfaceVariant, size: 20),
               const SizedBox(width: 8),
-              Text('Parametric EQ', style: AppTypography.titleMd),
-              const Spacer(),
+              Flexible(
+                child: Text('Parametric EQ', style: AppTypography.titleMd, overflow: TextOverflow.ellipsis),
+              ),
+              const SizedBox(width: 8),
               _buildBandToggle(),
+              const SizedBox(width: 6),
+              Transform.scale(
+                scale: 0.8,
+                child: Switch(
+                  value: _eqEnabled,
+                  onChanged: _toggleEq,
+                  activeThumbColor: _brandOrange,
+                  activeTrackColor: _brandOrange.withValues(alpha: 0.5),
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
             ],
           ),
           Align(
