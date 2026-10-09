@@ -17,6 +17,9 @@ class EffectsScreen extends StatefulWidget {
 }
 
 class _EffectsScreenState extends State<EffectsScreen> {
+  // Wavvy signature electric brand orange (0xFFFF5F1F)
+  static const Color _brandOrange = AppColors.primaryContainer;
+
   // Current values — always 10 bands internally
   List<double> _eqValues = List.filled(10, 0.0);
   String _activePreset = 'Flat Reference';
@@ -170,6 +173,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
       extendBody: true,
       backgroundColor: AppColors.background,
       body: WavvyBackground(
+        accentOverride: AppColors.primaryContainer,
         glowAlignment: Alignment.topRight,
         child: SafeArea(
           child: Column(
@@ -178,19 +182,20 @@ class _EffectsScreenState extends State<EffectsScreen> {
               _buildTopBar(),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
                   physics: const BouncingScrollPhysics(),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      const SizedBox(height: 12),
                       _buildHeader(),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 20),
                       _buildLiveSignature(),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 20),
                       _buildPresetsGrid(),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 20),
                       _buildEqSection(),
-                      const SizedBox(height: 48), // Bottom padding
+                      const SizedBox(height: 36), // Bottom safe area
                     ],
                   ),
                 ),
@@ -221,7 +226,8 @@ class _EffectsScreenState extends State<EffectsScreen> {
               Switch(
                 value: _eqEnabled,
                 onChanged: _toggleEq,
-                activeColor: AppColors.primary,
+                activeThumbColor: _brandOrange,
+                activeTrackColor: _brandOrange.withValues(alpha: 0.5),
               ),
             ],
           ),
@@ -240,9 +246,9 @@ class _EffectsScreenState extends State<EffectsScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Sculpt your listening experience with high-fidelity acoustic presets.',
-          style: AppTypography.bodyMd.copyWith(
-            color: AppColors.onSurfaceVariant.withValues(alpha: 0.7),
+          'Precision acoustic tuning and spatial profiles.',
+          style: AppTypography.bodySm.copyWith(
+            color: AppColors.onSurfaceVariant.withValues(alpha: 0.65),
           ),
         ),
       ],
@@ -261,10 +267,10 @@ class _EffectsScreenState extends State<EffectsScreen> {
           decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.primary.withValues(alpha: 0.15)),
+            border: Border.all(color: _brandOrange.withValues(alpha: 0.15)),
             boxShadow: [
               BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.05),
+                color: _brandOrange.withValues(alpha: 0.05),
                 blurRadius: 20,
                 spreadRadius: -5,
               ),
@@ -278,13 +284,13 @@ class _EffectsScreenState extends State<EffectsScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.1),
+                      color: _brandOrange.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
                       'LIVE SIGNATURE',
                       style: AppTypography.labelSm.copyWith(
-                        color: AppColors.primary,
+                        color: _brandOrange,
                         letterSpacing: 2,
                         fontSize: 10,
                       ),
@@ -297,11 +303,11 @@ class _EffectsScreenState extends State<EffectsScreen> {
                       width: 6,
                       height: 6,
                       decoration: BoxDecoration(
-                        color: AppColors.primary,
+                        color: _brandOrange,
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.5),
+                            color: _brandOrange.withValues(alpha: 0.5),
                             blurRadius: 6,
                           ),
                         ],
@@ -443,12 +449,12 @@ class _EffectsScreenState extends State<EffectsScreen> {
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isSelected ? AppColors.primary : AppColors.surfaceVariant.withOpacity(0.3),
+          color: isSelected ? _brandOrange : AppColors.surfaceVariant.withValues(alpha: 0.3),
           width: isSelected ? 1.5 : 1.0,
         ),
         boxShadow: isSelected ? [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.1),
+            color: _brandOrange.withValues(alpha: 0.15),
             blurRadius: 10,
             spreadRadius: 1,
           )
@@ -461,7 +467,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(icon, color: isSelected ? AppColors.primary : AppColors.onSurface, size: 20),
+              Icon(icon, color: isSelected ? _brandOrange : AppColors.onSurface, size: 20),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -470,14 +476,14 @@ class _EffectsScreenState extends State<EffectsScreen> {
                       padding: const EdgeInsets.only(right: 4),
                       child: Icon(
                         Icons.edit_outlined,
-                        color: AppColors.onSurfaceVariant.withOpacity(0.3),
+                        color: AppColors.onSurfaceVariant.withValues(alpha: 0.3),
                         size: 12,
                       ),
                     ),
                   if (isSelected) 
-                    const Icon(Icons.radio_button_checked, color: AppColors.primary, size: 16)
+                    const Icon(Icons.radio_button_checked, color: _brandOrange, size: 16)
                   else
-                    Icon(Icons.circle_outlined, color: AppColors.onSurfaceVariant.withOpacity(0.3), size: 16),
+                    Icon(Icons.circle_outlined, color: AppColors.onSurfaceVariant.withValues(alpha: 0.3), size: 16),
                 ],
               ),
             ],
@@ -560,17 +566,17 @@ class _EffectsScreenState extends State<EffectsScreen> {
         curve: Curves.easeOutCubic,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.primary.withValues(alpha: 0.15) : Colors.transparent,
+          color: isSelected ? _brandOrange.withValues(alpha: 0.15) : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
           border: Border.all(
-            color: isSelected ? AppColors.primary.withValues(alpha: 0.5) : Colors.transparent,
+            color: isSelected ? _brandOrange.withValues(alpha: 0.5) : Colors.transparent,
             width: 1,
           ),
         ),
         child: Text(
           label,
           style: AppTypography.labelSm.copyWith(
-            color: isSelected ? AppColors.primary : AppColors.onSurfaceVariant,
+            color: isSelected ? _brandOrange : AppColors.onSurfaceVariant,
             fontSize: 10,
             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
             letterSpacing: 1,
@@ -609,7 +615,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
               padding: const EdgeInsets.only(top: 4),
               child: Text(
                 _activePreset,
-                style: AppTypography.labelSm.copyWith(color: AppColors.primary),
+                style: AppTypography.labelSm.copyWith(color: _brandOrange),
               ),
             ),
           ),
@@ -635,9 +641,10 @@ class _EffectsScreenState extends State<EffectsScreen> {
                               child: SliderTheme(
                                 data: SliderThemeData(
                                   trackHeight: _is10BandMode ? 3 : 4,
-                                  activeTrackColor: AppColors.primary,
+                                  activeTrackColor: _brandOrange,
                                   inactiveTrackColor: AppColors.surfaceVariant,
-                                  thumbColor: Colors.white,
+                                  thumbColor: _brandOrange,
+                                  overlayColor: _brandOrange.withValues(alpha: 0.2),
                                   thumbShape: RoundSliderThumbShape(
                                     enabledThumbRadius: _is10BandMode ? 5 : 6,
                                   ),
@@ -649,6 +656,8 @@ class _EffectsScreenState extends State<EffectsScreen> {
                                   value: displayValues[index],
                                   min: -12.0,
                                   max: 12.0,
+                                  activeColor: _brandOrange,
+                                  inactiveColor: AppColors.surfaceVariant,
                                   onChanged: _eqEnabled
                                       ? (val) => _onSliderChanged(index, val)
                                       : null,
@@ -696,8 +705,8 @@ class _EffectsScreenState extends State<EffectsScreen> {
                   icon: const Icon(Icons.save, size: 18),
                   label: const Text('Save Profile'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.black,
+                    backgroundColor: _brandOrange,
+                    foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
@@ -735,11 +744,11 @@ class _EffectsScreenState extends State<EffectsScreen> {
                   color: AppColors.surface.withValues(alpha: 0.97),
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
                   border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.15),
+                    color: _brandOrange.withValues(alpha: 0.15),
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.08),
+                      color: _brandOrange.withValues(alpha: 0.08),
                       blurRadius: 30,
                       spreadRadius: -5,
                       offset: const Offset(0, -10),
@@ -787,7 +796,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
                       child: CustomPaint(
                         painter: _MiniEqCurvePainter(
                           values: _eqValues,
-                          color: AppColors.primary,
+                          color: _brandOrange,
                         ),
                       ),
                     ),
@@ -822,7 +831,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: AppColors.primary),
+                          borderSide: const BorderSide(color: _brandOrange),
                         ),
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16,
@@ -870,13 +879,13 @@ class _EffectsScreenState extends State<EffectsScreen> {
                             'updatedAt': nowMs,
                           });
 
-                          if (mounted) {
+                          if (mounted && context.mounted) {
                             Navigator.pop(context);
                             // Select the new preset
                             setState(() => _activePreset = name);
                             _applyEq();
                             _loadCustomPresets();
-                            ScaffoldMessenger.of(this.context).showSnackBar(
+                            ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text('Preset "$name" saved!'),
                                 behavior: SnackBarBehavior.floating,
@@ -888,8 +897,8 @@ class _EffectsScreenState extends State<EffectsScreen> {
                           }
                         },
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.black,
+                          backgroundColor: _brandOrange,
+                          foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -1100,7 +1109,7 @@ class _LiveSignatureVisualizerState extends State<_LiveSignatureVisualizer>
         barValues: _displayedBands,
         playingAmplitude: _playingAmplitude,
         baseColor: AppColors.surfaceVariant,
-        accentColor: AppColors.primary,
+        accentColor: AppColors.primaryContainer,
       ),
       size: Size.infinite,
     );
