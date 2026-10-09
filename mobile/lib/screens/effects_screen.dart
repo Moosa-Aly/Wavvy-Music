@@ -25,6 +25,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
   String _activePreset = 'Reference';
   bool _eqEnabled = false;
   bool _is10BandMode = false; // false = 5-band (default), true = 10-band (pro)
+  int _eqResetEpoch = 0;
   List<Map<String, dynamic>> _customPresets = []; // user-saved presets from SQLite
 
   // Frequency labels per mode
@@ -57,7 +58,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
 
   final Map<String, Map<String, dynamic>> _presetMeta = {
     'Reference':  {'icon': Icons.straighten,          'desc': 'Zero coloration for pure studio sound'},
-    'Classic':    {'asset': 'assets/images/logo.png', 'desc': 'Signature house profile with airy highs'},
+    'Classic':    {'asset': 'assets/images/logo.png', 'desc': 'Signature acoustic profile with airy highs'},
     'Deep':       {'icon': Icons.waves,               'desc': 'Sub heavy power with controlled rumble'},
     'Vocal':      {'icon': Icons.mic,                 'desc': 'Intimate presence and crystalline clarity'},
     'Acoustic':   {'icon': Icons.piano,               'desc': 'Natural resonance for unplugged warmth'},
@@ -183,6 +184,15 @@ class _EffectsScreenState extends State<EffectsScreen> {
     );
   }
 
+  void _resetEq() {
+    setState(() {
+      _eqResetEpoch++;
+      _activePreset = 'Reference';
+      _eqValues = List.filled(10, 0.0);
+    });
+    _applyEq();
+  }
+
   /// Returns averaged 5-band display values from the internal 10-band state.
   List<double> _get5BandValues() {
     return _bandMap5to10.map((pair) =>
@@ -226,6 +236,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
     }
     if (_presets.containsKey(name)) {
       setState(() {
+        _eqResetEpoch++;
         _eqEnabled = true;
         _activePreset = name;
         _eqValues = List.from(_presets[name]!);
@@ -253,6 +264,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
               finalBands = List<double>.filled(10, 0.0);
             }
             setState(() {
+              _eqResetEpoch++;
               _eqEnabled = true;
               _activePreset = name;
               _eqValues = finalBands;
@@ -454,7 +466,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
             crossAxisCount: 2,
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
-            childAspectRatio: 1.52, 
+            childAspectRatio: 1.48, 
           ),
             itemCount: gridPresets.length,
             itemBuilder: (context, index) {
@@ -513,7 +525,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
               crossAxisCount: 2,
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
-              childAspectRatio: 1.52,
+              childAspectRatio: 1.48,
             ),
             itemCount: _customPresets.length,
             itemBuilder: (context, index) {
@@ -556,7 +568,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isSelected ? _brandOrange : AppColors.surfaceVariant.withValues(alpha: 0.3),
-          width: isSelected ? 1.5 : 1.0,
+          width: 1.2,
         ),
         boxShadow: isSelected ? [
           BoxShadow(
@@ -621,7 +633,9 @@ class _EffectsScreenState extends State<EffectsScreen> {
               color: AppColors.onSurfaceVariant,
               fontSize: 10,
               height: 1.25,
+              letterSpacing: 0.1,
             ),
+            softWrap: true,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -981,7 +995,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: List.generate(bandCount, (index) {
                     return _EqSliderColumn(
-                      key: ValueKey<String>('eq_slider_${_is10BandMode ? 10 : 5}_$index'),
+                      key: ValueKey<String>('eq_slider_${_is10BandMode ? 10 : 5}_${index}_$_eqResetEpoch'),
                       index: index,
                       label: freqLabels[index],
                       value: displayValues[index],
@@ -1000,7 +1014,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () => _applyPreset('Reference'),
+                  onPressed: _resetEq,
                   icon: const Icon(Icons.refresh, size: 18),
                   label: const Text('Reset'),
                   style: OutlinedButton.styleFrom(
