@@ -145,6 +145,11 @@ class DatabaseHelper {
   }
 
   @visibleForTesting
+  static void setDatabaseForTesting(Database? db) {
+    _database = db;
+  }
+
+  @visibleForTesting
   Future<void> onConfigureForTesting(Database db) async {
     await _onConfigure(db);
   }
@@ -458,21 +463,41 @@ ON playlist_tracks (track_id)
   }
 
   Future<void> insertSongs(List<SongModel> songs) async {
-    if (kIsWeb) return;
+    if (kIsWeb || songs.isEmpty) return;
     try {
       final db = await instance.database;
-      Batch batch = db.batch();
-      for (var song in songs) {
-        batch.insert(
-          'songs',
-          song.toMap(),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-      }
-      await batch.commit(noResult: true);
-      appLogger.i('DatabaseHelper.insertSongs: batch-inserted ${songs.length} songs');
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (var song in songs) {
+          batch.insert(
+            'songs',
+            song.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
+      });
+      appLogger.i('DatabaseHelper.insertSongs: atomic transaction batch-inserted ${songs.length} songs');
     } catch (e) {
       appLogger.e('DatabaseHelper.insertSongs failed for ${songs.length} songs: $e');
+    }
+  }
+
+  /// Bulk atomic deletion of songs
+  Future<void> deleteSongs(List<String> ids) async {
+    if (kIsWeb || ids.isEmpty) return;
+    try {
+      final db = await instance.database;
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (var id in ids) {
+          batch.delete('songs', where: 'id = ?', whereArgs: [id]);
+        }
+        await batch.commit(noResult: true);
+      });
+      appLogger.i('DatabaseHelper.deleteSongs: atomic transaction deleted ${ids.length} songs');
+    } catch (e) {
+      appLogger.e('DatabaseHelper.deleteSongs failed for ${ids.length} songs: $e');
     }
   }
 
@@ -489,7 +514,91 @@ ON playlist_tracks (track_id)
     }
   }
 
-  /// High-performance library sorting query using covering index idx_songs_library_sort
+  /// Keyset (Cursor) pagination for library display with zero OFFSET lag.
+  /// Uses covering index `idx_songs_library_sort` (createdAt DESC, id, title, artist, durationMs)
+  /// providing constant O(log N) page seek times regardless of library depth.
+  Future<List<Map<String, dynamic>>> getLibrarySongsKeyset({
+    int? lastCreatedAt,
+    String? lastId,
+    int limit = 50,
+  }) async {
+    if (kIsWeb) return [];
+    try {
+      final db = await instance.database;
+      String? whereClause;
+      List<Object?>? whereArgs;
+
+      if (lastCreatedAt != null) {
+        if (lastId != null) {
+          // Compound tie-breaker ensures stable pagination even when tracks share identical timestamps
+          whereClause = '((createdAt < ?) OR (createdAt = ? AND id < ?))';
+          whereArgs = [lastCreatedAt, lastCreatedAt, lastId];
+        } else {
+          whereClause = 'createdAt < ?';
+          whereArgs = [lastCreatedAt];
+        }
+      }
+
+      return await db.query(
+        'songs',
+        columns: librarySortColumns,
+        where: whereClause,
+        whereArgs: whereArgs,
+        orderBy: 'createdAt DESC, id DESC',
+        limit: limit,
+      );
+    } catch (e) {
+      appLogger.e('DatabaseHelper.getLibrarySongsKeyset failed: $e');
+      return [];
+    }
+  }
+
+  /// Keyset (Cursor) pagination returning full SongModel objects.
+  /// Seamlessly utilizes partial index `idx_songs_downloaded` when onlyDownloaded is true.
+  Future<List<SongModel>> getSongsKeyset({
+    int? lastCreatedAt,
+    String? lastId,
+    int limit = 50,
+    bool onlyDownloaded = false,
+  }) async {
+    if (kIsWeb) return [];
+    try {
+      final db = await instance.database;
+      final whereParts = <String>[];
+      final whereArgs = <Object?>[];
+
+      if (onlyDownloaded) {
+        whereParts.add('isDownloaded = 1');
+      }
+
+      if (lastCreatedAt != null) {
+        if (lastId != null) {
+          whereParts.add('((createdAt < ?) OR (createdAt = ? AND id < ?))');
+          whereArgs.addAll([lastCreatedAt, lastCreatedAt, lastId]);
+        } else {
+          whereParts.add('createdAt < ?');
+          whereArgs.add(lastCreatedAt);
+        }
+      }
+
+      final whereClause = whereParts.isNotEmpty ? whereParts.join(' AND ') : null;
+
+      final result = await db.query(
+        'songs',
+        columns: songColumns,
+        where: whereClause,
+        whereArgs: whereArgs.isNotEmpty ? whereArgs : null,
+        orderBy: 'createdAt DESC, id DESC',
+        limit: limit,
+      );
+      return result.map((json) => SongModel.fromMap(json)).toList();
+    } catch (e) {
+      appLogger.e('DatabaseHelper.getSongsKeyset failed: $e');
+      return [];
+    }
+  }
+
+  /// Legacy OFFSET pagination retained for backward compatibility (prefer getLibrarySongsKeyset)
   Future<List<Map<String, dynamic>>> getLibrarySongsSorted({int? limit, int? offset}) async {
     if (kIsWeb) return [];
     try {
@@ -604,6 +713,28 @@ ON playlist_tracks (track_id)
     }
   }
 
+  /// Bulk atomic insertion of listening sessions
+  Future<void> insertListeningSessions(List<ListeningSession> sessions) async {
+    if (kIsWeb || sessions.isEmpty) return;
+    try {
+      final db = await instance.database;
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (var session in sessions) {
+          batch.insert(
+            'listening_sessions',
+            session.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
+      });
+      appLogger.i('DatabaseHelper.insertListeningSessions: atomic transaction batch-inserted ${sessions.length} sessions');
+    } catch (e) {
+      appLogger.e('DatabaseHelper.insertListeningSessions failed for ${sessions.length} sessions: $e');
+    }
+  }
+
   Future<List<ListeningSession>> getUnsyncedSessions() async {
     if (kIsWeb) return [];
     try {
@@ -625,19 +756,57 @@ ON playlist_tracks (track_id)
     if (kIsWeb || ids.isEmpty) return;
     try {
       final db = await instance.database;
-      
-      Batch batch = db.batch();
-      for (String id in ids) {
-        batch.update(
-          'listening_sessions',
-          {'synced': 1},
-          where: 'id = ?',
-          whereArgs: [id],
-        );
-      }
-      await batch.commit(noResult: true);
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (String id in ids) {
+          batch.update(
+            'listening_sessions',
+            {'synced': 1},
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+        }
+        await batch.commit(noResult: true);
+      });
     } catch (e) {
       appLogger.e('DatabaseHelper.markSessionsAsSynced failed: $e');
+    }
+  }
+
+  /// Keyset (Cursor) pagination for listening sessions history
+  Future<List<ListeningSession>> getListeningSessionsKeyset({
+    String? lastStartedAt,
+    String? lastId,
+    int limit = 50,
+  }) async {
+    if (kIsWeb) return [];
+    try {
+      final db = await instance.database;
+      String? whereClause;
+      List<Object?>? whereArgs;
+
+      if (lastStartedAt != null) {
+        if (lastId != null) {
+          whereClause = '((started_at < ?) OR (started_at = ? AND id < ?))';
+          whereArgs = [lastStartedAt, lastStartedAt, lastId];
+        } else {
+          whereClause = 'started_at < ?';
+          whereArgs = [lastStartedAt];
+        }
+      }
+
+      final result = await db.query(
+        'listening_sessions',
+        columns: sessionColumns,
+        where: whereClause,
+        whereArgs: whereArgs,
+        orderBy: 'started_at DESC, id DESC',
+        limit: limit,
+      );
+      return result.map((json) => ListeningSession.fromMap(json)).toList();
+    } catch (e) {
+      appLogger.e('DatabaseHelper.getListeningSessionsKeyset failed: $e');
+      return [];
     }
   }
 
@@ -829,6 +998,56 @@ ON playlist_tracks (track_id)
       );
     } catch (e) {
       appLogger.e('DatabaseHelper.addTrackToPlaylist failed: $e');
+    }
+  }
+
+  /// Bulk atomic addition of tracks to a playlist using db.transaction and txn.batch
+  Future<void> addTracksToPlaylist(String playlistId, List<String> trackIds, {int startingPosition = 0}) async {
+    if (kIsWeb || trackIds.isEmpty) return;
+    try {
+      final db = await instance.database;
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        final now = DateTime.now().millisecondsSinceEpoch;
+        for (int i = 0; i < trackIds.length; i++) {
+          batch.insert(
+            'playlist_tracks',
+            {
+              'playlist_id': playlistId,
+              'track_id': trackIds[i],
+              'position': startingPosition + i,
+              'added_at': now,
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
+      });
+      appLogger.i('DatabaseHelper.addTracksToPlaylist: batch-inserted ${trackIds.length} tracks to $playlistId');
+    } catch (e) {
+      appLogger.e('DatabaseHelper.addTracksToPlaylist failed: $e');
+    }
+  }
+
+  /// Bulk atomic reordering of playlist tracks
+  Future<void> reorderPlaylistTracks(String playlistId, List<String> orderedTrackIds) async {
+    if (kIsWeb || orderedTrackIds.isEmpty) return;
+    try {
+      final db = await instance.database;
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (int i = 0; i < orderedTrackIds.length; i++) {
+          batch.update(
+            'playlist_tracks',
+            {'position': i},
+            where: 'playlist_id = ? AND track_id = ?',
+            whereArgs: [playlistId, orderedTrackIds[i]],
+          );
+        }
+        await batch.commit(noResult: true);
+      });
+    } catch (e) {
+      appLogger.e('DatabaseHelper.reorderPlaylistTracks failed: $e');
     }
   }
 

@@ -88,6 +88,24 @@ ON action_queue (created_at ASC)
     }
   }
 
+  /// Bulk atomic enqueue of multiple actions
+  static Future<void> enqueueAll(List<QueuedAction> actions) async {
+    if (actions.isEmpty) return;
+    try {
+      final db = await database;
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (final action in actions) {
+          batch.insert('action_queue', action.toMap());
+        }
+        await batch.commit(noResult: true);
+      });
+      appLogger.i('Batched ${actions.length} actions in queue');
+    } catch (e) {
+      appLogger.e('Failed to enqueue actions batch: $e');
+    }
+  }
+
   static Future<List<QueuedAction>> peekAll() async {
     try {
       final db = await database;
@@ -109,6 +127,23 @@ ON action_queue (created_at ASC)
       await db.delete('action_queue', where: 'id = ?', whereArgs: [id]);
     } catch (e) {
       appLogger.e('Failed to remove action: $e');
+    }
+  }
+
+  /// Bulk atomic removal of multiple actions
+  static Future<void> removeMultiple(List<int> ids) async {
+    if (ids.isEmpty) return;
+    try {
+      final db = await database;
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (final id in ids) {
+          batch.delete('action_queue', where: 'id = ?', whereArgs: [id]);
+        }
+        await batch.commit(noResult: true);
+      });
+    } catch (e) {
+      appLogger.e('Failed to remove multiple actions: $e');
     }
   }
 

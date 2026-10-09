@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:wavvy_music/models/song_model.dart';
 import 'package:wavvy_music/services/database_helper.dart';
 
 class QueryCall {
@@ -22,14 +23,67 @@ class QueryCall {
   });
 }
 
+class MockBatch implements Batch {
+  final List<String> operations = [];
+  bool committedWithNoResult = false;
+
+  @override
+  void insert(String table, Map<String, Object?> values, {String? nullColumnHack, ConflictAlgorithm? conflictAlgorithm}) {
+    operations.add('insert $table ${values['id']}');
+  }
+
+  @override
+  void update(String table, Map<String, Object?> values, {String? where, List<Object?>? whereArgs, ConflictAlgorithm? conflictAlgorithm}) {
+    operations.add('update $table');
+  }
+
+  @override
+  void delete(String table, {String? where, List<Object?>? whereArgs}) {
+    operations.add('delete $table');
+  }
+
+  @override
+  Future<List<Object?>> commit({bool? exclusive, bool? noResult, bool? continueOnError}) async {
+    committedWithNoResult = noResult ?? false;
+    return [];
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class MockTransaction implements Transaction {
+  final MockBatch mockBatch = MockBatch();
+  final List<String> operations = [];
+
+  @override
+  Batch batch() => mockBatch;
+
+  @override
+  Future<void> execute(String sql, [List<Object?>? arguments]) async {
+    operations.add(sql);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
 class MockDatabase implements Database {
   final List<String> executedStatements = [];
   final List<QueryCall> queryCalls = [];
   final List<String> rawQueries = [];
+  int transactionCount = 0;
+  final MockTransaction currentTxn = MockTransaction();
 
   @override
   Future<void> execute(String sql, [List<Object?>? arguments]) async {
     executedStatements.add(sql);
+  }
+
+  @override
+  Future<T> transaction<T>(Future<T> Function(Transaction txn) action, {bool? exclusive}) async {
+    transactionCount++;
+    return await action(currentTxn);
   }
 
   @override
@@ -222,6 +276,91 @@ void main() {
       expect(allExecuted, contains('FOREIGN KEY (song_id) REFERENCES songs (id) ON DELETE CASCADE'));
       expect(allExecuted, contains('FOREIGN KEY (playlist_id) REFERENCES playlists (id) ON DELETE CASCADE'));
       expect(allExecuted, contains('FOREIGN KEY (track_id) REFERENCES songs (id) ON DELETE CASCADE'));
+    });
+  });
+
+  group('DatabaseHelper - Batch 3 Batching, Keyset Pagination & Android 2MB Tests', () {
+    late DatabaseHelper dbHelper;
+    late MockDatabase mockDb;
+
+    setUp(() {
+      dbHelper = DatabaseHelper.instance;
+      mockDb = MockDatabase();
+      DatabaseHelper.setDatabaseForTesting(mockDb);
+    });
+
+    tearDown(() async {
+      DatabaseHelper.setDatabaseForTesting(null);
+    });
+
+    test('insertSongs executes inside db.transaction() with batch.commit(noResult: true)', () async {
+      final testSongs = [
+        SongModel(id: 'song_1', title: 'Song 1', artist: 'Artist 1', source: SongSource.local, isDownloaded: true),
+        SongModel(id: 'song_2', title: 'Song 2', artist: 'Artist 2', source: SongSource.local, isDownloaded: false),
+      ];
+
+      await dbHelper.insertSongs(testSongs);
+
+      expect(mockDb.transactionCount, 1, reason: 'Bulk operations must run inside an atomic db.transaction()');
+      expect(mockDb.currentTxn.mockBatch.operations.length, 2);
+      expect(mockDb.currentTxn.mockBatch.committedWithNoResult, isTrue, reason: 'Bulk imports must use commit(noResult: true)');
+    });
+
+    test('deleteSongs executes atomic batch deletion inside db.transaction()', () async {
+      await dbHelper.deleteSongs(['song_1', 'song_2', 'song_3']);
+
+      expect(mockDb.transactionCount, 1);
+      expect(mockDb.currentTxn.mockBatch.operations.length, 3);
+      expect(mockDb.currentTxn.mockBatch.committedWithNoResult, isTrue);
+    });
+
+    test('addTracksToPlaylist executes atomic batch insertion inside db.transaction()', () async {
+      await dbHelper.addTracksToPlaylist('pl_1', ['track_1', 'track_2']);
+
+      expect(mockDb.transactionCount, 1);
+      expect(mockDb.currentTxn.mockBatch.operations.length, 2);
+      expect(mockDb.currentTxn.mockBatch.committedWithNoResult, isTrue);
+    });
+
+    test('getLibrarySongsKeyset produces Keyset cursor query without OFFSET', () async {
+      // First page (no cursor)
+      await dbHelper.getLibrarySongsKeyset(limit: 25);
+      expect(mockDb.queryCalls.length, 1);
+      final firstPageCall = mockDb.queryCalls.first;
+      expect(firstPageCall.where, isNull);
+      expect(firstPageCall.limit, 25);
+      expect(firstPageCall.offset, isNull, reason: 'Keyset pagination must never use OFFSET');
+      expect(firstPageCall.orderBy, 'createdAt DESC, id DESC');
+
+      // Next page (with compound cursor)
+      await dbHelper.getLibrarySongsKeyset(lastCreatedAt: 1728000000, lastId: 'song_25', limit: 25);
+      expect(mockDb.queryCalls.length, 2);
+      final secondPageCall = mockDb.queryCalls.last;
+      expect(secondPageCall.where, '((createdAt < ?) OR (createdAt = ? AND id < ?))');
+      expect(secondPageCall.whereArgs, [1728000000, 1728000000, 'song_25']);
+      expect(secondPageCall.offset, isNull, reason: 'Zero OFFSET lag guaranteed on deep scroll');
+    });
+
+    test('getSongsKeyset supports downloaded songs filter with keyset pagination', () async {
+      await dbHelper.getSongsKeyset(lastCreatedAt: 1728000000, lastId: 'song_10', limit: 20, onlyDownloaded: true);
+      expect(mockDb.queryCalls.length, 1);
+      final call = mockDb.queryCalls.first;
+      expect(call.where, contains('isDownloaded = 1'));
+      expect(call.where, contains('createdAt < ?'));
+      expect(call.offset, isNull);
+    });
+
+    test('Android CursorWindow 2MB protection audit: zero BLOB columns and bounded schemas', () async {
+      await dbHelper.createDBForTesting(mockDb, 5);
+      final schemaSql = mockDb.executedStatements.join('\n');
+
+      // Assert no table contains BLOB data types (which trigger CursorWindowAllocationException)
+      expect(schemaSql.toUpperCase(), isNot(contains(' BLOB')), reason: 'Database schema must contain ZERO BLOB columns');
+
+      // Verify that all columns in songs are lightweight scalars
+      for (final col in DatabaseHelper.songColumns) {
+        expect(['id', 'title', 'artist', 'album', 'durationMs', 'filePath', 'fileSize', 'genre', 'source', 'driveFileId', 'isDownloaded', 'playableUrl', 'createdAt', 'updatedAt', 'playCount', 'lastPlayedAt'], contains(col));
+      }
     });
   });
 }
