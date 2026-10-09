@@ -3,6 +3,7 @@ import '../utils/logger.dart';
 import 'package:http/http.dart' as http;
 import 'dart:math';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
@@ -13,7 +14,7 @@ import 'database_helper.dart';
 import 'auth_service.dart';
 
 
-class AudioPlayerService extends ChangeNotifier {
+class AudioPlayerService extends ChangeNotifier with WidgetsBindingObserver {
   late final AudioPlayer _player;
   AndroidEqualizer? _equalizer;
   bool _eqEnabled = false;
@@ -22,6 +23,12 @@ class AudioPlayerService extends ChangeNotifier {
   int _eqUpdateEpoch = 0;
   bool _isUpdatingHwEq = false;
   Timer? _persistEqTimer;
+
+  // Batch 4: Position write throttling & concurrency guards
+  static const Duration _progressThrottleInterval = Duration(seconds: 20);
+  DateTime? _lastProgressSaveTime;
+  Timer? _saveStateDebounceTimer;
+  int _loadEpoch = 0;
 
   SongModel? _currentTrack;
   List<SongModel> _playQueue = [];
@@ -66,6 +73,7 @@ class AudioPlayerService extends ChangeNotifier {
 
 
   AudioPlayerService() {
+    WidgetsBinding.instance.addObserver(this);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       _equalizer = AndroidEqualizer();
       _player = AudioPlayer(
@@ -80,6 +88,48 @@ class AudioPlayerService extends ChangeNotifier {
     _loadSavedState();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      flushState();
+    }
+  }
+
+  /// Debounced state persistence for rapid UI interactions (e.g. scrubbing, rapid skipping)
+  void _debounceSaveState() {
+    _saveStateDebounceTimer?.cancel();
+    _saveStateDebounceTimer = Timer(const Duration(milliseconds: 300), () {
+      _lastProgressSaveTime = DateTime.now();
+      _saveState();
+      if (_currentTrack != null) {
+        DatabaseHelper.instance.savePlaybackProgress(
+          songId: _currentTrack!.id,
+          positionMs: _position.inMilliseconds,
+          durationMs: _duration.inMilliseconds,
+          isPlaying: _isPlaying,
+        );
+      }
+    });
+  }
+
+  /// Immediately flushes volatile playback progress and history to durable storage.
+  Future<void> flushState() async {
+    _saveStateDebounceTimer?.cancel();
+    _lastProgressSaveTime = DateTime.now();
+    await _saveState();
+    if (_currentTrack != null) {
+      await DatabaseHelper.instance.savePlaybackProgress(
+        songId: _currentTrack!.id,
+        positionMs: _position.inMilliseconds,
+        durationMs: _duration.inMilliseconds,
+        isPlaying: _isPlaying,
+      );
+    }
+  }
+
   Future<void> _loadSavedState() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -92,6 +142,9 @@ class AudioPlayerService extends ChangeNotifier {
         if (positionMs != null) {
           _position = Duration(milliseconds: positionMs);
         }
+        if (_currentTrack?.durationMs != null && _currentTrack!.durationMs! > 0) {
+          _duration = Duration(milliseconds: _currentTrack!.durationMs!);
+        }
         
         // Prepare the audio source but do not auto-play
         final source = await _resolveAudioSource(_currentTrack!);
@@ -103,6 +156,17 @@ class AudioPlayerService extends ChangeNotifier {
           await _player.seek(_position);
         }
         notifyListeners();
+      }
+
+      // SQLite playback state fallback if position was not restored
+      if (_position == Duration.zero) {
+        final sqliteProgress = await DatabaseHelper.instance.getPlaybackState();
+        if (sqliteProgress != null) {
+          final posMs = sqliteProgress['position_ms'] as int?;
+          if (posMs != null && posMs > 0) {
+            _position = Duration(milliseconds: posMs);
+          }
+        }
       }
 
       // --- Restore persisted EQ state ---
@@ -166,9 +230,10 @@ class AudioPlayerService extends ChangeNotifier {
         }
         _lastPositionMs = currentMs;
 
-        // Check threshold for recording a play count (30s or 50% of song, whichever is smaller)
+        // Check threshold for recording a play count (min 15s or 50% of song, capped at 30s)
         if (!_playCountRecorded && _currentTrack != null) {
-          final thresholdMs = min(30000, (_duration.inMilliseconds * 0.5).round());
+          final halfDuration = (_duration.inMilliseconds * 0.5).round();
+          final thresholdMs = max(15000, min(30000, halfDuration));
           if (_accumulatedListenMs >= thresholdMs) {
             _recordPlayCount(_currentTrack!);
             _playCountRecorded = true;
@@ -178,11 +243,24 @@ class AudioPlayerService extends ChangeNotifier {
         _lastPositionMs = pos.inMilliseconds;
       }
 
+      // Live volatile playback position maintained in-memory (60fps reactive UI updates)
       _position = pos;
       notifyListeners();
-      // Periodically save state (e.g. every 10 seconds) to avoid data loss if killed
-      if (pos.inSeconds > 0 && pos.inSeconds % 10 == 0) {
+
+      // Batch 4: Throttled progress persistence to SQLite & SharedPreferences (max once per 20 seconds)
+      final now = DateTime.now();
+      if (_lastProgressSaveTime == null ||
+          now.difference(_lastProgressSaveTime!) >= _progressThrottleInterval) {
+        _lastProgressSaveTime = now;
         _saveState();
+        if (_currentTrack != null) {
+          DatabaseHelper.instance.savePlaybackProgress(
+            songId: _currentTrack!.id,
+            positionMs: pos.inMilliseconds,
+            durationMs: _duration.inMilliseconds,
+            isPlaying: _isPlaying,
+          );
+        }
       }
     });
 
@@ -203,7 +281,14 @@ class AudioPlayerService extends ChangeNotifier {
 
 
   void _onTrackEnded() {
+    _finalizeSession();
+
     if (_repeatMode == 2) {
+      // Repeat-one: Reset counters for clean loop recording
+      _sessionStartTime = DateTime.now();
+      _accumulatedListenMs = 0;
+      _playCountRecorded = false;
+      _lastPositionMs = 0;
       seek(Duration.zero);
       _player.play();
     } else {
@@ -275,17 +360,39 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   Future<void> _loadAndPlay(SongModel song, {bool autoPlay = true}) async {
-    await _finalizeSession();
-    
+    final currentEpoch = ++_loadEpoch;
+
+    // Snapshot prior track & session before state mutation
+    final prevTrack = _currentTrack;
+    final prevStartTime = _sessionStartTime;
+    final prevListenedMs = _accumulatedListenMs;
+    final prevCountRecorded = _playCountRecorded;
+
+    // Reset session tracking for incoming track
     _currentTrack = song;
     _position = Duration.zero;
+    _duration = song.durationMs != null ? Duration(milliseconds: song.durationMs!) : Duration.zero;
     _sessionStartTime = DateTime.now();
     _accumulatedListenMs = 0;
     _playCountRecorded = false;
     _lastPositionMs = 0;
 
+    // Asynchronously finalize previous session ONLY if played >= 15 seconds (15000ms)
+    // Rapid song skips (< 15s) are cleanly dropped with zero DB write storms!
+    if (prevTrack != null && prevStartTime != null && prevListenedMs >= 15000) {
+      _saveSessionForTrack(
+        track: prevTrack,
+        startTime: prevStartTime,
+        listenedMs: prevListenedMs,
+        durationMs: prevTrack.durationMs ?? 0,
+        countedAsPlay: prevCountRecorded,
+      );
+    }
+
     notifyListeners();
-    _saveState();
+
+    // Debounce state persistence so rapid skipping doesn't hammer disk I/O
+    _debounceSaveState();
 
     // Add to recents
     _recentTracks.removeWhere((t) => t.id == song.id);
@@ -295,20 +402,27 @@ class AudioPlayerService extends ChangeNotifier {
     }
 
     try {
-      appLogger.i('Loading track: ${song.title} with quality: $_audioQuality');
-      // Here, future logic will apply a bitrate cap based on _audioQuality if using a transcoding backend
-      // e.g., if (_audioQuality == 'Low (96kbps)') { url = '$url?bitrate=96' }
-      
+      appLogger.i('Loading track: ${song.title} (epoch: $currentEpoch)');
       final source = await _resolveAudioSource(song);
+
+      // If a newer track load started while resolving source, discard this obsolete load!
+      if (currentEpoch != _loadEpoch) {
+        appLogger.d('Aborting obsolete track load for "${song.title}" (epoch $currentEpoch < $_loadEpoch)');
+        return;
+      }
+
       if (source == null) {
         appLogger.d("No playable source for track");
         throw Exception('No playable source found for track.');
       }
-      
+
       await _player.setAudioSource(source);
-      _currentTrack = song;
-      _saveState();
-      
+
+      // Verify epoch again after setting audio source
+      if (currentEpoch != _loadEpoch) {
+        return;
+      }
+
       // If EQ was enabled, apply it safely now that an audio session is active
       if (_eqEnabled && _equalizer != null) {
         try {
@@ -324,35 +438,66 @@ class AudioPlayerService extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
-      appLogger.e('Error loading track: $e');
+      if (currentEpoch == _loadEpoch) {
+        appLogger.e('Error loading track: $e');
+      }
     }
   }
 
-  Future<void> _finalizeSession() async {
-    if (_currentTrack == null || _sessionStartTime == null || _accumulatedListenMs < 2000) return;
+  Future<void> _saveSessionForTrack({
+    required SongModel track,
+    required DateTime startTime,
+    required int listenedMs,
+    required int durationMs,
+    required bool countedAsPlay,
+  }) async {
+    if (listenedMs < 15000) return;
 
     final session = ListeningSession(
-      songId: _currentTrack!.id,
-      songTitle: _currentTrack!.title,
-      artist: _currentTrack!.artist,
-      genre: _currentTrack!.genre,
-      songDurationMs: _duration.inMilliseconds > 0 ? _duration.inMilliseconds : (_currentTrack!.durationMs ?? 0),
-      listenedDurationMs: _accumulatedListenMs,
-      startedAt: _sessionStartTime!,
+      songId: track.id,
+      songTitle: track.title,
+      artist: track.artist,
+      genre: track.genre,
+      songDurationMs: durationMs,
+      listenedDurationMs: listenedMs,
+      startedAt: startTime,
       endedAt: DateTime.now(),
-      countedAsPlay: _playCountRecorded,
+      countedAsPlay: countedAsPlay,
     );
 
     try {
       await DatabaseHelper.instance.insertListeningSession(session);
-      appLogger.i('Saved listening session for ${_currentTrack!.title} (${_accumulatedListenMs}ms)');
+      appLogger.i('Saved listening session for ${track.title} (${listenedMs}ms)');
     } catch (e) {
       appLogger.e('Failed to save listening session: $e');
     }
   }
 
+  Future<void> _finalizeSession() async {
+    if (_currentTrack == null || _sessionStartTime == null || _accumulatedListenMs < 15000) return;
+
+    final track = _currentTrack!;
+    final startTime = _sessionStartTime!;
+    final listenedMs = _accumulatedListenMs;
+    final counted = _playCountRecorded;
+    final dur = _duration.inMilliseconds > 0 ? _duration.inMilliseconds : (track.durationMs ?? 0);
+
+    await _saveSessionForTrack(
+      track: track,
+      startTime: startTime,
+      listenedMs: listenedMs,
+      durationMs: dur,
+      countedAsPlay: counted,
+    );
+  }
+
   Future<void> _recordPlayCount(SongModel song) async {
-    // Remote play count sync removed (Supabase deprecated)
+    try {
+      await DatabaseHelper.instance.recordSongPlay(song.id);
+      appLogger.i('DatabaseHelper: recorded play count and lastPlayedAt for "${song.title}"');
+    } catch (e) {
+      appLogger.e('Failed to record song play count in DB: $e');
+    }
   }
 
   void togglePlayPause() {
@@ -371,7 +516,7 @@ class AudioPlayerService extends ChangeNotifier {
 
   Future<void> pause() async {
     await _player.pause();
-    _saveState();
+    await flushState();
   }
 
   void skipNext() {
@@ -419,9 +564,15 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   void seek(Duration position) {
-    _lastPositionMs = position.inMilliseconds;
-    _player.seek(position);
-    _saveState();
+    final clamped = position < Duration.zero
+        ? Duration.zero
+        : (_duration > Duration.zero && position > _duration ? _duration : position);
+    _lastPositionMs = clamped.inMilliseconds;
+    _position = clamped;
+    _player.seek(clamped).catchError((e) {
+      appLogger.e('Error seeking: $e');
+    });
+    _debounceSaveState();
   }
 
   void setVolume(double volume) {
@@ -559,6 +710,8 @@ class AudioPlayerService extends ChangeNotifier {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _saveStateDebounceTimer?.cancel();
     _persistEqTimer?.cancel();
     _finalizeSession();
     _player.dispose();

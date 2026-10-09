@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 5,
+      version: 6,
       onConfigure: _onConfigure,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
@@ -108,6 +108,15 @@ class DatabaseHelper {
     'track_id',
     'position',
     'added_at',
+  ];
+
+  static const List<String> playbackStateColumns = [
+    'id',
+    'song_id',
+    'position_ms',
+    'duration_ms',
+    'is_playing',
+    'updated_at',
   ];
 
   Future<void> _onConfigure(Database db) async {
@@ -310,6 +319,18 @@ ON playlist_tracks (playlist_id, position, track_id)
 CREATE INDEX IF NOT EXISTS idx_playlist_tracks_track_fk 
 ON playlist_tracks (track_id)
 ''');
+
+    // Batch 4: Playback state table for throttled progress persistence
+    await db.execute('''
+CREATE TABLE IF NOT EXISTS playback_state (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  song_id TEXT NOT NULL,
+  position_ms INTEGER NOT NULL DEFAULT 0,
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  is_playing INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+)
+''');
   }
 
   Future _upgradeDB(Database db, int oldVersion, int newVersion) async {
@@ -444,6 +465,20 @@ ON playlist_tracks (playlist_id, position, track_id)
       await db.execute('''
 CREATE INDEX IF NOT EXISTS idx_playlist_tracks_track_fk 
 ON playlist_tracks (track_id)
+''');
+    }
+
+    if (oldVersion < 6) {
+      // Batch 4: Playback state table for throttled progress persistence
+      await db.execute('''
+CREATE TABLE IF NOT EXISTS playback_state (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  song_id TEXT NOT NULL,
+  position_ms INTEGER NOT NULL DEFAULT 0,
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  is_playing INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+)
 ''');
     }
   }
@@ -689,6 +724,7 @@ ON playlist_tracks (track_id)
       final db = await instance.database;
       await db.delete('songs');
       await db.delete('listening_sessions');
+      await db.delete('playback_state');
       await db.delete('daily_stats');
       await db.delete('playlist_tracks');
       await db.delete('playlists');
@@ -825,6 +861,74 @@ ON playlist_tracks (track_id)
     } catch (e) {
       appLogger.e('DatabaseHelper.getSessionsInDateRange failed: $e');
       return [];
+    }
+  }
+
+  // --- Playback State & History Tracking (Batch 4) ---
+
+  /// Persists current playback progress to SQLite with an enforced single-row constraint.
+  /// Throttled at the service level to once per 20 seconds or upon pause/stop.
+  Future<void> savePlaybackProgress({
+    required String songId,
+    required int positionMs,
+    required int durationMs,
+    required bool isPlaying,
+  }) async {
+    if (kIsWeb) return;
+    try {
+      final db = await instance.database;
+      await db.insert(
+        'playback_state',
+        {
+          'id': 1,
+          'song_id': songId,
+          'position_ms': positionMs,
+          'duration_ms': durationMs,
+          'is_playing': isPlaying ? 1 : 0,
+          'updated_at': DateTime.now().millisecondsSinceEpoch,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } catch (e) {
+      appLogger.e('DatabaseHelper.savePlaybackProgress failed: $e');
+    }
+  }
+
+  /// Retrieves persisted playback progress for session restore.
+  Future<Map<String, dynamic>?> getPlaybackState() async {
+    if (kIsWeb) return null;
+    try {
+      final db = await instance.database;
+      final result = await db.query(
+        'playback_state',
+        columns: playbackStateColumns,
+        where: 'id = ?',
+        whereArgs: [1],
+        limit: 1,
+      );
+      if (result.isNotEmpty) {
+        return result.first;
+      }
+    } catch (e) {
+      appLogger.e('DatabaseHelper.getPlaybackState failed: $e');
+    }
+    return null;
+  }
+
+  /// Atomically increments a song's play count and updates its lastPlayedAt timestamp.
+  /// Called only when a track exceeds the 15-second minimum playback threshold.
+  Future<void> recordSongPlay(String songId, {DateTime? playedAt}) async {
+    if (kIsWeb) return;
+    try {
+      final db = await instance.database;
+      final timestamp = (playedAt ?? DateTime.now()).millisecondsSinceEpoch;
+      await db.rawUpdate('''
+        UPDATE songs 
+        SET playCount = playCount + 1, lastPlayedAt = ?
+        WHERE id = ?
+      ''', [timestamp, songId]);
+    } catch (e) {
+      appLogger.e('DatabaseHelper.recordSongPlay failed for id=$songId: $e');
     }
   }
 

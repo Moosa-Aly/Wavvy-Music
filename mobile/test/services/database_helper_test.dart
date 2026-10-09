@@ -122,6 +122,31 @@ class MockDatabase implements Database {
     return [];
   }
 
+  final List<Map<String, Object?>> insertCalls = [];
+  final List<String> rawUpdates = [];
+  final List<String> deleteCalls = [];
+
+  @override
+  Future<int> insert(String table, Map<String, Object?> values, {String? nullColumnHack, ConflictAlgorithm? conflictAlgorithm}) async {
+    insertCalls.add({'table': table, ...values});
+    return 1;
+  }
+
+  @override
+  Future<int> rawUpdate(String sql, [List<Object?>? arguments]) async {
+    rawUpdates.add(sql);
+    return 1;
+  }
+
+  @override
+  Future<int> delete(String table, {String? where, List<Object?>? whereArgs}) async {
+    deleteCalls.add(table);
+    return 1;
+  }
+
+  @override
+  Future<void> close() async {}
+
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
@@ -351,7 +376,7 @@ void main() {
     });
 
     test('Android CursorWindow 2MB protection audit: zero BLOB columns and bounded schemas', () async {
-      await dbHelper.createDBForTesting(mockDb, 5);
+      await dbHelper.createDBForTesting(mockDb, 6);
       final schemaSql = mockDb.executedStatements.join('\n');
 
       // Assert no table contains BLOB data types (which trigger CursorWindowAllocationException)
@@ -361,6 +386,111 @@ void main() {
       for (final col in DatabaseHelper.songColumns) {
         expect(['id', 'title', 'artist', 'album', 'durationMs', 'filePath', 'fileSize', 'genre', 'source', 'driveFileId', 'isDownloaded', 'playableUrl', 'createdAt', 'updatedAt', 'playCount', 'lastPlayedAt'], contains(col));
       }
+    });
+  });
+
+  group('DatabaseHelper - Batch 4 Playback Throttling & Concurrency Tests', () {
+    late DatabaseHelper dbHelper;
+    late MockDatabase mockDb;
+
+    setUp(() {
+      dbHelper = DatabaseHelper.instance;
+      mockDb = MockDatabase();
+      DatabaseHelper.resetForTesting();
+      DatabaseHelper.setDatabaseForTesting(mockDb);
+    });
+
+    tearDown(() async {
+      await dbHelper.close();
+      DatabaseHelper.resetForTesting();
+    });
+
+    test('_createDB creates playback_state table with single-row constraint', () async {
+      await dbHelper.createDBForTesting(mockDb, 6);
+      final schemaSql = mockDb.executedStatements.join('\n');
+
+      expect(schemaSql, contains('CREATE TABLE IF NOT EXISTS playback_state'));
+      expect(schemaSql, contains('id INTEGER PRIMARY KEY CHECK (id = 1)'));
+      expect(schemaSql, contains('position_ms INTEGER NOT NULL DEFAULT 0'));
+    });
+
+    test('_upgradeDB migrates version 5 to 6 with playback_state table', () async {
+      await dbHelper.upgradeDBForTesting(mockDb, 5, 6);
+      final schemaSql = mockDb.executedStatements.join('\n');
+
+      expect(schemaSql, contains('CREATE TABLE IF NOT EXISTS playback_state'));
+      expect(schemaSql, contains('id INTEGER PRIMARY KEY CHECK (id = 1)'));
+    });
+
+    test('savePlaybackProgress persists throttled playback progress to playback_state', () async {
+      await dbHelper.savePlaybackProgress(
+        songId: 'track_alpha',
+        positionMs: 34500,
+        durationMs: 210000,
+        isPlaying: true,
+      );
+
+      expect(mockDb.insertCalls.length, 1);
+      final call = mockDb.insertCalls.first;
+      expect(call['table'], 'playback_state');
+      expect(call['id'], 1);
+      expect(call['song_id'], 'track_alpha');
+      expect(call['position_ms'], 34500);
+      expect(call['duration_ms'], 210000);
+      expect(call['is_playing'], 1);
+      expect(call['updated_at'], isNotNull);
+    });
+
+    test('getPlaybackState queries using explicit playbackStateColumns projection list', () async {
+      await dbHelper.getPlaybackState();
+
+      expect(mockDb.queryCalls.length, 1);
+      final call = mockDb.queryCalls.first;
+      expect(call.table, 'playback_state');
+      expect(call.columns, DatabaseHelper.playbackStateColumns);
+      expect(call.where, 'id = ?');
+      expect(call.whereArgs, [1]);
+      expect(call.limit, 1);
+    });
+
+    test('recordSongPlay increments playCount and updates lastPlayedAt atomically', () async {
+      final now = DateTime(2026, 10, 9, 18, 0, 0);
+      await dbHelper.recordSongPlay('song_play_123', playedAt: now);
+
+      expect(mockDb.rawUpdates.length, 1);
+      final updateSql = mockDb.rawUpdates.first;
+      expect(updateSql, contains('UPDATE songs'));
+      expect(updateSql, contains('SET playCount = playCount + 1, lastPlayedAt = ?'));
+      expect(updateSql, contains('WHERE id = ?'));
+    });
+
+    test('clearDatabase wipes playback_state along with library tables', () async {
+      await dbHelper.clearDatabase();
+
+      expect(mockDb.deleteCalls, contains('playback_state'));
+      expect(mockDb.deleteCalls, contains('songs'));
+      expect(mockDb.deleteCalls, contains('listening_sessions'));
+    });
+
+    test('Reader-Writer Concurrency: Simultaneous heavy UI transaction and audio writes succeed', () async {
+      // Simulate concurrent execution: UI reordering a 200-song playlist while audio engine
+      // records progress and listening session
+      final playlistIds = List.generate(200, (i) => 'track_$i');
+
+      final uiOperation = dbHelper.reorderPlaylistTracks('pl_heavy', playlistIds);
+      final audioProgressOperation = dbHelper.savePlaybackProgress(
+        songId: 'track_active',
+        positionMs: 60000,
+        durationMs: 240000,
+        isPlaying: true,
+      );
+      final audioSessionOperation = dbHelper.recordSongPlay('track_active');
+
+      await Future.wait([uiOperation, audioProgressOperation, audioSessionOperation]);
+
+      expect(mockDb.transactionCount, 1, reason: 'Playlist reorder ran atomically inside transaction');
+      expect(mockDb.insertCalls.any((c) => c['table'] == 'playback_state'), isTrue);
+      expect(mockDb.rawUpdates.any((u) => u.contains('UPDATE songs')), isTrue);
     });
   });
 }
