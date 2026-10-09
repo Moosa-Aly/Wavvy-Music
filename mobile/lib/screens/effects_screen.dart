@@ -68,45 +68,102 @@ class _EffectsScreenState extends State<EffectsScreen> {
     'Cinema':     {'icon': Icons.movie,               'desc': 'Wide soundstage for immersive scores'},
   };
 
+  Animation<double>? _routeAnimation;
+  AnimationStatusListener? _animationStatusListener;
+  bool _transitionInitialized = false;
+
   @override
   void initState() {
     super.initState();
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final audioService = Provider.of<AudioPlayerService>(context, listen: false);
-      setState(() {
-        _eqEnabled = audioService.eqEnabled;
-        String loadedPreset = audioService.activePresetId;
-        const legacyPresetMap = {
-          'Flat Reference': 'Reference',
-          'Wavvy Classic': 'Classic',
-          'Deep Bass': 'Deep',
-          'Crystal Vocal': 'Vocal',
-          'Acoustic Stage': 'Acoustic',
-          'Electronic Surge': 'Electronic',
-          'Night Mode': 'Night',
-          'Lo-Fi Haze': 'Lofi',
-          'Concert Arena': 'Concert',
-          'Cinematic': 'Cinema',
-        };
-        if (legacyPresetMap.containsKey(loadedPreset)) {
-          loadedPreset = legacyPresetMap[loadedPreset]!;
-        }
-        _activePreset = loadedPreset;
-        // Restore band values: use built-in curve if a built-in preset,
-        // otherwise use the persisted custom band values.
-        if (_presets.containsKey(_activePreset)) {
-          _eqValues = List.from(_presets[_activePreset]!);
+    // Fast synchronous read of in-memory audio state so initial frame renders
+    // the active preset and EQ curve immediately with zero visual flicker during transition.
+    final audioService = Provider.of<AudioPlayerService>(context, listen: false);
+    _eqEnabled = audioService.eqEnabled;
+    String loadedPreset = audioService.activePresetId;
+    const legacyPresetMap = {
+      'Flat Reference': 'Reference',
+      'Wavvy Classic': 'Classic',
+      'Deep Bass': 'Deep',
+      'Crystal Vocal': 'Vocal',
+      'Acoustic Stage': 'Acoustic',
+      'Electronic Surge': 'Electronic',
+      'Night Mode': 'Night',
+      'Lo-Fi Haze': 'Lofi',
+      'Concert Arena': 'Concert',
+      'Cinematic': 'Cinema',
+    };
+    if (legacyPresetMap.containsKey(loadedPreset)) {
+      loadedPreset = legacyPresetMap[loadedPreset]!;
+    }
+    _activePreset = loadedPreset;
+    // Restore band values: use built-in curve if a built-in preset,
+    // otherwise use the persisted custom band values.
+    if (_presets.containsKey(_activePreset)) {
+      _eqValues = List.from(_presets[_activePreset]!);
+    } else {
+      final persisted = audioService.currentEqBands;
+      if (persisted.length == 10) {
+        _eqValues = List.from(persisted);
+      } else {
+        _eqValues = List.filled(10, 0.0);
+      }
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_transitionInitialized) {
+      _transitionInitialized = true;
+      final routeAnimation = ModalRoute.of(context)?.animation;
+      if (routeAnimation != null) {
+        if (routeAnimation.isCompleted) {
+          _onRouteTransitionComplete();
         } else {
-          final persisted = audioService.currentEqBands;
-          if (persisted.length == 10) {
-            _eqValues = List.from(persisted);
-          }
+          _routeAnimation = routeAnimation;
+          _animationStatusListener = (status) {
+            if (status == AnimationStatus.completed) {
+              if (_routeAnimation != null && _animationStatusListener != null) {
+                _routeAnimation!.removeStatusListener(_animationStatusListener!);
+                _animationStatusListener = null;
+              }
+              _onRouteTransitionComplete();
+            }
+          };
+          routeAnimation.addStatusListener(_animationStatusListener!);
         }
-      });
-      _applyEq();
-      _loadCustomPresets();
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _onRouteTransitionComplete();
+        });
+      }
+    }
+  }
+
+  void _onRouteTransitionComplete() {
+    if (!mounted) return;
+    // Hardware audio method-channel sync and SQLite custom presets I/O
+    // execute only after the 350-400ms transition completes smoothly at 60/120fps.
+    _applyEq();
+    _loadCustomPresets().then((_) {
+      if (mounted && !_presets.containsKey(_activePreset)) {
+        final exists = _customPresets.any((p) => p['name'] == _activePreset);
+        if (!exists && _activePreset != 'Custom') {
+          // Fall back gracefully to Reference if the custom preset was deleted
+          _applyPreset('Reference');
+        }
+      }
     });
+  }
+
+  @override
+  void dispose() {
+    if (_routeAnimation != null && _animationStatusListener != null) {
+      _routeAnimation!.removeStatusListener(_animationStatusListener!);
+      _animationStatusListener = null;
+    }
+    super.dispose();
   }
 
   Future<void> _loadCustomPresets() async {
@@ -134,18 +191,31 @@ class _EffectsScreenState extends State<EffectsScreen> {
   }
 
   void _onSliderChanged(int index, double value) {
-    setState(() {
-      if (_is10BandMode) {
-        _eqValues[index] = value;
-      } else {
-        // 5-band mode: set both adjacent 10-band values
-        final pair = _bandMap5to10[index];
-        _eqValues[pair[0]] = value;
-        _eqValues[pair[1]] = value;
-      }
-      _activePreset = 'Custom';
-    });
-    _applyEq();
+    if (_is10BandMode) {
+      _eqValues[index] = value;
+    } else {
+      // 5-band mode: set both adjacent 10-band values
+      final pair = _bandMap5to10[index];
+      _eqValues[pair[0]] = value;
+      _eqValues[pair[1]] = value;
+    }
+    // Only switch active preset label to Custom once, avoiding repeated parent rebuilds during drag
+    if (_activePreset != 'Custom') {
+      setState(() => _activePreset = 'Custom');
+    }
+    // Real-time hardware DSP update (fast in-memory/method-channel sync without disk I/O)
+    final audioService = Provider.of<AudioPlayerService>(context, listen: false);
+    audioService.updateEqualizer(_eqValues);
+  }
+
+  void _onSliderChangeEnd(int index, double value) {
+    // Persist finalized EQ curve to SharedPreferences only when user finishes drag gesture
+    final audioService = Provider.of<AudioPlayerService>(context, listen: false);
+    audioService.persistEqState(
+      eqEnabled: _eqEnabled,
+      activePresetId: _activePreset,
+      bands: _eqValues,
+    );
   }
 
   void _applyPreset(String name) {
@@ -157,16 +227,34 @@ class _EffectsScreenState extends State<EffectsScreen> {
       _applyEq();
     } else {
       // Check custom presets from SQLite
-      final custom = _customPresets.where((p) => p['name'] == name);
-      if (custom.isNotEmpty) {
-        final bands = (jsonDecode(custom.first['bands'] as String) as List)
-            .map((e) => (e as num).toDouble())
-            .toList();
-        setState(() {
-          _activePreset = name;
-          _eqValues = bands;
-        });
-        _applyEq();
+      final matches = _customPresets.where((p) => p['name'] == name);
+      if (matches.isNotEmpty) {
+        try {
+          final bandsRaw = jsonDecode(matches.first['bands'] as String);
+          if (bandsRaw is List) {
+            final bands = bandsRaw.map((e) => (e as num).toDouble()).toList();
+            List<double> finalBands;
+            if (bands.length == 10) {
+              finalBands = bands;
+            } else if (bands.length == 5) {
+              // Expand legacy 5 bands to 10 bands
+              finalBands = List<double>.filled(10, 0.0);
+              for (int i = 0; i < 5; i++) {
+                finalBands[_bandMap5to10[i][0]] = bands[i];
+                finalBands[_bandMap5to10[i][1]] = bands[i];
+              }
+            } else {
+              finalBands = List<double>.filled(10, 0.0);
+            }
+            setState(() {
+              _activePreset = name;
+              _eqValues = finalBands;
+            });
+            _applyEq();
+          }
+        } catch (_) {
+          _applyPreset('Reference');
+        }
       }
     }
   }
@@ -199,7 +287,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                  physics: const BouncingScrollPhysics(),
+                  physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -210,7 +298,9 @@ class _EffectsScreenState extends State<EffectsScreen> {
                       const SizedBox(height: 20),
                       _buildPresetsGrid(),
                       const SizedBox(height: 20),
-                      _buildEqSection(),
+                      RepaintBoundary(
+                        child: _buildEqSection(),
+                      ),
                       const SizedBox(height: 36), // Bottom safe area
                     ],
                   ),
@@ -582,7 +672,18 @@ class _EffectsScreenState extends State<EffectsScreen> {
       if (_activePreset == name) {
         _applyPreset('Reference');
       }
-      _loadCustomPresets();
+      await _loadCustomPresets();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Preset "$name" deleted'),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        );
+      }
     }
   }
 
@@ -592,10 +693,11 @@ class _EffectsScreenState extends State<EffectsScreen> {
     final nameController = TextEditingController(text: currentName);
     String? errorText;
 
-    await showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) {
+    try {
+      await showDialog(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             final screenWidth = MediaQuery.of(context).size.width;
@@ -737,6 +839,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
                                   Navigator.pop(context);
                                   if (_activePreset == currentName) {
                                     setState(() => _activePreset = newName);
+                                    _applyEq();
                                   }
                                   await _loadCustomPresets();
                                   messenger.showSnackBar(
@@ -772,6 +875,9 @@ class _EffectsScreenState extends State<EffectsScreen> {
         );
       },
     );
+    } finally {
+      nameController.dispose();
+    }
   }
 
   Widget _buildBandToggle() {
@@ -869,49 +975,15 @@ class _EffectsScreenState extends State<EffectsScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: List.generate(bandCount, (index) {
-                    return Expanded(
-                      child: Column(
-                        children: [
-                          Expanded(
-                            child: RotatedBox(
-                              quarterTurns: 3,
-                              child: SliderTheme(
-                                data: SliderThemeData(
-                                  trackHeight: _is10BandMode ? 3 : 4,
-                                  activeTrackColor: _brandOrange,
-                                  inactiveTrackColor: AppColors.surfaceVariant,
-                                  thumbColor: _brandOrange,
-                                  overlayColor: _brandOrange.withValues(alpha: 0.2),
-                                  thumbShape: RoundSliderThumbShape(
-                                    enabledThumbRadius: _is10BandMode ? 5 : 6,
-                                  ),
-                                  overlayShape: RoundSliderOverlayShape(
-                                    overlayRadius: _is10BandMode ? 12 : 14,
-                                  ),
-                                ),
-                                child: Slider(
-                                  value: displayValues[index],
-                                  min: -12.0,
-                                  max: 12.0,
-                                  activeColor: _brandOrange,
-                                  inactiveColor: AppColors.surfaceVariant,
-                                  onChanged: _eqEnabled
-                                      ? (val) => _onSliderChanged(index, val)
-                                      : null,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            freqLabels[index],
-                            style: AppTypography.labelSm.copyWith(
-                              color: AppColors.onSurfaceVariant,
-                              fontSize: _is10BandMode ? 9 : 10,
-                            ),
-                          ),
-                        ],
-                      ),
+                    return _EqSliderColumn(
+                      key: ValueKey<String>('eq_slider_${_is10BandMode ? 10 : 5}_$index'),
+                      index: index,
+                      label: freqLabels[index],
+                      value: displayValues[index],
+                      enabled: _eqEnabled,
+                      is10Band: _is10BandMode,
+                      onChanged: (val) => _onSliderChanged(index, val),
+                      onChangeEnd: (val) => _onSliderChangeEnd(index, val),
                     );
                   }),
                 ),
@@ -998,223 +1070,326 @@ class _EffectsScreenState extends State<EffectsScreen> {
     );
   }
 
-  void _showSavePresetDialog() {
+  Future<void> _showSavePresetDialog() async {
     final nameController = TextEditingController();
     String? errorText;
 
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            final screenWidth = MediaQuery.of(context).size.width;
-            final dialogWidth = min(screenWidth * 0.88, 380.0);
+    try {
+      await showDialog(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              final screenWidth = MediaQuery.of(context).size.width;
+              final dialogWidth = min(screenWidth * 0.88, 380.0);
 
-            return Dialog(
-              backgroundColor: Colors.transparent,
-              insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-              child: Container(
-                width: dialogWidth,
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceCard.withValues(alpha: 0.98),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: _brandOrange.withValues(alpha: 0.2),
-                    width: 1.2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: _brandOrange.withValues(alpha: 0.08),
-                      blurRadius: 30,
-                      spreadRadius: -5,
-                      offset: const Offset(0, 8),
+              return Dialog(
+                backgroundColor: Colors.transparent,
+                insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                child: Container(
+                  width: dialogWidth,
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceCard.withValues(alpha: 0.98),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: _brandOrange.withValues(alpha: 0.2),
+                      width: 1.2,
                     ),
-                  ],
-                ),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('Save Custom Preset', style: AppTypography.titleMd),
-                          IconButton(
-                            onPressed: () => Navigator.pop(context),
-                            icon: const Icon(Icons.close, size: 20, color: AppColors.onSurfaceVariant),
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Name your current EQ curve to quickly recall it later.',
-                        style: AppTypography.bodySm.copyWith(
-                          color: AppColors.onSurfaceVariant.withValues(alpha: 0.7),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-
-                      // Sleek neon hairline curve preview
-                      Container(
-                        height: 52,
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: AppColors.background,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: AppColors.surfaceVariant.withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: CustomPaint(
-                          painter: _MiniEqCurvePainter(
-                            values: _eqValues,
-                            color: _brandOrange,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-
-                      // Name text field
-                      TextField(
-                        controller: nameController,
-                        maxLength: 24,
-                        autofocus: true,
-                        style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface),
-                        decoration: InputDecoration(
-                          hintText: 'Preset name',
-                          hintStyle: AppTypography.bodyMd.copyWith(
-                            color: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
-                          ),
-                          errorText: errorText,
-                          filled: true,
-                          fillColor: AppColors.background,
-                          counterStyle: AppTypography.labelSm.copyWith(
-                            color: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: AppColors.surfaceVariant),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(
-                              color: AppColors.surfaceVariant.withValues(alpha: 0.5),
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: _brandOrange),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-
-                      // Actions: Cancel & Save
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => Navigator.pop(context),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.onSurfaceVariant,
-                                side: BorderSide(color: AppColors.surfaceVariant.withValues(alpha: 0.5)),
-                                padding: const EdgeInsets.symmetric(vertical: 14),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              child: const Text('Cancel'),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            flex: 2,
-                            child: ElevatedButton(
-                              onPressed: () async {
-                                final name = nameController.text.trim();
-                                if (name.isEmpty) {
-                                  setDialogState(() => errorText = 'Please enter a name.');
-                                  return;
-                                }
-
-                                if (_presets.containsKey(name)) {
-                                  setDialogState(() => errorText = 'A built-in preset with this name already exists.');
-                                  return;
-                                }
-
-                                final taken = await DatabaseHelper.instance.isPresetNameTaken(name);
-                                if (taken) {
-                                  setDialogState(() => errorText = 'You already have a preset named "$name".');
-                                  return;
-                                }
-
-                                if (_customPresets.length >= 6) {
-                                  setDialogState(() => errorText = 'Limit reached: maximum 6 custom presets.');
-                                  return;
-                                }
-
-                                final id = '${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(99999)}';
-                                final nowMs = DateTime.now().millisecondsSinceEpoch;
-
-                                await DatabaseHelper.instance.insertEqPreset({
-                                  'id': id,
-                                  'name': name,
-                                  'bands': jsonEncode(_eqValues),
-                                  'bandMode': _is10BandMode ? 10 : 5,
-                                  'isDefault': 0,
-                                  'createdAt': nowMs,
-                                  'updatedAt': nowMs,
-                                });
-
-                                if (mounted && context.mounted) {
-                                  final messenger = ScaffoldMessenger.of(context);
-                                  Navigator.pop(context);
-                                  setState(() => _activePreset = name);
-                                  _applyEq();
-                                  _loadCustomPresets();
-                                  messenger.showSnackBar(
-                                    SnackBar(
-                                      content: Text('Preset "$name" saved!'),
-                                      behavior: SnackBarBehavior.floating,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                    ),
-                                  );
-                                }
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: _brandOrange,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 14),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              child: const Text('Save Preset'),
-                            ),
-                          ),
-                        ],
+                    boxShadow: [
+                      BoxShadow(
+                        color: _brandOrange.withValues(alpha: 0.08),
+                        blurRadius: 30,
+                        spreadRadius: -5,
+                        offset: const Offset(0, 8),
                       ),
                     ],
                   ),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('Save Custom Preset', style: AppTypography.titleMd),
+                            IconButton(
+                              onPressed: () => Navigator.pop(context),
+                              icon: const Icon(Icons.close, size: 20, color: AppColors.onSurfaceVariant),
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Name your current EQ curve to quickly recall it later.',
+                          style: AppTypography.bodySm.copyWith(
+                            color: AppColors.onSurfaceVariant.withValues(alpha: 0.7),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+
+                        // Sleek neon hairline curve preview
+                        Container(
+                          height: 52,
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: AppColors.background,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: AppColors.surfaceVariant.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: CustomPaint(
+                            painter: _MiniEqCurvePainter(
+                              values: _eqValues,
+                              color: _brandOrange,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+
+                        // Name text field
+                        TextField(
+                          controller: nameController,
+                          maxLength: 24,
+                          autofocus: true,
+                          style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface),
+                          decoration: InputDecoration(
+                            hintText: 'Preset name',
+                            hintStyle: AppTypography.bodyMd.copyWith(
+                              color: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
+                            ),
+                            errorText: errorText,
+                            filled: true,
+                            fillColor: AppColors.background,
+                            counterStyle: AppTypography.labelSm.copyWith(
+                              color: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: AppColors.surfaceVariant),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(
+                                color: AppColors.surfaceVariant.withValues(alpha: 0.5),
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: const BorderSide(color: _brandOrange),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+
+                        // Actions: Cancel & Save
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => Navigator.pop(context),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.onSurfaceVariant,
+                                  side: BorderSide(color: AppColors.surfaceVariant.withValues(alpha: 0.5)),
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: const Text('Cancel'),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              flex: 2,
+                              child: ElevatedButton(
+                                onPressed: () async {
+                                  final name = nameController.text.trim();
+                                  if (name.isEmpty) {
+                                    setDialogState(() => errorText = 'Please enter a name.');
+                                    return;
+                                  }
+
+                                  if (_presets.containsKey(name)) {
+                                    setDialogState(() => errorText = 'A built-in preset with this name already exists.');
+                                    return;
+                                  }
+
+                                  final taken = await DatabaseHelper.instance.isPresetNameTaken(name);
+                                  if (taken) {
+                                    setDialogState(() => errorText = 'You already have a preset named "$name".');
+                                    return;
+                                  }
+
+                                  if (_customPresets.length >= 6) {
+                                    setDialogState(() => errorText = 'Limit reached: maximum 6 custom presets.');
+                                    return;
+                                  }
+
+                                  final id = '${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(99999)}';
+                                  final nowMs = DateTime.now().millisecondsSinceEpoch;
+
+                                  await DatabaseHelper.instance.insertEqPreset({
+                                    'id': id,
+                                    'name': name,
+                                    'bands': jsonEncode(_eqValues),
+                                    'bandMode': _is10BandMode ? 10 : 5,
+                                    'isDefault': 0,
+                                    'createdAt': nowMs,
+                                    'updatedAt': nowMs,
+                                  });
+
+                                  if (mounted && context.mounted) {
+                                    final messenger = ScaffoldMessenger.of(context);
+                                    Navigator.pop(context);
+                                    setState(() => _activePreset = name);
+                                    _applyEq();
+                                    _loadCustomPresets();
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text('Preset "$name" saved!'),
+                                        behavior: SnackBarBehavior.floating,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: _brandOrange,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: const Text('Save Preset'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      nameController.dispose();
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Isolated EQ Slider Column — 120Hz isolated dragging without full-tree rebuilds
+// ---------------------------------------------------------------------------
+
+class _EqSliderColumn extends StatefulWidget {
+  final int index;
+  final String label;
+  final double value;
+  final bool enabled;
+  final bool is10Band;
+  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onChangeEnd;
+
+  const _EqSliderColumn({
+    super.key,
+    required this.index,
+    required this.label,
+    required this.value,
+    required this.enabled,
+    required this.is10Band,
+    required this.onChanged,
+    required this.onChangeEnd,
+  });
+
+  @override
+  State<_EqSliderColumn> createState() => _EqSliderColumnState();
+}
+
+class _EqSliderColumnState extends State<_EqSliderColumn> {
+  static const Color _brandOrange = AppColors.primaryContainer;
+  late double _localValue;
+
+  @override
+  void initState() {
+    super.initState();
+    _localValue = widget.value;
+  }
+
+  @override
+  void didUpdateWidget(covariant _EqSliderColumn oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value) {
+      _localValue = widget.value;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        children: [
+          Expanded(
+            child: RotatedBox(
+              quarterTurns: 3,
+              child: SliderTheme(
+                data: SliderThemeData(
+                  trackHeight: widget.is10Band ? 3 : 4,
+                  activeTrackColor: _brandOrange,
+                  inactiveTrackColor: AppColors.surfaceVariant,
+                  thumbColor: _brandOrange,
+                  overlayColor: _brandOrange.withValues(alpha: 0.2),
+                  thumbShape: RoundSliderThumbShape(
+                    enabledThumbRadius: widget.is10Band ? 5 : 6,
+                  ),
+                  overlayShape: RoundSliderOverlayShape(
+                    overlayRadius: widget.is10Band ? 12 : 14,
+                  ),
+                ),
+                child: Slider(
+                  value: _localValue.clamp(-12.0, 12.0),
+                  min: -12.0,
+                  max: 12.0,
+                  activeColor: _brandOrange,
+                  inactiveColor: AppColors.surfaceVariant,
+                  onChanged: widget.enabled
+                      ? (val) {
+                          setState(() => _localValue = val);
+                          widget.onChanged(val);
+                        }
+                      : null,
+                  onChangeEnd: widget.enabled ? widget.onChangeEnd : null,
                 ),
               ),
-            );
-          },
-        );
-      },
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            widget.label,
+            style: AppTypography.labelSm.copyWith(
+              color: AppColors.onSurfaceVariant,
+              fontSize: widget.is10Band ? 9 : 10,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
