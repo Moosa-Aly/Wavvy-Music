@@ -24,12 +24,91 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 4,
+      version: 5,
       onConfigure: _onConfigure,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
   }
+
+  // --- Explicit Column Projections (Zero SELECT * Policy) ---
+
+  static const List<String> songColumns = [
+    'id',
+    'title',
+    'artist',
+    'album',
+    'durationMs',
+    'filePath',
+    'fileSize',
+    'genre',
+    'source',
+    'driveFileId',
+    'isDownloaded',
+    'playableUrl',
+    'createdAt',
+    'updatedAt',
+    'playCount',
+    'lastPlayedAt',
+  ];
+
+  static const List<String> librarySortColumns = [
+    'id',
+    'title',
+    'artist',
+    'durationMs',
+    'createdAt',
+  ];
+
+  static const List<String> sessionColumns = [
+    'id',
+    'song_id',
+    'song_title',
+    'artist',
+    'genre',
+    'song_duration_ms',
+    'listened_duration_ms',
+    'started_at',
+    'ended_at',
+    'counted_as_play',
+    'synced',
+  ];
+
+  static const List<String> dailyStatsColumns = [
+    'date',
+    'total_listen_ms',
+    'songs_played',
+    'unique_songs',
+    'unique_artists',
+    'top_genre',
+    'top_artist',
+  ];
+
+  static const List<String> eqPresetColumns = [
+    'id',
+    'name',
+    'bands',
+    'bandMode',
+    'isDefault',
+    'createdAt',
+    'updatedAt',
+  ];
+
+  static const List<String> playlistColumns = [
+    'id',
+    'name',
+    'description',
+    'cover_path',
+    'created_at',
+    'updated_at',
+  ];
+
+  static const List<String> playlistTrackColumns = [
+    'playlist_id',
+    'track_id',
+    'position',
+    'added_at',
+  ];
 
   Future<void> _onConfigure(Database db) async {
     try {
@@ -70,6 +149,16 @@ class DatabaseHelper {
     await _onConfigure(db);
   }
 
+  @visibleForTesting
+  Future<void> createDBForTesting(Database db, int version) async {
+    await _createDB(db, version);
+  }
+
+  @visibleForTesting
+  Future<void> upgradeDBForTesting(Database db, int oldVersion, int newVersion) async {
+    await _upgradeDB(db, oldVersion, newVersion);
+  }
+
   Future<void> close() async {
     if (_database != null) {
       await _database!.close();
@@ -99,6 +188,25 @@ CREATE TABLE songs (
 )
 ''');
 
+    // Covering index for library sorting (replaces full scan with index-only scan)
+    await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_songs_library_sort 
+ON songs (createdAt DESC, id, title, artist, durationMs)
+''');
+
+    // Partial index for downloaded songs (small index footprint, instant filter)
+    await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_songs_downloaded 
+ON songs (createdAt DESC) 
+WHERE isDownloaded = 1
+''');
+
+    // Covering index for recently played tracks
+    await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_songs_last_played 
+ON songs (lastPlayedAt DESC, id)
+''');
+
     await db.execute('''
 CREATE TABLE listening_sessions (
   id TEXT PRIMARY KEY,
@@ -111,8 +219,27 @@ CREATE TABLE listening_sessions (
   started_at TEXT NOT NULL,
   ended_at TEXT NOT NULL,
   counted_as_play INTEGER DEFAULT 0,
-  synced INTEGER DEFAULT 0
+  synced INTEGER DEFAULT 0,
+  FOREIGN KEY (song_id) REFERENCES songs (id) ON DELETE CASCADE
 )
+''');
+
+    // Covering index for recently played listening sessions
+    await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_sessions_recently_played 
+ON listening_sessions (started_at DESC, song_id)
+''');
+
+    // Covering index for unsynced session sync queries
+    await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_sessions_synced 
+ON listening_sessions (synced, started_at DESC)
+''');
+
+    // Foreign key index to prevent full table scans on song deletion cascade
+    await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_sessions_song_fk 
+ON listening_sessions (song_id)
 ''');
 
     await db.execute('''
@@ -137,6 +264,46 @@ CREATE TABLE IF NOT EXISTS eq_presets (
   createdAt INTEGER NOT NULL,
   updatedAt INTEGER NOT NULL
 )
+''');
+
+    await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_eq_presets_lookup 
+ON eq_presets (isDefault, createdAt ASC)
+''');
+
+    await db.execute('''
+CREATE TABLE IF NOT EXISTS playlists (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT,
+  cover_path TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)
+''');
+
+    await db.execute('''
+CREATE TABLE IF NOT EXISTS playlist_tracks (
+  playlist_id TEXT NOT NULL,
+  track_id TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  added_at INTEGER NOT NULL,
+  PRIMARY KEY (playlist_id, track_id),
+  FOREIGN KEY (playlist_id) REFERENCES playlists (id) ON DELETE CASCADE,
+  FOREIGN KEY (track_id) REFERENCES songs (id) ON DELETE CASCADE
+)
+''');
+
+    // Covering index for ordered playlist track rendering: (playlist_id, position, track_id)
+    await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_playlist_tracks_ordered 
+ON playlist_tracks (playlist_id, position, track_id)
+''');
+
+    // Foreign key index to prevent full table scans when deleting songs
+    await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_playlist_tracks_track_fk 
+ON playlist_tracks (track_id)
 ''');
   }
 
@@ -202,6 +369,78 @@ CREATE TABLE IF NOT EXISTS eq_presets (
 )
 ''');
     }
+
+    if (oldVersion < 5) {
+      // Batch 2: Schema Hardening, Covering Indexes, Partial Indexes, Relational Playlists
+      await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_songs_library_sort 
+ON songs (createdAt DESC, id, title, artist, durationMs)
+''');
+
+      await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_songs_downloaded 
+ON songs (createdAt DESC) 
+WHERE isDownloaded = 1
+''');
+
+      await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_songs_last_played 
+ON songs (lastPlayedAt DESC, id)
+''');
+
+      await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_sessions_recently_played 
+ON listening_sessions (started_at DESC, song_id)
+''');
+
+      await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_sessions_synced 
+ON listening_sessions (synced, started_at DESC)
+''');
+
+      await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_sessions_song_fk 
+ON listening_sessions (song_id)
+''');
+
+      await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_eq_presets_lookup 
+ON eq_presets (isDefault, createdAt ASC)
+''');
+
+      await db.execute('''
+CREATE TABLE IF NOT EXISTS playlists (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT,
+  cover_path TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)
+''');
+
+      await db.execute('''
+CREATE TABLE IF NOT EXISTS playlist_tracks (
+  playlist_id TEXT NOT NULL,
+  track_id TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  added_at INTEGER NOT NULL,
+  PRIMARY KEY (playlist_id, track_id),
+  FOREIGN KEY (playlist_id) REFERENCES playlists (id) ON DELETE CASCADE,
+  FOREIGN KEY (track_id) REFERENCES songs (id) ON DELETE CASCADE
+)
+''');
+
+      await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_playlist_tracks_ordered 
+ON playlist_tracks (playlist_id, position, track_id)
+''');
+
+      await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_playlist_tracks_track_fk 
+ON playlist_tracks (track_id)
+''');
+    }
   }
 
   Future<void> insertOrUpdateSong(SongModel song) async {
@@ -241,11 +480,67 @@ CREATE TABLE IF NOT EXISTS eq_presets (
     if (kIsWeb) return [];
     try {
       final db = await instance.database;
-      final result = await db.query('songs');
+      final result = await db.query('songs', columns: songColumns);
       appLogger.i('DatabaseHelper.getAllSongs: ${result.length} rows from SQLite');
       return result.map((json) => SongModel.fromMap(json)).toList();
     } catch (e) {
       appLogger.e('DatabaseHelper.getAllSongs failed: $e');
+      return [];
+    }
+  }
+
+  /// High-performance library sorting query using covering index idx_songs_library_sort
+  Future<List<Map<String, dynamic>>> getLibrarySongsSorted({int? limit, int? offset}) async {
+    if (kIsWeb) return [];
+    try {
+      final db = await instance.database;
+      return await db.query(
+        'songs',
+        columns: librarySortColumns,
+        orderBy: 'createdAt DESC',
+        limit: limit,
+        offset: offset,
+      );
+    } catch (e) {
+      appLogger.e('DatabaseHelper.getLibrarySongsSorted failed: $e');
+      return [];
+    }
+  }
+
+  /// Query downloaded songs using partial index idx_songs_downloaded
+  Future<List<SongModel>> getDownloadedSongs() async {
+    if (kIsWeb) return [];
+    try {
+      final db = await instance.database;
+      final result = await db.query(
+        'songs',
+        columns: songColumns,
+        where: 'isDownloaded = ?',
+        whereArgs: [1],
+        orderBy: 'createdAt DESC',
+      );
+      return result.map((json) => SongModel.fromMap(json)).toList();
+    } catch (e) {
+      appLogger.e('DatabaseHelper.getDownloadedSongs failed: $e');
+      return [];
+    }
+  }
+
+  /// Query recently played songs using covering index idx_songs_last_played
+  Future<List<SongModel>> getRecentlyPlayedSongs({int limit = 50}) async {
+    if (kIsWeb) return [];
+    try {
+      final db = await instance.database;
+      final result = await db.query(
+        'songs',
+        columns: songColumns,
+        where: 'lastPlayedAt IS NOT NULL AND lastPlayedAt > 0',
+        orderBy: 'lastPlayedAt DESC',
+        limit: limit,
+      );
+      return result.map((json) => SongModel.fromMap(json)).toList();
+    } catch (e) {
+      appLogger.e('DatabaseHelper.getRecentlyPlayedSongs failed: $e');
       return [];
     }
   }
@@ -286,6 +581,8 @@ CREATE TABLE IF NOT EXISTS eq_presets (
       await db.delete('songs');
       await db.delete('listening_sessions');
       await db.delete('daily_stats');
+      await db.delete('playlist_tracks');
+      await db.delete('playlists');
     } catch (e) {
       appLogger.e('DatabaseHelper.clearDatabase failed: $e');
     }
@@ -313,6 +610,7 @@ CREATE TABLE IF NOT EXISTS eq_presets (
       final db = await instance.database;
       final result = await db.query(
         'listening_sessions',
+        columns: sessionColumns,
         where: 'synced = ?',
         whereArgs: [0],
       );
@@ -349,6 +647,7 @@ CREATE TABLE IF NOT EXISTS eq_presets (
       final db = await instance.database;
       final result = await db.query(
         'listening_sessions',
+        columns: sessionColumns,
         where: 'started_at >= ? AND started_at <= ?',
         whereArgs: [start.toIso8601String(), end.toIso8601String()],
         orderBy: 'started_at DESC',
@@ -383,6 +682,7 @@ CREATE TABLE IF NOT EXISTS eq_presets (
       final db = await instance.database;
       final result = await db.query(
         'daily_stats',
+        columns: dailyStatsColumns,
         where: 'date = ?',
         whereArgs: [date],
       );
@@ -419,6 +719,7 @@ CREATE TABLE IF NOT EXISTS eq_presets (
       final db = await instance.database;
       final result = await db.query(
         'eq_presets',
+        columns: eqPresetColumns,
         where: 'isDefault = ?',
         whereArgs: [0],
         orderBy: 'createdAt ASC',
@@ -437,6 +738,7 @@ CREATE TABLE IF NOT EXISTS eq_presets (
       final db = await instance.database;
       final result = await db.query(
         'eq_presets',
+        columns: ['id'], // Explicit projection: avoid loading bands JSON and metadata
         where: 'name = ?',
         whereArgs: [name],
         limit: 1,
@@ -475,6 +777,104 @@ CREATE TABLE IF NOT EXISTS eq_presets (
       appLogger.i('DatabaseHelper.deleteEqPreset: deleted id=$id');
     } catch (e) {
       appLogger.e('DatabaseHelper.deleteEqPreset failed: $e');
+    }
+  }
+
+  // --- Relational Playlists & Playlist Tracks ---
+
+  Future<void> insertPlaylist(Map<String, dynamic> playlist) async {
+    if (kIsWeb) return;
+    try {
+      final db = await instance.database;
+      await db.insert('playlists', playlist, conflictAlgorithm: ConflictAlgorithm.replace);
+    } catch (e) {
+      appLogger.e('DatabaseHelper.insertPlaylist failed: $e');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getPlaylists() async {
+    if (kIsWeb) return [];
+    try {
+      final db = await instance.database;
+      return await db.query('playlists', columns: playlistColumns, orderBy: 'updated_at DESC');
+    } catch (e) {
+      appLogger.e('DatabaseHelper.getPlaylists failed: $e');
+      return [];
+    }
+  }
+
+  Future<void> deletePlaylist(String id) async {
+    if (kIsWeb) return;
+    try {
+      final db = await instance.database;
+      await db.delete('playlists', where: 'id = ?', whereArgs: [id]);
+    } catch (e) {
+      appLogger.e('DatabaseHelper.deletePlaylist failed: $e');
+    }
+  }
+
+  Future<void> addTrackToPlaylist(String playlistId, String trackId, int position) async {
+    if (kIsWeb) return;
+    try {
+      final db = await instance.database;
+      await db.insert(
+        'playlist_tracks',
+        {
+          'playlist_id': playlistId,
+          'track_id': trackId,
+          'position': position,
+          'added_at': DateTime.now().millisecondsSinceEpoch,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } catch (e) {
+      appLogger.e('DatabaseHelper.addTrackToPlaylist failed: $e');
+    }
+  }
+
+  /// Covered query for ordered playlist tracks: only projects track_id
+  Future<List<String>> getPlaylistTrackIds(String playlistId) async {
+    if (kIsWeb) return [];
+    try {
+      final db = await instance.database;
+      final result = await db.query(
+        'playlist_tracks',
+        columns: ['track_id'],
+        where: 'playlist_id = ?',
+        whereArgs: [playlistId],
+        orderBy: 'position ASC',
+      );
+      return result.map((r) => r['track_id'] as String).toList();
+    } catch (e) {
+      appLogger.e('DatabaseHelper.getPlaylistTrackIds failed: $e');
+      return [];
+    }
+  }
+
+  Future<void> removeTrackFromPlaylist(String playlistId, String trackId) async {
+    if (kIsWeb) return;
+    try {
+      final db = await instance.database;
+      await db.delete(
+        'playlist_tracks',
+        where: 'playlist_id = ? AND track_id = ?',
+        whereArgs: [playlistId, trackId],
+      );
+    } catch (e) {
+      appLogger.e('DatabaseHelper.removeTrackFromPlaylist failed: $e');
+    }
+  }
+
+  // --- Query Plan Diagnostic Helper ---
+
+  Future<List<Map<String, dynamic>>> explainQueryPlan(String sql, [List<Object?>? args]) async {
+    if (kIsWeb) return [];
+    try {
+      final db = await instance.database;
+      return await db.rawQuery('EXPLAIN QUERY PLAN $sql', args);
+    } catch (e) {
+      appLogger.e('DatabaseHelper.explainQueryPlan failed: $e');
+      return [];
     }
   }
 }

@@ -69,6 +69,10 @@ CREATE TABLE action_queue (
   retry_count INTEGER DEFAULT 0
 )
 ''');
+        await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_action_queue_created 
+ON action_queue (created_at ASC)
+''');
       },
     );
     return _db!;
@@ -87,7 +91,11 @@ CREATE TABLE action_queue (
   static Future<List<QueuedAction>> peekAll() async {
     try {
       final db = await database;
-      final rows = await db.query('action_queue', orderBy: 'created_at ASC');
+      final rows = await db.query(
+        'action_queue',
+        columns: const ['id', 'action_type', 'data', 'created_at', 'retry_count'],
+        orderBy: 'created_at ASC',
+      );
       return rows.map((r) => QueuedAction.fromMap(r)).toList();
     } catch (e) {
       appLogger.e('Failed to peek actions: $e');
