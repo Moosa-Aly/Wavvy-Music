@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 6,
+      version: 7,
       onConfigure: _onConfigure,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
@@ -331,6 +331,42 @@ CREATE TABLE IF NOT EXISTS playback_state (
   updated_at INTEGER NOT NULL
 )
 ''');
+
+    // Batch 5: FTS5 Trigram virtual table and auto-sync triggers
+    try {
+      await db.execute('''
+CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5(
+  id UNINDEXED,
+  title,
+  artist,
+  album,
+  tokenize='trigram'
+)
+''');
+
+      await db.execute('''
+CREATE TRIGGER IF NOT EXISTS trg_songs_fts_insert AFTER INSERT ON songs BEGIN
+  INSERT INTO tracks_fts (id, title, artist, album)
+  VALUES (new.id, new.title, new.artist, coalesce(new.album, ''));
+END;
+''');
+
+      await db.execute('''
+CREATE TRIGGER IF NOT EXISTS trg_songs_fts_delete AFTER DELETE ON songs BEGIN
+  DELETE FROM tracks_fts WHERE id = old.id;
+END;
+''');
+
+      await db.execute('''
+CREATE TRIGGER IF NOT EXISTS trg_songs_fts_update AFTER UPDATE OF title, artist, album ON songs BEGIN
+  DELETE FROM tracks_fts WHERE id = old.id;
+  INSERT INTO tracks_fts (id, title, artist, album)
+  VALUES (new.id, new.title, new.artist, coalesce(new.album, ''));
+END;
+''');
+    } catch (e) {
+      appLogger.w('FTS5 Trigram table/triggers creation warning: $e');
+    }
   }
 
   Future _upgradeDB(Database db, int oldVersion, int newVersion) async {
@@ -480,6 +516,50 @@ CREATE TABLE IF NOT EXISTS playback_state (
   updated_at INTEGER NOT NULL
 )
 ''');
+    }
+
+    if (oldVersion < 7) {
+      // Batch 5: FTS5 Trigram virtual table, auto-sync triggers, and song backfill
+      try {
+        await db.execute('''
+CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5(
+  id UNINDEXED,
+  title,
+  artist,
+  album,
+  tokenize='trigram'
+)
+''');
+
+        await db.execute('''
+CREATE TRIGGER IF NOT EXISTS trg_songs_fts_insert AFTER INSERT ON songs BEGIN
+  INSERT INTO tracks_fts (id, title, artist, album)
+  VALUES (new.id, new.title, new.artist, coalesce(new.album, ''));
+END;
+''');
+
+        await db.execute('''
+CREATE TRIGGER IF NOT EXISTS trg_songs_fts_delete AFTER DELETE ON songs BEGIN
+  DELETE FROM tracks_fts WHERE id = old.id;
+END;
+''');
+
+        await db.execute('''
+CREATE TRIGGER IF NOT EXISTS trg_songs_fts_update AFTER UPDATE OF title, artist, album ON songs BEGIN
+  DELETE FROM tracks_fts WHERE id = old.id;
+  INSERT INTO tracks_fts (id, title, artist, album)
+  VALUES (new.id, new.title, new.artist, coalesce(new.album, ''));
+END;
+''');
+
+        // Backfill existing songs into tracks_fts
+        await db.execute('''
+INSERT INTO tracks_fts (id, title, artist, album)
+SELECT id, title, artist, coalesce(album, '') FROM songs
+''');
+      } catch (e) {
+        appLogger.w('FTS5 Trigram upgrade warning (fallback active): $e');
+      }
     }
   }
 
@@ -728,6 +808,9 @@ CREATE TABLE IF NOT EXISTS playback_state (
       await db.delete('daily_stats');
       await db.delete('playlist_tracks');
       await db.delete('playlists');
+      try {
+        await db.execute('DELETE FROM tracks_fts');
+      } catch (_) {}
     } catch (e) {
       appLogger.e('DatabaseHelper.clearDatabase failed: $e');
     }
@@ -1185,6 +1268,88 @@ CREATE TABLE IF NOT EXISTS playback_state (
       );
     } catch (e) {
       appLogger.e('DatabaseHelper.removeTrackFromPlaylist failed: $e');
+    }
+  }
+
+  // --- High-Performance Full-Text Music Search (Batch 5 - FTS5 Trigram) ---
+
+  /// Sanitizes raw search inputs for SQLite FTS5 matching.
+  /// Removes reserved FTS5 syntax symbols (*, ?, :, ^, ~, etc.), escapes quotes,
+  /// and wraps terms in double quotes for safe trigram substring matching.
+  static String sanitizeFtsQuery(String rawQuery) {
+    final clean = rawQuery
+        .replaceAll('"', '""')
+        .replaceAll(RegExp(r'[*?:^~+\-()/{}\[\]]'), ' ')
+        .trim();
+    if (clean.isEmpty) return '';
+
+    final tokens = clean.split(RegExp(r'\s+')).where((t) => t.isNotEmpty);
+    if (tokens.isEmpty) return '';
+
+    return tokens.map((t) => '"$t"').join(' ');
+  }
+
+  /// High-performance music search using FTS5 trigram full-text index with automatic fallback.
+  /// Handles non-ASCII, Urdu, Arabic, accents, apostrophes, and punctuation safely.
+  Future<List<SongModel>> searchSongs(String query, {int limit = 50}) async {
+    if (kIsWeb) return [];
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return [];
+
+    try {
+      final db = await instance.database;
+
+      // 1. If query is 1 or 2 characters: trigram requires >= 3 chars, so use fast indexed prefix scan
+      if (trimmed.length < 3) {
+        final prefix = '$trimmed%';
+        final results = await db.query(
+          'songs',
+          columns: songColumns,
+          where: 'title LIKE ? OR artist LIKE ?',
+          whereArgs: [prefix, prefix],
+          orderBy: 'title ASC',
+          limit: limit,
+        );
+        return results.map((m) => SongModel.fromMap(m)).toList();
+      }
+
+      // 2. Query length >= 3: Full-Text Search via FTS5 Trigram
+      final ftsMatch = sanitizeFtsQuery(trimmed);
+      if (ftsMatch.isNotEmpty) {
+        try {
+          final results = await db.rawQuery('''
+            SELECT s.id, s.title, s.artist, s.album, s.durationMs, s.filePath,
+                   s.fileSize, s.genre, s.source, s.driveFileId, s.isDownloaded,
+                   s.playableUrl, s.createdAt, s.updatedAt, s.playCount, s.lastPlayedAt
+            FROM songs s
+            JOIN tracks_fts fts ON s.id = fts.id
+            WHERE tracks_fts MATCH ?
+            ORDER BY rank
+            LIMIT ?
+          ''', [ftsMatch, limit]);
+
+          if (results.isNotEmpty) {
+            return results.map((m) => SongModel.fromMap(m)).toList();
+          }
+        } catch (ftsError) {
+          appLogger.w('FTS5 MATCH failed ("$ftsMatch"), falling back to indexed LIKE: $ftsError');
+        }
+      }
+
+      // 3. Fallback: Substring search on indexed columns
+      final pattern = '%$trimmed%';
+      final fallbackResults = await db.query(
+        'songs',
+        columns: songColumns,
+        where: 'title LIKE ? OR artist LIKE ? OR album LIKE ?',
+        whereArgs: [pattern, pattern, pattern],
+        orderBy: 'playCount DESC, title ASC',
+        limit: limit,
+      );
+      return fallbackResults.map((m) => SongModel.fromMap(m)).toList();
+    } catch (e) {
+      appLogger.e('DatabaseHelper.searchSongs failed for "$query": $e');
+      return [];
     }
   }
 

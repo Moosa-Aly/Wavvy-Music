@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../theme/app_colors.dart';
@@ -5,6 +6,7 @@ import '../theme/app_typography.dart';
 import '../services/music_service.dart';
 import '../models/song_model.dart';
 import '../services/audio_player_service.dart';
+import '../services/database_helper.dart';
 import '../theme/responsive_utils.dart';
 import '../widgets/wavvy_background.dart';
 
@@ -18,56 +20,64 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
+  List<SongModel> _searchResults = [];
+  bool _isSearching = false;
+  Timer? _debounceTimer;
+  int _searchEpoch = 0;
 
   @override
   void dispose() {
+    _debounceTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
+  void _onSearchChanged(String val) {
+    setState(() {
+      _query = val;
+    });
+
+    _debounceTimer?.cancel();
+    final trimmed = val.trim();
+    if (trimmed.isEmpty) {
+      setState(() {
+        _searchResults = [];
+        _isSearching = false;
+      });
+      return;
+    }
+
+    // Batch 5: 250ms UI debounce to prevent excessive database queries while typing
+    _debounceTimer = Timer(const Duration(milliseconds: 250), () {
+      _executeSearch(trimmed);
+    });
+  }
+
+  Future<void> _executeSearch(String query) async {
+    final currentEpoch = ++_searchEpoch;
+    setState(() {
+      _isSearching = true;
+    });
+
+    try {
+      final results = await DatabaseHelper.instance.searchSongs(query);
+      if (currentEpoch != _searchEpoch || !mounted) return; // Stale query cancelled!
+
+      setState(() {
+        _searchResults = results;
+        _isSearching = false;
+      });
+    } catch (_) {
+      if (currentEpoch == _searchEpoch && mounted) {
+        setState(() {
+          _isSearching = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final musicService = Provider.of<MusicService>(context);
-    final allSongs = musicService.allSongs;
-    
-    final lowerQuery = _query.trim().toLowerCase();
-    
-    final filteredSongs = lowerQuery.isEmpty 
-        ? <SongModel>[] 
-        : allSongs.where((song) {
-            final title = song.title.toLowerCase();
-            final artist = song.artist.toLowerCase();
-            final genre = (song.genre ?? '').toLowerCase();
-            return title.contains(lowerQuery) || artist.contains(lowerQuery) || genre.contains(lowerQuery);
-          }).toList();
-
-    if (lowerQuery.isNotEmpty) {
-      filteredSongs.sort((a, b) {
-        final aTitle = a.title.toLowerCase();
-        final bTitle = b.title.toLowerCase();
-        final aArtist = a.artist.toLowerCase();
-        final bArtist = b.artist.toLowerCase();
-
-        // 1. Exact match on title
-        if (aTitle == lowerQuery && bTitle != lowerQuery) return -1;
-        if (bTitle == lowerQuery && aTitle != lowerQuery) return 1;
-
-        // 2. Title Starts With
-        final aStarts = aTitle.startsWith(lowerQuery);
-        final bStarts = bTitle.startsWith(lowerQuery);
-        if (aStarts && !bStarts) return -1;
-        if (bStarts && !aStarts) return 1;
-
-        // 3. Artist Starts With
-        final aArtistStarts = aArtist.startsWith(lowerQuery);
-        final bArtistStarts = bArtist.startsWith(lowerQuery);
-        if (aArtistStarts && !bArtistStarts) return -1;
-        if (bArtistStarts && !aArtistStarts) return 1;
-
-        // 4. Alphabetical fallback
-        return aTitle.compareTo(bTitle);
-      });
-    }
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -120,11 +130,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             child: TextField(
                               controller: _searchController,
                               autofocus: true,
-                              onChanged: (val) {
-                                setState(() {
-                                  _query = val;
-                                });
-                              },
+                              onChanged: _onSearchChanged,
                               style: AppTypography.bodyLg.copyWith(
                                 color: AppColors.onSurface,
                                 fontWeight: FontWeight.w400,
@@ -150,9 +156,12 @@ class _SearchScreenState extends State<SearchScreen> {
                             IconButton(
                               icon: const Icon(Icons.close, color: Color(0xFF888482), size: 20),
                               onPressed: () {
+                                _debounceTimer?.cancel();
                                 _searchController.clear();
                                 setState(() {
                                   _query = '';
+                                  _searchResults = [];
+                                  _isSearching = false;
                                 });
                               },
                             ),
@@ -179,31 +188,39 @@ class _SearchScreenState extends State<SearchScreen> {
                         ),
                       ),
                     )
-                  : filteredSongs.isEmpty
-                      ? Padding(
-                          padding: EdgeInsets.only(
-                            bottom: MediaQuery.of(context).viewInsets.bottom,
-                          ),
-                          child: Center(
-                            child: Text(
-                              'No results found for "$_query"',
-                              style: AppTypography.bodyLg.copyWith(color: AppColors.onSurfaceVariant),
-                            ),
+                  : _isSearching && _searchResults.isEmpty
+                      ? const Center(
+                          child: CircularProgressIndicator(
+                            color: AppColors.primaryContainer,
+                            strokeWidth: 2,
                           ),
                         )
-                      : ListView.builder(
-                          physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
-                          cacheExtent: 800,
-                          padding: EdgeInsets.only(
-                            left: 24, right: 24, top: 8,
-                            bottom: 8 + MediaQuery.of(context).viewPadding.bottom + MediaQuery.of(context).viewInsets.bottom,
-                          ),
-                          itemCount: filteredSongs.length,
-                          itemBuilder: (context, index) {
-                            final song = filteredSongs[index];
-                            return _buildTrackItem(song, filteredSongs, index, context);
-                          },
-                         ),
+                      : _searchResults.isEmpty
+                          ? Padding(
+                              padding: EdgeInsets.only(
+                                bottom: MediaQuery.of(context).viewInsets.bottom,
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'No results found for "$_query"',
+                                  style: AppTypography.bodyLg.copyWith(color: AppColors.onSurfaceVariant),
+                                ),
+                              ),
+                            )
+                          : ListView.builder(
+                              physics: const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.fast),
+                              // ignore: deprecated_member_use
+                              cacheExtent: 800,
+                              padding: EdgeInsets.only(
+                                left: 24, right: 24, top: 8,
+                                bottom: 8 + MediaQuery.of(context).viewPadding.bottom + MediaQuery.of(context).viewInsets.bottom,
+                              ),
+                              itemCount: _searchResults.length,
+                              itemBuilder: (context, index) {
+                                final song = _searchResults[index];
+                                return _buildTrackItem(song, _searchResults, index, context);
+                              },
+                            ),
             ),
           ],
         ),

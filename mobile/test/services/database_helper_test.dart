@@ -72,6 +72,8 @@ class MockDatabase implements Database {
   final List<String> executedStatements = [];
   final List<QueryCall> queryCalls = [];
   final List<String> rawQueries = [];
+  final List<List<Object?>?> rawQueryArgs = [];
+  bool throwOnFts = false;
   int transactionCount = 0;
   final MockTransaction currentTxn = MockTransaction();
 
@@ -108,15 +110,63 @@ class MockDatabase implements Database {
       limit: limit,
       offset: offset,
     ));
+    if (table == 'songs' && (where?.contains('LIKE') ?? false)) {
+      return [
+        {
+          'id': 'prefix_song_1',
+          'title': 'Abba Gold',
+          'artist': 'ABBA',
+          'album': 'Greatest Hits',
+          'durationMs': 180000,
+          'filePath': '/storage/abba.mp3',
+          'fileSize': 4000000,
+          'genre': 'Disco',
+          'source': 0,
+          'driveFileId': null,
+          'isDownloaded': 1,
+          'playableUrl': null,
+          'createdAt': 1760000000000,
+          'updatedAt': 1760000000000,
+          'playCount': 5,
+          'lastPlayedAt': 1760000000000,
+        }
+      ];
+    }
     return [];
   }
 
   @override
   Future<List<Map<String, Object?>>> rawQuery(String sql, [List<Object?>? arguments]) async {
     rawQueries.add(sql);
+    rawQueryArgs.add(arguments);
     if (sql.startsWith('EXPLAIN QUERY PLAN')) {
       return [
         {'id': 1, 'parent': 0, 'notused': 0, 'detail': 'SCAN songs USING COVERING INDEX idx_songs_library_sort'}
+      ];
+    }
+    if (sql.contains('tracks_fts MATCH')) {
+      if (throwOnFts) {
+        throw Exception('Simulated FTS5 syntax error or missing table');
+      }
+      return [
+        {
+          'id': 'fts_song_1',
+          'title': 'Dil Dil Pakistan',
+          'artist': 'Vital Signs',
+          'album': 'Vital Signs 1',
+          'durationMs': 240000,
+          'filePath': '/storage/dil.mp3',
+          'fileSize': 5000000,
+          'genre': 'Pop',
+          'source': 0,
+          'driveFileId': null,
+          'isDownloaded': 1,
+          'playableUrl': null,
+          'createdAt': 1760000000000,
+          'updatedAt': 1760000000000,
+          'playCount': 10,
+          'lastPlayedAt': 1760000000000,
+        }
       ];
     }
     return [];
@@ -491,6 +541,116 @@ void main() {
       expect(mockDb.transactionCount, 1, reason: 'Playlist reorder ran atomically inside transaction');
       expect(mockDb.insertCalls.any((c) => c['table'] == 'playback_state'), isTrue);
       expect(mockDb.rawUpdates.any((u) => u.contains('UPDATE songs')), isTrue);
+    });
+  });
+
+  group('DatabaseHelper - Batch 5 High-Performance Music Search (FTS5 / Trigram) Tests', () {
+    late DatabaseHelper dbHelper;
+    late MockDatabase mockDb;
+
+    setUp(() {
+      dbHelper = DatabaseHelper.instance;
+      mockDb = MockDatabase();
+      DatabaseHelper.setDatabaseForTesting(mockDb);
+    });
+
+    tearDown(() async {
+      await dbHelper.close();
+      DatabaseHelper.resetForTesting();
+    });
+
+    test('_createDB creates tracks_fts virtual table and auto-sync triggers', () async {
+      await dbHelper.createDBForTesting(mockDb, 7);
+      final schemaSql = mockDb.executedStatements.join('\n');
+
+      expect(schemaSql, contains('CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5'));
+      expect(schemaSql, contains("tokenize='trigram'"));
+      expect(schemaSql, contains('CREATE TRIGGER IF NOT EXISTS trg_songs_fts_insert'));
+      expect(schemaSql, contains('CREATE TRIGGER IF NOT EXISTS trg_songs_fts_delete'));
+      expect(schemaSql, contains('CREATE TRIGGER IF NOT EXISTS trg_songs_fts_update'));
+    });
+
+    test('_upgradeDB migrates version 6 to 7 with tracks_fts virtual table, triggers, and backfill', () async {
+      await dbHelper.upgradeDBForTesting(mockDb, 6, 7);
+      final schemaSql = mockDb.executedStatements.join('\n');
+
+      expect(schemaSql, contains('CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5'));
+      expect(schemaSql, contains("tokenize='trigram'"));
+      expect(schemaSql, contains('CREATE TRIGGER IF NOT EXISTS trg_songs_fts_insert'));
+      expect(schemaSql, contains('CREATE TRIGGER IF NOT EXISTS trg_songs_fts_delete'));
+      expect(schemaSql, contains('CREATE TRIGGER IF NOT EXISTS trg_songs_fts_update'));
+      expect(schemaSql, contains('INSERT INTO tracks_fts (id, title, artist, album)'));
+      expect(schemaSql, contains("SELECT id, title, artist, coalesce(album, '') FROM songs"));
+    });
+
+    test('sanitizeFtsQuery safely sanitizes input across languages, symbols, and whitespace', () {
+      expect(DatabaseHelper.sanitizeFtsQuery(''), '');
+      expect(DatabaseHelper.sanitizeFtsQuery('    '), '');
+      expect(DatabaseHelper.sanitizeFtsQuery('  *?^~:+-/{}[]  '), '');
+
+      // Single word
+      expect(DatabaseHelper.sanitizeFtsQuery('rock'), '"rock"');
+
+      // Multi-word
+      expect(DatabaseHelper.sanitizeFtsQuery('pink floyd'), '"pink" "floyd"');
+
+      // Accented characters
+      expect(DatabaseHelper.sanitizeFtsQuery('Beyoncé'), '"Beyoncé"');
+
+      // Urdu / Arabic script
+      expect(DatabaseHelper.sanitizeFtsQuery('کوک اسٹوڈیو'), '"کوک" "اسٹوڈیو"');
+
+      // Punctuation and reserved characters removed
+      expect(DatabaseHelper.sanitizeFtsQuery('track* (remix): [2026] + bonus'), '"track" "remix" "2026" "bonus"');
+
+      // Escaped double quotes
+      expect(DatabaseHelper.sanitizeFtsQuery('album "live" 1'), '"album" """live""" "1"');
+    });
+
+    test('searchSongs returns empty list for empty or whitespace query without hitting database', () async {
+      final res1 = await dbHelper.searchSongs('');
+      final res2 = await dbHelper.searchSongs('   ');
+
+      expect(res1, isEmpty);
+      expect(res2, isEmpty);
+      expect(mockDb.queryCalls, isEmpty);
+      expect(mockDb.rawQueries, isEmpty);
+    });
+
+    test('searchSongs routes 1-character and 2-character queries to indexed prefix LIKE scan', () async {
+      final results = await dbHelper.searchSongs('ab');
+
+      expect(results, isNotEmpty);
+      expect(mockDb.queryCalls.length, 1);
+      final call = mockDb.queryCalls.first;
+      expect(call.table, 'songs');
+      expect(call.columns, DatabaseHelper.songColumns);
+      expect(call.where, 'title LIKE ? OR artist LIKE ?');
+      expect(call.whereArgs, ['ab%', 'ab%']);
+      expect(call.limit, 50);
+    });
+
+    test('searchSongs routes queries >= 3 characters to FTS5 Trigram MATCH query', () async {
+      final results = await dbHelper.searchSongs('vital');
+
+      expect(results, isNotEmpty);
+      expect(results.first.title, 'Dil Dil Pakistan');
+      expect(mockDb.rawQueries.any((q) => q.contains('tracks_fts MATCH ?')), isTrue);
+      expect(mockDb.rawQueryArgs.any((args) => args?.contains('"vital"') ?? false), isTrue);
+    });
+
+    test('searchSongs gracefully falls back to indexed LIKE search when FTS5 query throws', () async {
+      mockDb.throwOnFts = true;
+      final results = await dbHelper.searchSongs('syntax_error_query');
+
+      expect(results, isNotEmpty);
+      expect(mockDb.queryCalls.any((c) => c.table == 'songs' && (c.where?.contains('album LIKE ?') ?? false)), isTrue);
+    });
+
+    test('clearDatabase cleans up tracks_fts along with library tables', () async {
+      await dbHelper.clearDatabase();
+
+      expect(mockDb.executedStatements.any((s) => s.contains('DELETE FROM tracks_fts')), isTrue);
     });
   });
 }

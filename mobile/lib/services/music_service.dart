@@ -199,6 +199,11 @@ class MusicService extends ChangeNotifier {
     }).toList();
   }
 
+  /// High-performance FTS5 full-text library search
+  Future<List<app.SongModel>> searchSongs(String query, {int limit = 50}) async {
+    return DatabaseHelper.instance.searchSongs(query, limit: limit);
+  }
+
   Future<void> _loadMetadataOverrides() async {
     try {
       final prefs = await SharedPreferences.getInstance();
