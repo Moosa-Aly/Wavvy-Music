@@ -25,9 +25,56 @@ class DatabaseHelper {
     return await openDatabase(
       path,
       version: 4,
+      onConfigure: _onConfigure,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
+  }
+
+  Future<void> _onConfigure(Database db) async {
+    try {
+      // 1. Enforce relational foreign keys
+      await db.execute('PRAGMA foreign_keys = ON;');
+
+      // 2. Enable Write-Ahead Logging (WAL) mode for concurrent read/write operations
+      await db.execute('PRAGMA journal_mode = WAL;');
+
+      // 3. Set synchronous to NORMAL (safe and performant in WAL mode)
+      await db.execute('PRAGMA synchronous = NORMAL;');
+
+      // 4. Set page cache size to ~32MB (-32000 KiB) in RAM to prevent disk I/O thrashing
+      await db.execute('PRAGMA cache_size = -32000;');
+
+      // 5. Store temp tables and indices in RAM
+      await db.execute('PRAGMA temp_store = MEMORY;');
+
+      // 6. Set busy timeout to 5000ms to avoid SQLITE_BUSY under concurrent lock contention
+      await db.execute('PRAGMA busy_timeout = 5000;');
+
+      // 7. Configure incremental auto-vacuum to prevent database file bloat
+      await db.execute('PRAGMA auto_vacuum = INCREMENTAL;');
+
+      appLogger.i('DatabaseHelper._onConfigure: SQLite WAL mode and engine PRAGMAs configured');
+    } catch (e) {
+      appLogger.e('DatabaseHelper._onConfigure failed to apply PRAGMAs: $e');
+    }
+  }
+
+  @visibleForTesting
+  static void resetForTesting() {
+    _database = null;
+  }
+
+  @visibleForTesting
+  Future<void> onConfigureForTesting(Database db) async {
+    await _onConfigure(db);
+  }
+
+  Future<void> close() async {
+    if (_database != null) {
+      await _database!.close();
+      _database = null;
+    }
   }
 
   Future _createDB(Database db, int version) async {

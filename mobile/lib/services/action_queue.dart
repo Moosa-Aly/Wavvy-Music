@@ -46,6 +46,19 @@ class ActionQueue {
     _db = await openDatabase(
       path,
       version: 1,
+      onConfigure: (db) async {
+        try {
+          await db.execute('PRAGMA foreign_keys = ON;');
+          await db.execute('PRAGMA journal_mode = WAL;');
+          await db.execute('PRAGMA synchronous = NORMAL;');
+          await db.execute('PRAGMA cache_size = -32000;');
+          await db.execute('PRAGMA temp_store = MEMORY;');
+          await db.execute('PRAGMA busy_timeout = 5000;');
+          await db.execute('PRAGMA auto_vacuum = INCREMENTAL;');
+        } catch (e) {
+          appLogger.e('ActionQueue: failed to configure PRAGMAs: $e');
+        }
+      },
       onCreate: (db, version) async {
         await db.execute('''
 CREATE TABLE action_queue (
