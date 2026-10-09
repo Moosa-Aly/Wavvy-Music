@@ -22,7 +22,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
 
   // Current values — always 10 bands internally
   List<double> _eqValues = List.filled(10, 0.0);
-  String _activePreset = 'Flat Reference';
+  String _activePreset = 'Reference';
   bool _eqEnabled = false;
   bool _is10BandMode = false; // false = 5-band (default), true = 10-band (pro)
   List<Map<String, dynamic>> _customPresets = []; // user-saved presets from SQLite
@@ -43,29 +43,29 @@ class _EffectsScreenState extends State<EffectsScreen> {
   // 10-band EQ curves — acoustically calibrated against standard ISO frequency
   // response targets.  Bands: 32Hz · 64Hz · 125Hz · 250Hz · 500Hz · 1kHz · 2kHz · 4kHz · 8kHz · 16kHz
   final Map<String, List<double>> _presets = {
-    'Wavvy Classic':     [ 3,  2,  1,  1,  0,  0,  0,  2,  2,  3],
-    'Deep Bass':         [ 8,  6,  3,  0, -1, -1,  0,  0,  1,  1],
-    'Crystal Vocal':     [-3, -1,  0,  1,  2,  3,  6,  6,  2,  3],
-    'Acoustic Stage':    [ 0,  0,  0,  2,  0,  0,  1,  3,  4,  4],
-    'Electronic Surge':  [ 6,  6,  2, -1, -2, -2,  1,  5,  5,  3],
-    'Night Mode':        [ 1,  1,  2,  1,  0,  0, -1, -2, -4, -4],
-    'Lo-Fi Haze':        [ 4,  4,  3,  2,  0, -1, -3, -3, -6,-10],
-    'Concert Arena':     [ 2,  2,  3,  4,  3,  2,  3,  5,  3,  2],
-    'Cinematic':         [ 8,  6,  3,  0, -1, -2,  1,  4,  6,  6],
-    'Flat Reference':    [ 0,  0,  0,  0,  0,  0,  0,  0,  0,  0],
+    'Reference':  [ 0,  0,  0,  0,  0,  0,  0,  0,  0,  0],
+    'Classic':    [ 3,  2,  1,  1,  0,  0,  0,  2,  2,  3],
+    'Deep':       [ 8,  6,  3,  0, -1, -1,  0,  0,  1,  1],
+    'Vocal':      [-3, -1,  0,  1,  2,  3,  6,  6,  2,  3],
+    'Acoustic':   [ 0,  0,  0,  2,  0,  0,  1,  3,  4,  4],
+    'Electronic': [ 6,  6,  2, -1, -2, -2,  1,  5,  5,  3],
+    'Night':      [ 1,  1,  2,  1,  0,  0, -1, -2, -4, -4],
+    'Lofi':       [ 4,  4,  3,  2,  0, -1, -3, -3, -6,-10],
+    'Concert':    [ 2,  2,  3,  4,  3,  2,  3,  5,  3,  2],
+    'Cinema':     [ 8,  6,  3,  0, -1, -2,  1,  4,  6,  6],
   };
 
   final Map<String, Map<String, dynamic>> _presetMeta = {
-    'Wavvy Classic':    {'icon': Icons.auto_awesome,   'desc': 'Our house sound — warm lows, silky mids, airy highs.'},
-    'Deep Bass':        {'icon': Icons.waves,          'desc': 'Sub-heavy foundation with controlled rumble.'},
-    'Crystal Vocal':    {'icon': Icons.mic,            'desc': 'Vocals front and center with intimate clarity.'},
-    'Acoustic Stage':   {'icon': Icons.piano,          'desc': 'Natural resonance for unplugged instruments.'},
-    'Electronic Surge': {'icon': Icons.electric_bolt,  'desc': 'Punchy kicks, searing synths, maximum energy.'},
-    'Night Mode':       {'icon': Icons.dark_mode,      'desc': 'Gentle warmth for late-night listening.'},
-    'Lo-Fi Haze':       {'icon': Icons.blur_on,        'desc': 'Vintage warmth with rolled-off highs.'},
-    'Concert Arena':    {'icon': Icons.stadium,        'desc': 'The front-row live sound experience.'},
-    'Cinematic':        {'icon': Icons.movie,          'desc': 'Epic, wide-screen sound for soundtracks.'},
-    'Flat Reference':   {'icon': Icons.straighten,     'desc': 'Zero coloration — hear the original master.'},
+    'Reference':  {'icon': Icons.straighten,          'desc': 'Zero coloration for pure studio sound'},
+    'Classic':    {'asset': 'assets/images/logo.png', 'desc': 'Signature house profile with airy highs'},
+    'Deep':       {'icon': Icons.waves,               'desc': 'Sub heavy power with controlled rumble'},
+    'Vocal':      {'icon': Icons.mic,                 'desc': 'Intimate presence and crystalline clarity'},
+    'Acoustic':   {'icon': Icons.piano,               'desc': 'Natural resonance for unplugged warmth'},
+    'Electronic': {'icon': Icons.electric_bolt,       'desc': 'Punchy bass and aggressive high energy'},
+    'Night':      {'icon': Icons.dark_mode,           'desc': 'Gentle warmth crafted for late hours'},
+    'Lofi':       {'icon': Icons.blur_on,             'desc': 'Vintage tape warmth with relaxed highs'},
+    'Concert':    {'icon': Icons.stadium,             'desc': 'Expansive front row spatial dimension'},
+    'Cinema':     {'icon': Icons.movie,               'desc': 'Wide soundstage for immersive scores'},
   };
 
   @override
@@ -76,7 +76,23 @@ class _EffectsScreenState extends State<EffectsScreen> {
       final audioService = Provider.of<AudioPlayerService>(context, listen: false);
       setState(() {
         _eqEnabled = audioService.eqEnabled;
-        _activePreset = audioService.activePresetId;
+        String loadedPreset = audioService.activePresetId;
+        const legacyPresetMap = {
+          'Flat Reference': 'Reference',
+          'Wavvy Classic': 'Classic',
+          'Deep Bass': 'Deep',
+          'Crystal Vocal': 'Vocal',
+          'Acoustic Stage': 'Acoustic',
+          'Electronic Surge': 'Electronic',
+          'Night Mode': 'Night',
+          'Lo-Fi Haze': 'Lofi',
+          'Concert Arena': 'Concert',
+          'Cinematic': 'Cinema',
+        };
+        if (legacyPresetMap.containsKey(loadedPreset)) {
+          loadedPreset = legacyPresetMap[loadedPreset]!;
+        }
+        _activePreset = loadedPreset;
         // Restore band values: use built-in curve if a built-in preset,
         // otherwise use the persisted custom band values.
         if (_presets.containsKey(_activePreset)) {
@@ -352,7 +368,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
             crossAxisCount: 2,
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
-            childAspectRatio: 2.0, 
+            childAspectRatio: 1.52, 
           ),
             itemCount: gridPresets.length,
             itemBuilder: (context, index) {
@@ -364,7 +380,8 @@ class _EffectsScreenState extends State<EffectsScreen> {
                 onTap: () => _applyPreset(presetName),
                 child: _buildPresetCard(
                   name: presetName,
-                  icon: meta['icon'] as IconData,
+                  icon: meta['icon'] as IconData?,
+                  assetIcon: meta['asset'] as String?,
                   description: meta['desc'] as String,
                   isSelected: isSelected,
                 ),
@@ -410,7 +427,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
               crossAxisCount: 2,
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
-              childAspectRatio: 2.0,
+              childAspectRatio: 1.52,
             ),
             itemCount: _customPresets.length,
             itemBuilder: (context, index) {
@@ -438,7 +455,8 @@ class _EffectsScreenState extends State<EffectsScreen> {
 
   Widget _buildPresetCard({
     required String name,
-    required IconData icon,
+    IconData? icon,
+    String? assetIcon,
     required String description,
     required bool isSelected,
     bool isCustom = false,
@@ -467,7 +485,14 @@ class _EffectsScreenState extends State<EffectsScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(icon, color: isSelected ? _brandOrange : AppColors.onSurface, size: 20),
+              if (assetIcon != null)
+                Image.asset(
+                  assetIcon,
+                  height: 16,
+                  color: isSelected ? _brandOrange : AppColors.onSurface,
+                )
+              else if (icon != null)
+                Icon(icon, color: isSelected ? _brandOrange : AppColors.onSurface, size: 20),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -493,8 +518,12 @@ class _EffectsScreenState extends State<EffectsScreen> {
           const SizedBox(height: 2),
           Text(
             description,
-            style: AppTypography.bodySm.copyWith(color: AppColors.onSurfaceVariant, fontSize: 10),
-            maxLines: 1,
+            style: AppTypography.bodySm.copyWith(
+              color: AppColors.onSurfaceVariant,
+              fontSize: 10,
+              height: 1.25,
+            ),
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
         ],
@@ -529,9 +558,9 @@ class _EffectsScreenState extends State<EffectsScreen> {
 
     if (confirmed == true && mounted) {
       await DatabaseHelper.instance.deleteEqPreset(preset['id'] as String);
-      // If the deleted preset was active, revert to Flat Reference
+      // If the deleted preset was active, revert to Reference
       if (_activePreset == name) {
-        _applyPreset('Flat Reference');
+        _applyPreset('Reference');
       }
       _loadCustomPresets();
     }
@@ -686,7 +715,7 @@ class _EffectsScreenState extends State<EffectsScreen> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () => _applyPreset('Flat Reference'),
+                  onPressed: () => _applyPreset('Reference'),
                   icon: const Icon(Icons.refresh, size: 18),
                   label: const Text('Reset'),
                   style: OutlinedButton.styleFrom(

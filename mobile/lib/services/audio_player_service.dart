@@ -17,7 +17,7 @@ class AudioPlayerService extends ChangeNotifier {
   AndroidEqualizer? _equalizer;
   bool _eqEnabled = false;
   List<double> _currentEqBands = List.filled(10, 0.0);
-  String _activePresetId = 'Flat Reference';
+  String _activePresetId = 'Reference';
 
   SongModel? _currentTrack;
   List<SongModel> _playQueue = [];
@@ -36,7 +36,7 @@ class AudioPlayerService extends ChangeNotifier {
   bool _playCountRecorded = false;
   int _lastPositionMs = 0;
 
-  List<SongModel> _recentTracks = [];
+  final List<SongModel> _recentTracks = [];
   String _audioQuality = 'Original source';
 
   SongModel? get currentTrack => _currentTrack;
@@ -103,7 +103,22 @@ class AudioPlayerService extends ChangeNotifier {
 
       // --- Restore persisted EQ state ---
       _eqEnabled = prefs.getBool('eq_enabled') ?? false;
-      _activePresetId = prefs.getString('eq_active_preset_id') ?? 'Flat Reference';
+      _activePresetId = prefs.getString('eq_active_preset_id') ?? 'Reference';
+      const legacyPresetMap = {
+        'Flat Reference': 'Reference',
+        'Wavvy Classic': 'Classic',
+        'Deep Bass': 'Deep',
+        'Crystal Vocal': 'Vocal',
+        'Acoustic Stage': 'Acoustic',
+        'Electronic Surge': 'Electronic',
+        'Night Mode': 'Night',
+        'Lo-Fi Haze': 'Lofi',
+        'Concert Arena': 'Concert',
+        'Cinematic': 'Cinema',
+      };
+      if (legacyPresetMap.containsKey(_activePresetId)) {
+        _activePresetId = legacyPresetMap[_activePresetId]!;
+      }
       final bandsJson = prefs.getString('eq_custom_bands');
       if (bandsJson != null) {
         final decoded = jsonDecode(bandsJson) as List;
