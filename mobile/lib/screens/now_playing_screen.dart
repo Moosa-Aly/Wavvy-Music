@@ -408,7 +408,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen>
                   onPressed: () {
                     AppHaptics.mediumImpact(context);
                     Navigator.of(context).push(
-                      SmoothPageRoute(page: const DriveModeScreen()),
+                      DriveModePageRoute(page: const DriveModeScreen()),
                     );
                   },
                   icon: const Icon(

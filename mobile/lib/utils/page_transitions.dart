@@ -190,3 +190,59 @@ class FadeThroughBlackPageRoute<T> extends PageRouteBuilder<T> {
         );
 }
 
+/// Ultra-luxury automotive HUD transition specifically designed for Drive Mode.
+///
+/// Features:
+/// - 420ms forward transition using `Curves.easeOutQuart` for fluid, buttery deceleration.
+/// - 360ms reverse transition using `Curves.easeInCubic` for snappy, elegant exit.
+/// - 3D depth parallax: subtle vertical slide up (8%), scale from 0.96 to 1.0, and GPU-composited fade.
+/// - Isolated via RepaintBoundary to guarantee rock-solid 120Hz framerates.
+class DriveModePageRoute<T> extends PageRouteBuilder<T> {
+  final Widget page;
+
+  DriveModePageRoute({required this.page})
+      : super(
+          opaque: false,
+          barrierColor: const Color(0x99000000),
+          transitionDuration: const Duration(milliseconds: 420),
+          reverseTransitionDuration: const Duration(milliseconds: 360),
+          pageBuilder: (context, animation, secondaryAnimation) => page,
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            final curvedIn = CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOutQuart,
+              reverseCurve: Curves.easeInCubic,
+            );
+
+            final slideAnim = Tween<Offset>(
+              begin: const Offset(0, 0.08),
+              end: Offset.zero,
+            ).animate(curvedIn);
+
+            final scaleAnim = Tween<double>(
+              begin: 0.96,
+              end: 1.0,
+            ).animate(curvedIn);
+
+            final fadeAnim = Tween<double>(
+              begin: 0.0,
+              end: 1.0,
+            ).animate(curvedIn);
+
+            return RepaintBoundary(
+              child: FadeTransition(
+                opacity: fadeAnim,
+                child: SlideTransition(
+                  position: slideAnim,
+                  child: ScaleTransition(
+                    scale: scaleAnim,
+                    child: child,
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+}
+
+
