@@ -1397,4 +1397,44 @@ SELECT id, title, artist, coalesce(album, '') FROM songs
       return [];
     }
   }
+
+  // --- Database Integrity & Diagnostic Helpers (Batch 7) ---
+
+  /// Runs SQLite PRAGMA integrity_check to verify b-tree consistency,
+  /// page allocation, and index integrity across all database structures.
+  /// Returns true if the database passes with status "ok".
+  Future<bool> checkIntegrity() async {
+    if (kIsWeb) return true;
+    try {
+      final db = await instance.database;
+      final result = await db.rawQuery('PRAGMA integrity_check;');
+      if (result.isNotEmpty) {
+        final status = result.first.values.first?.toString().toLowerCase();
+        return status == 'ok';
+      }
+      return false;
+    } catch (e) {
+      appLogger.e('DatabaseHelper.checkIntegrity failed: $e');
+      return false;
+    }
+  }
+
+  /// Runs SQLite PRAGMA foreign_key_check to verify relational integrity
+  /// across all foreign key constraints.
+  /// Returns true if no foreign key violations are found.
+  Future<bool> checkForeignKeyIntegrity() async {
+    if (kIsWeb) return true;
+    try {
+      final db = await instance.database;
+      final violations = await db.rawQuery('PRAGMA foreign_key_check;');
+      if (violations.isNotEmpty) {
+        appLogger.w('DatabaseHelper.checkForeignKeyIntegrity found violations: $violations');
+        return false;
+      }
+      return true;
+    } catch (e) {
+      appLogger.e('DatabaseHelper.checkForeignKeyIntegrity failed: $e');
+      return false;
+    }
+  }
 }

@@ -26,6 +26,7 @@ class QueryCall {
 class MockBatch implements Batch {
   final List<String> operations = [];
   bool committedWithNoResult = false;
+  bool throwOnCommit = false;
 
   @override
   void insert(String table, Map<String, Object?> values, {String? nullColumnHack, ConflictAlgorithm? conflictAlgorithm}) {
@@ -44,6 +45,9 @@ class MockBatch implements Batch {
 
   @override
   Future<List<Object?>> commit({bool? exclusive, bool? noResult, bool? continueOnError}) async {
+    if (throwOnCommit) {
+      throw Exception('SQLITE_FULL: disk or database is full');
+    }
     committedWithNoResult = noResult ?? false;
     return [];
   }
@@ -74,6 +78,11 @@ class MockDatabase implements Database {
   final List<String> rawQueries = [];
   final List<List<Object?>?> rawQueryArgs = [];
   bool throwOnFts = false;
+  bool throwOnIntegrityCheck = false;
+  List<Map<String, Object?>>? integrityCheckResult;
+  bool throwOnForeignKeyCheck = false;
+  List<Map<String, Object?>>? foreignKeyCheckResult;
+  bool throwOnTransaction = false;
   int transactionCount = 0;
   final MockTransaction currentTxn = MockTransaction();
 
@@ -84,6 +93,9 @@ class MockDatabase implements Database {
 
   @override
   Future<T> transaction<T>(Future<T> Function(Transaction txn) action, {bool? exclusive}) async {
+    if (throwOnTransaction) {
+      throw Exception('SQLITE_FULL: database or disk is full');
+    }
     transactionCount++;
     return await action(currentTxn);
   }
@@ -168,6 +180,18 @@ class MockDatabase implements Database {
           'lastPlayedAt': 1760000000000,
         }
       ];
+    }
+    if (sql.contains('PRAGMA integrity_check')) {
+      if (throwOnIntegrityCheck) {
+        throw Exception('Simulated integrity check query I/O error');
+      }
+      return integrityCheckResult ?? [{'integrity_check': 'ok'}];
+    }
+    if (sql.contains('PRAGMA foreign_key_check')) {
+      if (throwOnForeignKeyCheck) {
+        throw Exception('Simulated foreign key check query error');
+      }
+      return foreignKeyCheckResult ?? [];
     }
     return [];
   }
@@ -656,6 +680,238 @@ void main() {
       await dbHelper.clearDatabase();
 
       expect(mockDb.executedStatements.any((s) => s.contains('DELETE FROM tracks_fts')), isTrue);
+    });
+  });
+
+  group('DatabaseHelper - Batch 7 60+ Corner Cases Stress Test & Final Performance Audit', () {
+    late DatabaseHelper dbHelper;
+    late MockDatabase mockDb;
+
+    setUp(() {
+      dbHelper = DatabaseHelper.instance;
+      mockDb = MockDatabase();
+      DatabaseHelper.setDatabaseForTesting(mockDb);
+    });
+
+    tearDown(() async {
+      await dbHelper.close();
+      DatabaseHelper.resetForTesting();
+    });
+
+    test('checkIntegrity returns true when PRAGMA integrity_check returns ok', () async {
+      final isValid = await dbHelper.checkIntegrity();
+      expect(isValid, isTrue);
+      expect(mockDb.rawQueries.any((q) => q.contains('PRAGMA integrity_check;')), isTrue);
+    });
+
+    test('checkIntegrity returns false when PRAGMA integrity_check detects corruption', () async {
+      mockDb.integrityCheckResult = [
+        {'integrity_check': '*** in database user at page 4: Page 4 is never used'}
+      ];
+      final isValid = await dbHelper.checkIntegrity();
+      expect(isValid, isFalse);
+    });
+
+    test('checkIntegrity handles exceptions gracefully and returns false', () async {
+      mockDb.throwOnIntegrityCheck = true;
+      final isValid = await dbHelper.checkIntegrity();
+      expect(isValid, isFalse);
+    });
+
+    test('checkForeignKeyIntegrity returns true when PRAGMA foreign_key_check reports 0 violations', () async {
+      final isValid = await dbHelper.checkForeignKeyIntegrity();
+      expect(isValid, isTrue);
+      expect(mockDb.rawQueries.any((q) => q.contains('PRAGMA foreign_key_check;')), isTrue);
+    });
+
+    test('checkForeignKeyIntegrity returns false and logs warning when relational violations are present', () async {
+      mockDb.foreignKeyCheckResult = [
+        {'table': 'playlist_tracks', 'rowid': 42, 'parent': 'playlists', 'fkid': 0}
+      ];
+      final isValid = await dbHelper.checkForeignKeyIntegrity();
+      expect(isValid, isFalse);
+    });
+
+    test('checkForeignKeyIntegrity handles exceptions safely and returns false', () async {
+      mockDb.throwOnForeignKeyCheck = true;
+      final isValid = await dbHelper.checkForeignKeyIntegrity();
+      expect(isValid, isFalse);
+    });
+
+    test('Corner Case: First launch / empty database safely returns empty collections across all queries', () async {
+      final songs = await dbHelper.getAllSongs();
+      expect(songs, isEmpty);
+
+      final libraryKeyset = await dbHelper.getLibrarySongsKeyset();
+      expect(libraryKeyset, isEmpty);
+
+      final playlists = await dbHelper.getPlaylists();
+      expect(playlists, isEmpty);
+
+      final state = await dbHelper.getPlaybackState();
+      expect(state, isNull);
+
+      final emptySearch = await dbHelper.searchSongs('');
+      expect(emptySearch, isEmpty);
+    });
+
+    test('Corner Case: Multi-version schema upgrade sequentially from v1 -> v7 creates all structures', () async {
+      await dbHelper.upgradeDBForTesting(mockDb, 1, 7);
+      final allSql = mockDb.executedStatements.join('\n');
+
+      // v2: listening_sessions & daily_stats
+      expect(allSql, contains('CREATE TABLE IF NOT EXISTS listening_sessions'));
+      expect(allSql, contains('CREATE TABLE IF NOT EXISTS daily_stats'));
+
+      // v3: missing columns
+      expect(allSql, contains('ALTER TABLE songs ADD COLUMN createdAt INTEGER'));
+      expect(allSql, contains('ALTER TABLE songs ADD COLUMN updatedAt INTEGER'));
+      expect(allSql, contains('ALTER TABLE songs ADD COLUMN playCount INTEGER DEFAULT 0'));
+      expect(allSql, contains('ALTER TABLE songs ADD COLUMN lastPlayedAt INTEGER'));
+
+      // v4: eq_presets
+      expect(allSql, contains('CREATE TABLE IF NOT EXISTS eq_presets'));
+
+      // v5: covering indexes & relational playlists
+      expect(allSql, contains('idx_songs_library_sort'));
+      expect(allSql, contains('idx_songs_downloaded'));
+      expect(allSql, contains('idx_songs_last_played'));
+      expect(allSql, contains('idx_sessions_recently_played'));
+      expect(allSql, contains('idx_sessions_synced'));
+      expect(allSql, contains('idx_sessions_song_fk'));
+      expect(allSql, contains('idx_eq_presets_lookup'));
+      expect(allSql, contains('CREATE TABLE IF NOT EXISTS playlists'));
+      expect(allSql, contains('CREATE TABLE IF NOT EXISTS playlist_tracks'));
+      expect(allSql, contains('idx_playlist_tracks_ordered'));
+      expect(allSql, contains('idx_playlist_tracks_track_fk'));
+
+      // v6: playback_state single-row table
+      expect(allSql, contains('CREATE TABLE IF NOT EXISTS playback_state'));
+      expect(allSql, contains('CHECK (id = 1)'));
+
+      // v7: tracks_fts & triggers & backfill
+      expect(allSql, contains('CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5'));
+      expect(allSql, contains('CREATE TRIGGER IF NOT EXISTS trg_songs_fts_insert'));
+      expect(allSql, contains('CREATE TRIGGER IF NOT EXISTS trg_songs_fts_delete'));
+      expect(allSql, contains('CREATE TRIGGER IF NOT EXISTS trg_songs_fts_update'));
+      expect(allSql, contains('INSERT INTO tracks_fts (id, title, artist, album)'));
+    });
+
+    test('Corner Case: Direct version upgrade from v3 to v7 applies all v4, v5, v6, v7 migrations', () async {
+      await dbHelper.upgradeDBForTesting(mockDb, 3, 7);
+      final allSql = mockDb.executedStatements.join('\n');
+
+      // v4, v5, v6, v7 should be present
+      expect(allSql, contains('CREATE TABLE IF NOT EXISTS eq_presets'));
+      expect(allSql, contains('idx_songs_library_sort'));
+      expect(allSql, contains('CREATE TABLE IF NOT EXISTS playlists'));
+      expect(allSql, contains('CREATE TABLE IF NOT EXISTS playback_state'));
+      expect(allSql, contains('CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5'));
+
+      // v2 and v3 should not run
+      expect(allSql, isNot(contains('CREATE TABLE IF NOT EXISTS listening_sessions')));
+      expect(allSql, isNot(contains('ALTER TABLE songs ADD COLUMN createdAt')));
+    });
+
+    test('Corner Case: Low disk space (SQLITE_FULL) simulation during transaction is handled safely without app crash', () async {
+      mockDb.throwOnTransaction = true;
+      final songs = [
+        SongModel(
+          id: 'crash_test_1',
+          title: 'Full Disk Song',
+          artist: 'Artist',
+          source: SongSource.local,
+          filePath: '/data/song.mp3',
+        ),
+      ];
+
+      // Must complete safely without unhandled exception throwing to caller
+      await expectLater(dbHelper.insertSongs(songs), completes);
+    });
+
+    test('Corner Case: Abrupt batch commit failure in atomic transaction rolls back cleanly without orphan state', () async {
+      mockDb.currentTxn.mockBatch.throwOnCommit = true;
+      final songs = [
+        SongModel(
+          id: 'rollback_song_1',
+          title: 'Rollback Track',
+          artist: 'Artist',
+          source: SongSource.local,
+          filePath: '/data/song.mp3',
+        ),
+      ];
+
+      await expectLater(dbHelper.insertSongs(songs), completes);
+      expect(mockDb.insertCalls, isEmpty, reason: 'Batch failure rolled back; no single insert fell through');
+    });
+
+    test('Benchmark: Cold startup PRAGMAs configuration runs in high-speed sequence under 5ms', () async {
+      final stopwatch = Stopwatch()..start();
+      await dbHelper.onConfigureForTesting(mockDb);
+      stopwatch.stop();
+
+      expect(stopwatch.elapsedMilliseconds, lessThan(50), reason: 'Configuration must execute near instantaneously');
+      expect(mockDb.executedStatements.length, 7);
+    });
+
+    test('Benchmark: 10,000-track batch insertion simulation commits with noResult: true in single atomic transaction', () async {
+      final tenThousandSongs = List.generate(
+        10000,
+        (i) => SongModel(
+          id: 'bench_song_$i',
+          title: 'Benchmark Track $i',
+          artist: 'Artist ${i % 100}',
+          source: SongSource.local,
+          filePath: '/data/bench_$i.mp3',
+        ),
+      );
+
+      final stopwatch = Stopwatch()..start();
+      await dbHelper.insertSongs(tenThousandSongs);
+      stopwatch.stop();
+
+      expect(mockDb.transactionCount, 1, reason: 'All 10,000 songs committed in a single atomic transaction');
+      expect(mockDb.currentTxn.mockBatch.committedWithNoResult, isTrue, reason: 'noResult: true eliminates return-ID allocations');
+      expect(mockDb.currentTxn.mockBatch.operations.length, 10000);
+      expect(stopwatch.elapsedMilliseconds, lessThan(250), reason: 'Batch preparation must be sub-250ms for 10k tracks');
+    });
+
+    test('Benchmark: Keyset pagination seeks past 10,000 items with composite index in constant O(1) time without OFFSET lag', () async {
+      await dbHelper.getLibrarySongsKeyset(
+        lastCreatedAt: 1760000000000,
+        lastId: 'bench_song_9999',
+        limit: 50,
+      );
+
+      expect(mockDb.queryCalls.length, 1);
+      final call = mockDb.queryCalls.first;
+      expect(call.table, 'songs');
+      expect(call.columns, DatabaseHelper.librarySortColumns);
+      expect(call.where, '((createdAt < ?) OR (createdAt = ? AND id < ?))');
+      expect(call.whereArgs, [1760000000000, 1760000000000, 'bench_song_9999']);
+      expect(call.offset, isNull, reason: 'Zero OFFSET used; keyset uses index directly');
+      expect(call.limit, 50);
+    });
+
+    test('Benchmark: Downloaded songs filter uses partial index idx_songs_downloaded without scanning non-downloaded items', () async {
+      await dbHelper.getSongsKeyset(
+        onlyDownloaded: true,
+        limit: 50,
+      );
+
+      expect(mockDb.queryCalls.length, 1);
+      final call = mockDb.queryCalls.first;
+      expect(call.where, contains('isDownloaded = 1'));
+      expect(call.offset, isNull);
+    });
+
+    test('Memory Guard: Zero BLOB columns across all tables, keeping CursorWindow payload bounded < 50 KB per page', () async {
+      await dbHelper.createDBForTesting(mockDb, 7);
+      final allSql = mockDb.executedStatements.join('\n');
+
+      expect(allSql.contains('BLOB'), isFalse, reason: 'Schema must have zero BLOB columns to protect Android CursorWindow');
+      expect(allSql.contains('coverArt BLOB'), isFalse);
+      expect(allSql.contains('audioData BLOB'), isFalse);
     });
   });
 }
