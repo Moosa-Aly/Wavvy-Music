@@ -704,183 +704,191 @@ class _EffectsScreenState extends State<EffectsScreen> {
         context: context,
         barrierDismissible: true,
         builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            final screenWidth = MediaQuery.of(context).size.width;
-            final dialogWidth = min(screenWidth * 0.88, 380.0);
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+              final screenWidth = MediaQuery.sizeOf(context).width;
+              final dialogWidth = min(screenWidth * 0.85, 340.0);
 
-            return Dialog(
-              backgroundColor: Colors.transparent,
-              insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-              child: Container(
-                width: dialogWidth,
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceCard.withValues(alpha: 0.98),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: _brandOrange.withValues(alpha: 0.2),
-                    width: 1.2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: _brandOrange.withValues(alpha: 0.08),
-                      blurRadius: 30,
-                      spreadRadius: -5,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('Edit Preset', style: AppTypography.titleMd),
-                          IconButton(
-                            onPressed: () => Navigator.pop(context),
-                            icon: const Icon(Icons.close, size: 20, color: AppColors.onSurfaceVariant),
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
+              return Dialog(
+                backgroundColor: Colors.transparent,
+                insetPadding: EdgeInsets.zero,
+                child: AnimatedPadding(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  padding: EdgeInsets.only(bottom: bottomInset > 0 ? bottomInset + 16 : 0),
+                  child: Center(
+                    child: Container(
+                      width: dialogWidth,
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceCard.withValues(alpha: 0.98),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: _brandOrange.withValues(alpha: 0.25),
+                          width: 1.2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.5),
+                            blurRadius: 28,
+                            spreadRadius: 2,
+                            offset: const Offset(0, 10),
+                          ),
+                          BoxShadow(
+                            color: _brandOrange.withValues(alpha: 0.08),
+                            blurRadius: 20,
+                            spreadRadius: -2,
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Rename your custom acoustic profile.',
-                        style: AppTypography.bodySm.copyWith(
-                          color: AppColors.onSurfaceVariant.withValues(alpha: 0.7),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-
-                      // Name text field
-                      TextField(
-                        controller: nameController,
-                        maxLength: 24,
-                        autofocus: true,
-                        style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface),
-                        decoration: InputDecoration(
-                          hintText: 'Preset name',
-                          hintStyle: AppTypography.bodyMd.copyWith(
-                            color: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
-                          ),
-                          errorText: errorText,
-                          filled: true,
-                          fillColor: AppColors.background,
-                          counterStyle: AppTypography.labelSm.copyWith(
-                            color: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: AppColors.surfaceVariant),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(
-                              color: AppColors.surfaceVariant.withValues(alpha: 0.5),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Centered Header
+                          Text(
+                            'Edit Preset',
+                            textAlign: TextAlign.center,
+                            style: AppTypography.titleMd.copyWith(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.3,
                             ),
                           ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: _brandOrange),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
+                          const SizedBox(height: 16),
 
-                      // Actions: Cancel & Save
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => Navigator.pop(context),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.onSurfaceVariant,
-                                side: BorderSide(color: AppColors.surfaceVariant.withValues(alpha: 0.5)),
-                                padding: const EdgeInsets.symmetric(vertical: 14),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
+                          // Name Text Field
+                          TextField(
+                            controller: nameController,
+                            maxLength: 20,
+                            autofocus: true,
+                            style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface),
+                            decoration: InputDecoration(
+                              hintText: 'Preset name',
+                              hintStyle: AppTypography.bodySm.copyWith(
+                                color: AppColors.onSurfaceVariant.withValues(alpha: 0.45),
+                              ),
+                              errorText: errorText,
+                              errorStyle: const TextStyle(fontSize: 11),
+                              counterText: '',
+                              filled: true,
+                              fillColor: AppColors.background,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(
+                                  color: AppColors.surfaceVariant.withValues(alpha: 0.4),
                                 ),
                               ),
-                              child: const Text('Cancel'),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(
+                                  color: AppColors.surfaceVariant.withValues(alpha: 0.4),
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: const BorderSide(color: _brandOrange, width: 1.5),
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            flex: 2,
-                            child: ElevatedButton(
-                              onPressed: () async {
-                                final newName = nameController.text.trim();
-                                if (newName.isEmpty) {
-                                  setDialogState(() => errorText = 'Please enter a name.');
-                                  return;
-                                }
+                          const SizedBox(height: 16),
 
-                                if (_presets.containsKey(newName)) {
-                                  setDialogState(() => errorText = 'A built-in preset with this name already exists.');
-                                  return;
-                                }
-
-                                if (newName != currentName) {
-                                  final taken = await DatabaseHelper.instance.isPresetNameTaken(newName);
-                                  if (taken) {
-                                    setDialogState(() => errorText = 'You already have a preset named "$newName".');
-                                    return;
-                                  }
-                                }
-
-                                await DatabaseHelper.instance.updateEqPresetName(id, newName);
-
-                                if (mounted && context.mounted) {
-                                  final messenger = ScaffoldMessenger.of(context);
-                                  Navigator.pop(context);
-                                  if (_activePreset == currentName) {
-                                    setState(() => _activePreset = newName);
-                                    _applyEq();
-                                  }
-                                  await _loadCustomPresets();
-                                  messenger.showSnackBar(
-                                    SnackBar(
-                                      content: Text('Preset renamed to "$newName"'),
-                                      behavior: SnackBarBehavior.floating,
+                          // Concise Action Buttons
+                          Row(
+                            children: [
+                              Expanded(
+                                child: SizedBox(
+                                  height: 40,
+                                  child: OutlinedButton(
+                                    onPressed: () => Navigator.pop(context),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AppColors.onSurfaceVariant,
+                                      side: BorderSide(
+                                        color: AppColors.surfaceVariant.withValues(alpha: 0.5),
+                                      ),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(10),
                                       ),
+                                      padding: EdgeInsets.zero,
                                     ),
-                                  );
-                                }
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: _brandOrange,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 14),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
+                                    child: const Text('Cancel', style: TextStyle(fontSize: 13)),
+                                  ),
                                 ),
                               ),
-                              child: const Text('Save'),
-                            ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: SizedBox(
+                                  height: 40,
+                                  child: ElevatedButton(
+                                    onPressed: () async {
+                                      final newName = nameController.text.trim();
+                                      if (newName.isEmpty) {
+                                        setDialogState(() => errorText = 'Enter a name.');
+                                        return;
+                                      }
+
+                                      if (_presets.containsKey(newName)) {
+                                        setDialogState(() => errorText = 'Built-in name reserved.');
+                                        return;
+                                      }
+
+                                      if (newName != currentName) {
+                                        final taken = await DatabaseHelper.instance.isPresetNameTaken(newName);
+                                        if (taken) {
+                                          setDialogState(() => errorText = 'Name already taken.');
+                                          return;
+                                        }
+                                      }
+
+                                      await DatabaseHelper.instance.updateEqPresetName(id, newName);
+
+                                      if (mounted && context.mounted) {
+                                        final messenger = ScaffoldMessenger.of(context);
+                                        Navigator.pop(context);
+                                        if (_activePreset == currentName) {
+                                          setState(() => _activePreset = newName);
+                                          _applyEq();
+                                        }
+                                        await _loadCustomPresets();
+                                        messenger.showSnackBar(
+                                          SnackBar(
+                                            content: Text('Preset renamed to "$newName"'),
+                                            behavior: SnackBarBehavior.floating,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: _brandOrange,
+                                      foregroundColor: Colors.white,
+                                      elevation: 0,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      padding: EdgeInsets.zero,
+                                    ),
+                                    child: const Text('Save', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
-        );
-      },
-    );
+              );
+            },
+          );
+        },
+      );
     } finally {
       nameController.dispose();
     }
@@ -1100,206 +1108,190 @@ class _EffectsScreenState extends State<EffectsScreen> {
         builder: (dialogContext) {
           return StatefulBuilder(
             builder: (context, setDialogState) {
-              final screenWidth = MediaQuery.of(context).size.width;
-              final dialogWidth = min(screenWidth * 0.88, 380.0);
+              final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+              final screenWidth = MediaQuery.sizeOf(context).width;
+              final dialogWidth = min(screenWidth * 0.85, 340.0);
 
               return Dialog(
                 backgroundColor: Colors.transparent,
-                insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-                child: Container(
-                  width: dialogWidth,
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceCard.withValues(alpha: 0.98),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: _brandOrange.withValues(alpha: 0.2),
-                      width: 1.2,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _brandOrange.withValues(alpha: 0.08),
-                        blurRadius: 30,
-                        spreadRadius: -5,
-                        offset: const Offset(0, 8),
+                insetPadding: EdgeInsets.zero,
+                child: AnimatedPadding(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  padding: EdgeInsets.only(bottom: bottomInset > 0 ? bottomInset + 16 : 0),
+                  child: Center(
+                    child: Container(
+                      width: dialogWidth,
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceCard.withValues(alpha: 0.98),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: _brandOrange.withValues(alpha: 0.25),
+                          width: 1.2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.5),
+                            blurRadius: 28,
+                            spreadRadius: 2,
+                            offset: const Offset(0, 10),
+                          ),
+                          BoxShadow(
+                            color: _brandOrange.withValues(alpha: 0.08),
+                            blurRadius: 20,
+                            spreadRadius: -2,
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('Save Custom Preset', style: AppTypography.titleMd),
-                            IconButton(
-                              onPressed: () => Navigator.pop(context),
-                              icon: const Icon(Icons.close, size: 20, color: AppColors.onSurfaceVariant),
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Centered Header
+                          Text(
+                            'Save Custom Preset',
+                            textAlign: TextAlign.center,
+                            style: AppTypography.titleMd.copyWith(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.3,
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Name your current EQ curve to quickly recall it later.',
-                          style: AppTypography.bodySm.copyWith(
-                            color: AppColors.onSurfaceVariant.withValues(alpha: 0.7),
                           ),
-                        ),
-                        const SizedBox(height: 18),
+                          const SizedBox(height: 16),
 
-                        // Sleek neon hairline curve preview
-                        Container(
-                          height: 52,
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: AppColors.background,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: AppColors.surfaceVariant.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          child: CustomPaint(
-                            painter: _MiniEqCurvePainter(
-                              values: _eqValues,
-                              color: _brandOrange,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-
-                        // Name text field
-                        TextField(
-                          controller: nameController,
-                          maxLength: 24,
-                          autofocus: true,
-                          style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface),
-                          decoration: InputDecoration(
-                            hintText: 'Preset name',
-                            hintStyle: AppTypography.bodyMd.copyWith(
-                              color: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
-                            ),
-                            errorText: errorText,
-                            filled: true,
-                            fillColor: AppColors.background,
-                            counterStyle: AppTypography.labelSm.copyWith(
-                              color: AppColors.onSurfaceVariant.withValues(alpha: 0.5),
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(color: AppColors.surfaceVariant),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(
-                                color: AppColors.surfaceVariant.withValues(alpha: 0.5),
+                          // Name Text Field
+                          TextField(
+                            controller: nameController,
+                            maxLength: 20,
+                            autofocus: true,
+                            style: AppTypography.bodyMd.copyWith(color: AppColors.onSurface),
+                            decoration: InputDecoration(
+                              hintText: 'Preset name',
+                              hintStyle: AppTypography.bodySm.copyWith(
+                                color: AppColors.onSurfaceVariant.withValues(alpha: 0.45),
                               ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: _brandOrange),
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 14,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-
-                        // Actions: Cancel & Save
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: () => Navigator.pop(context),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: AppColors.onSurfaceVariant,
-                                  side: BorderSide(color: AppColors.surfaceVariant.withValues(alpha: 0.5)),
-                                  padding: const EdgeInsets.symmetric(vertical: 14),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
+                              errorText: errorText,
+                              errorStyle: const TextStyle(fontSize: 11),
+                              counterText: '',
+                              filled: true,
+                              fillColor: AppColors.background,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(
+                                  color: AppColors.surfaceVariant.withValues(alpha: 0.4),
                                 ),
-                                child: const Text('Cancel'),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide(
+                                  color: AppColors.surfaceVariant.withValues(alpha: 0.4),
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: const BorderSide(color: _brandOrange, width: 1.5),
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              flex: 2,
-                              child: ElevatedButton(
-                                onPressed: () async {
-                                  final name = nameController.text.trim();
-                                  if (name.isEmpty) {
-                                    setDialogState(() => errorText = 'Please enter a name.');
-                                    return;
-                                  }
+                          ),
+                          const SizedBox(height: 16),
 
-                                  if (_presets.containsKey(name)) {
-                                    setDialogState(() => errorText = 'A built-in preset with this name already exists.');
-                                    return;
-                                  }
-
-                                  final taken = await DatabaseHelper.instance.isPresetNameTaken(name);
-                                  if (taken) {
-                                    setDialogState(() => errorText = 'You already have a preset named "$name".');
-                                    return;
-                                  }
-
-                                  if (_customPresets.length >= 6) {
-                                    setDialogState(() => errorText = 'Limit reached: maximum 6 custom presets.');
-                                    return;
-                                  }
-
-                                  final id = '${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(99999)}';
-                                  final nowMs = DateTime.now().millisecondsSinceEpoch;
-
-                                  await DatabaseHelper.instance.insertEqPreset({
-                                    'id': id,
-                                    'name': name,
-                                    'bands': jsonEncode(_eqValues),
-                                    'bandMode': _is10BandMode ? 10 : 5,
-                                    'isDefault': 0,
-                                    'createdAt': nowMs,
-                                    'updatedAt': nowMs,
-                                  });
-
-                                  if (mounted && context.mounted) {
-                                    final messenger = ScaffoldMessenger.of(context);
-                                    Navigator.pop(context);
-                                    setState(() => _activePreset = name);
-                                    _applyEq();
-                                    _loadCustomPresets();
-                                    messenger.showSnackBar(
-                                      SnackBar(
-                                        content: Text('Preset "$name" saved!'),
-                                        behavior: SnackBarBehavior.floating,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(10),
-                                        ),
+                          // Concise Action Buttons
+                          Row(
+                            children: [
+                              Expanded(
+                                child: SizedBox(
+                                  height: 40,
+                                  child: OutlinedButton(
+                                    onPressed: () => Navigator.pop(context),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AppColors.onSurfaceVariant,
+                                      side: BorderSide(
+                                        color: AppColors.surfaceVariant.withValues(alpha: 0.5),
                                       ),
-                                    );
-                                  }
-                                },
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: _brandOrange,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(vertical: 14),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      padding: EdgeInsets.zero,
+                                    ),
+                                    child: const Text('Cancel', style: TextStyle(fontSize: 13)),
                                   ),
                                 ),
-                                child: const Text('Save Preset'),
                               ),
-                            ),
-                          ],
-                        ),
-                      ],
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: SizedBox(
+                                  height: 40,
+                                  child: ElevatedButton(
+                                    onPressed: () async {
+                                      final name = nameController.text.trim();
+                                      if (name.isEmpty) {
+                                        setDialogState(() => errorText = 'Enter a name.');
+                                        return;
+                                      }
+                                      if (_presets.containsKey(name)) {
+                                        setDialogState(() => errorText = 'Built-in name reserved.');
+                                        return;
+                                      }
+                                      final taken = await DatabaseHelper.instance.isPresetNameTaken(name);
+                                      if (taken) {
+                                        setDialogState(() => errorText = 'Name already taken.');
+                                        return;
+                                      }
+                                      if (_customPresets.length >= 6) {
+                                        setDialogState(() => errorText = 'Max 6 presets allowed.');
+                                        return;
+                                      }
+
+                                      final id = '${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(99999)}';
+                                      final nowMs = DateTime.now().millisecondsSinceEpoch;
+
+                                      await DatabaseHelper.instance.insertEqPreset({
+                                        'id': id,
+                                        'name': name,
+                                        'bands': jsonEncode(_eqValues),
+                                        'bandMode': _is10BandMode ? 10 : 5,
+                                        'isDefault': 0,
+                                        'createdAt': nowMs,
+                                        'updatedAt': nowMs,
+                                      });
+
+                                      if (mounted && context.mounted) {
+                                        final messenger = ScaffoldMessenger.of(context);
+                                        Navigator.pop(context);
+                                        setState(() => _activePreset = name);
+                                        _applyEq();
+                                        _loadCustomPresets();
+                                        messenger.showSnackBar(
+                                          SnackBar(
+                                            content: Text('Preset "$name" saved!'),
+                                            behavior: SnackBarBehavior.floating,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: _brandOrange,
+                                      foregroundColor: Colors.white,
+                                      elevation: 0,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      padding: EdgeInsets.zero,
+                                    ),
+                                    child: const Text('Save Preset', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1413,67 +1405,6 @@ class _EqSliderColumnState extends State<_EqSliderColumn> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Mini EQ Curve Painter — sleek glowing neon hairline preview
-// ---------------------------------------------------------------------------
-
-class _MiniEqCurvePainter extends CustomPainter {
-  final List<double> values;
-  final Color color;
-
-  _MiniEqCurvePainter({required this.values, required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (values.isEmpty) return;
-
-    final midY = size.height / 2;
-    final maxExtent = size.height * 0.42;
-
-    // Zero reference hairline
-    final zeroPaint = Paint()
-      ..color = AppColors.surfaceVariant.withValues(alpha: 0.45)
-      ..strokeWidth = 1.0
-      ..style = PaintingStyle.stroke;
-    canvas.drawLine(Offset(0, midY), Offset(size.width, midY), zeroPaint);
-
-    final path = Path();
-
-    for (int i = 0; i < values.length; i++) {
-      final x = i * size.width / (values.length - 1);
-      final y = midY - (values[i] / 12.0) * maxExtent;
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        final prevX = (i - 1) * size.width / (values.length - 1);
-        final cpX = (prevX + x) / 2;
-        final prevY = midY - (values[i - 1] / 12.0) * maxExtent;
-        path.cubicTo(cpX, prevY, cpX, y, x, y);
-      }
-    }
-
-    // Outer glowing neon bloom
-    final glowPaint = Paint()
-      ..color = color.withValues(alpha: 0.3)
-      ..strokeWidth = 4.0
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5);
-    canvas.drawPath(path, glowPaint);
-
-    // Sharp neon hairline stroke
-    final linePaint = Paint()
-      ..color = color
-      ..strokeWidth = 2.0
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    canvas.drawPath(path, linePaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _MiniEqCurvePainter oldDelegate) =>
-      oldDelegate.values != values || oldDelegate.color != color;
-}
 
 // ---------------------------------------------------------------------------
 // Live Signature Visualizer — Reactive EQ-curve visualization
