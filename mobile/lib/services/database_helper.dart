@@ -401,6 +401,25 @@ CREATE TABLE IF NOT EXISTS eq_presets (
     }
   }
 
+  Future<void> updateEqPresetName(String id, String newName) async {
+    if (kIsWeb) return;
+    try {
+      final db = await instance.database;
+      await db.update(
+        'eq_presets',
+        {
+          'name': newName,
+          'updatedAt': DateTime.now().millisecondsSinceEpoch,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      appLogger.i('DatabaseHelper.updateEqPresetName: updated id=$id to "$newName"');
+    } catch (e) {
+      appLogger.e('DatabaseHelper.updateEqPresetName failed: $e');
+    }
+  }
+
   Future<void> deleteEqPreset(String id) async {
     if (kIsWeb) return;
     try {
