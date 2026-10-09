@@ -183,6 +183,11 @@ class MockDatabase implements Database {
   }
 
   @override
+  Future<int> update(String table, Map<String, Object?> values, {String? where, List<Object?>? whereArgs, ConflictAlgorithm? conflictAlgorithm}) async {
+    return 1;
+  }
+
+  @override
   Future<int> rawUpdate(String sql, [List<Object?>? arguments]) async {
     rawUpdates.add(sql);
     return 1;

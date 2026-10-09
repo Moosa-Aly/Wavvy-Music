@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/logger.dart';
 import '../models/playlist_model.dart';
 import '../models/song_model.dart';
+import 'music_cache_service.dart';
 
 class PlaylistService {
   List<String> _likedSongIds = [];
@@ -53,6 +54,8 @@ class PlaylistService {
     } else {
       _likedSongIds.add(id);
     }
+    // Reactive Tier 1 (L1 RAM) Cache Invalidation on favorite toggle
+    MusicCacheService.instance.invalidateSong(id);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setStringList('wavvy_liked_song_ids', _likedSongIds);
@@ -104,6 +107,7 @@ class PlaylistService {
         songIds: [..._playlists[index].songIds, songId],
         updatedAt: DateTime.now(),
       );
+      MusicCacheService.instance.invalidateSong(songId);
       await _savePlaylists();
     }
   }
@@ -115,6 +119,7 @@ class PlaylistService {
         songIds: _playlists[index].songIds.where((id) => id != songId).toList(),
         updatedAt: DateTime.now(),
       );
+      MusicCacheService.instance.invalidateSong(songId);
       await _savePlaylists();
     }
   }
@@ -126,6 +131,8 @@ class PlaylistService {
         songIds: songIds,
         updatedAt: DateTime.now(),
       );
+      // Reactive Tier 1 (L1 RAM) Cache Invalidation on playlist reorder
+      MusicCacheService.instance.invalidateSongs(songIds);
       await _savePlaylists();
     }
   }

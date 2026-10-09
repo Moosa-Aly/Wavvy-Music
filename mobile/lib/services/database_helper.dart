@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../models/song_model.dart';
 import '../models/listening_session.dart';
 import '../utils/logger.dart';
+import 'music_cache_service.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
@@ -598,7 +599,7 @@ SELECT id, title, artist, coalesce(album, '') FROM songs
     }
   }
 
-  /// Bulk atomic deletion of songs
+  /// Bulk atomic deletion of songs with reactive cache invalidation
   Future<void> deleteSongs(List<String> ids) async {
     if (kIsWeb || ids.isEmpty) return;
     try {
@@ -610,6 +611,8 @@ SELECT id, title, artist, coalesce(album, '') FROM songs
         }
         await batch.commit(noResult: true);
       });
+      // Reactive L1 Cache Invalidation
+      MusicCacheService.instance.invalidateSongs(ids);
       appLogger.i('DatabaseHelper.deleteSongs: atomic transaction deleted ${ids.length} songs');
     } catch (e) {
       appLogger.e('DatabaseHelper.deleteSongs failed for ${ids.length} songs: $e');
@@ -626,6 +629,29 @@ SELECT id, title, artist, coalesce(album, '') FROM songs
     } catch (e) {
       appLogger.e('DatabaseHelper.getAllSongs failed: $e');
       return [];
+    }
+  }
+
+  /// Tier 2 Persistent SQLite Lookup:
+  /// Queries a single song by ID with explicit projection list.
+  Future<SongModel?> getSongById(String id) async {
+    if (kIsWeb || id.isEmpty) return null;
+    try {
+      final db = await instance.database;
+      final result = await db.query(
+        'songs',
+        columns: songColumns,
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (result.isNotEmpty) {
+        return SongModel.fromMap(result.first);
+      }
+      return null;
+    } catch (e) {
+      appLogger.e('DatabaseHelper.getSongById failed for id=$id: $e');
+      return null;
     }
   }
 
@@ -783,6 +809,8 @@ SELECT id, title, artist, coalesce(album, '') FROM songs
         where: 'id = ?',
         whereArgs: [id],
       );
+      // Reactive L1 Cache Invalidation
+      MusicCacheService.instance.invalidateSong(id);
     } catch (e) {
       appLogger.e('DatabaseHelper.updateSongMetadata failed for id=$id: $e');
     }
@@ -793,6 +821,8 @@ SELECT id, title, artist, coalesce(album, '') FROM songs
     try {
       final db = await instance.database;
       await db.delete('songs', where: 'id = ?', whereArgs: [id]);
+      // Reactive L1 Cache Invalidation
+      MusicCacheService.instance.invalidateSong(id);
     } catch (e) {
       appLogger.e('DatabaseHelper.deleteSong failed for id=$id: $e');
     }
@@ -811,6 +841,8 @@ SELECT id, title, artist, coalesce(album, '') FROM songs
       try {
         await db.execute('DELETE FROM tracks_fts');
       } catch (_) {}
+      // Clear all cache layers
+      MusicCacheService.instance.clearAll();
     } catch (e) {
       appLogger.e('DatabaseHelper.clearDatabase failed: $e');
     }

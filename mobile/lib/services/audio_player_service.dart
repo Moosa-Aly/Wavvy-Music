@@ -10,7 +10,7 @@ import 'dart:convert';
 import '../models/song_model.dart';
 import '../models/listening_session.dart';
 import 'database_helper.dart';
-
+import 'music_cache_service.dart';
 import 'auth_service.dart';
 
 
@@ -307,7 +307,16 @@ class AudioPlayerService extends ChangeNotifier with WidgetsBindingObserver {
   Future<AudioSource?> _resolveAudioSource(SongModel song) async {
     if (kIsWeb && song.playableUrl != null) {
       return AudioSource.uri(Uri.parse(song.playableUrl!));
-    } else if (song.source == SongSource.googleDrive && !song.isDownloaded) {
+    }
+
+    // Tier 3 Disk Audio Cache lookup: check for local cached audio before network streaming
+    final cachedFile = await MusicCacheService.instance.getAudioFile(song.id);
+    if (cachedFile != null && await cachedFile.exists()) {
+      appLogger.i('AudioPlayerService: Playing from Tier 3 Disk Audio Cache: ${cachedFile.path}');
+      return AudioSource.uri(Uri.file(cachedFile.path));
+    }
+
+    if (song.source == SongSource.googleDrive && !song.isDownloaded) {
       if (song.driveFileId == null) {
         appLogger.e("Cannot stream Drive track: null driveFileId (likely a local file from host)");
         return null; // Guest cannot play host's local file
@@ -370,6 +379,11 @@ class AudioPlayerService extends ChangeNotifier with WidgetsBindingObserver {
 
     // Reset session tracking for incoming track
     _currentTrack = song;
+    // Register active playback with Tier 3 cache cleaner to guarantee eviction immunity
+    MusicCacheService.instance.setActivePlayback(
+      trackId: song.id,
+      filePath: song.filePath,
+    );
     _position = Duration.zero;
     _duration = song.durationMs != null ? Duration(milliseconds: song.durationMs!) : Duration.zero;
     _sessionStartTime = DateTime.now();
@@ -714,6 +728,7 @@ class AudioPlayerService extends ChangeNotifier with WidgetsBindingObserver {
     _saveStateDebounceTimer?.cancel();
     _persistEqTimer?.cancel();
     _finalizeSession();
+    MusicCacheService.instance.setActivePlayback(trackId: null, filePath: null);
     _player.dispose();
     super.dispose();
   }

@@ -7,6 +7,7 @@ import '../utils/logger.dart';
 import '../models/song_model.dart';
 import 'auth_service.dart';
 import 'database_helper.dart';
+import 'music_cache_service.dart';
 
 class DriveMusicService {
   final AuthService _authService;
@@ -80,10 +81,15 @@ class DriveMusicService {
     final downloadsDir = Directory(p.join(appDocs.path, 'wavvy_downloads'));
     if (!await downloadsDir.exists()) {
       await downloadsDir.create(recursive: true);
+      await MusicCacheService.instance.excludeFromICloudBackup(downloadsDir.path);
     }
-    final filePath = p.join(downloadsDir.path, '${song.id}.mp3');
-    final file = File(filePath);
-    await file.writeAsBytes(bytes);
+    final file = await MusicCacheService.instance.saveAudioAtomically(
+      songId: song.id,
+      bytes: bytes,
+      targetDir: downloadsDir,
+      filename: '${song.id}.mp3',
+    );
+    final filePath = file.path;
 
     String title = song.title;
     String artist = song.artist;

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../utils/logger.dart';
+import 'music_cache_service.dart';
 
 /// Free cover art download service.
 /// Sources: Cover Art Archive (via MusicBrainz) + iTunes Search API fallback.
@@ -58,5 +59,42 @@ class CoverArtService {
   /// Generic search — tries single query across both sources.
   Future<Uint8List?> searchCover(String artist, String album) async {
     return await fromiTunes(artist, album);
+  }
+
+  /// Tier 4 Disk Artwork Cache integration:
+  /// Checks local disk cache first, falling back to network fetch,
+  /// then saving atomically to disk without storing BLOBs in SQLite.
+  Future<Uint8List?> fetchAndCacheCover({
+    required String songId,
+    required String artist,
+    required String album,
+    String? releaseGroupId,
+  }) async {
+    // 1. Check Tier 4 Disk Artwork Cache
+    final cached = await MusicCacheService.instance.getCachedArtworkBytes(songId);
+    if (cached != null && cached.isNotEmpty) {
+      return cached;
+    }
+
+    // 2. Fetch from remote sources
+    Uint8List? bytes;
+    if (releaseGroupId != null && releaseGroupId.isNotEmpty) {
+      bytes = await fromMusicBrainz(releaseGroupId);
+    }
+    bytes ??= await fromiTunes(artist, album);
+
+    // 3. Atomically persist to disk thumbnail cache
+    if (bytes != null && bytes.isNotEmpty) {
+      try {
+        await MusicCacheService.instance.saveArtworkAtomically(
+          songId: songId,
+          bytes: bytes,
+        );
+      } catch (e) {
+        appLogger.w('CoverArtService: Failed to cache artwork to disk: $e');
+      }
+    }
+
+    return bytes;
   }
 }

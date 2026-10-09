@@ -10,6 +10,7 @@ import '../models/song_model.dart' as app;
 import '../models/playlist_model.dart';
 import 'auth_service.dart';
 import 'database_helper.dart';
+import 'music_cache_service.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'dart:io';
@@ -715,15 +716,20 @@ class MusicService extends ChangeNotifier {
         downloadedSong.audioBytes = bytes;
         downloadedSong.playableUrl = Uri.dataFromBytes(bytes, mimeType: 'audio/mpeg').toString();
         
-        // Save file to persistent storage
+        // Save file atomically to persistent storage
         final appDocs = await getApplicationDocumentsDirectory();
         final downloadsDir = Directory(p.join(appDocs.path, 'wavvy_downloads'));
         if (!await downloadsDir.exists()) {
           await downloadsDir.create(recursive: true);
+          await MusicCacheService.instance.excludeFromICloudBackup(downloadsDir.path);
         }
-        final filePath = p.join(downloadsDir.path, '${downloadedSong.id}.mp3');
-        final file = File(filePath);
-        await file.writeAsBytes(bytes);
+        final file = await MusicCacheService.instance.saveAudioAtomically(
+          songId: downloadedSong.id,
+          bytes: bytes,
+          targetDir: downloadsDir,
+          filename: '${downloadedSong.id}.mp3',
+        );
+        final filePath = file.path;
 
         // Ensure any metadata overrides are applied
         String title = downloadedSong.title;
