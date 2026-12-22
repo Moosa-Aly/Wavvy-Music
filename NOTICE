@@ -1,0 +1,9 @@
+Wavvy Music
+Copyright 2026 Muhammad Moosa Ali
+
+This product includes software licensed under the Apache License, Version 2.0.
+See the LICENSE file in the repository root for full terms.
+
+Third-party vendored notices:
+- mobile/plugins/on_audio_query_android (BSD 3-Clause License, Copyright (c) 2022 Lucas Josino)
+  See mobile/plugins/on_audio_query_android/LICENSE.

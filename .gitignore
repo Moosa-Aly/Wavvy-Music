@@ -52,3 +52,17 @@ fix_git_permissions.bat
 # Release signing secrets (keystores & signing configs never enter version control)
 keystores/
 *.jks
+*.keystore
+key.properties
+*.pem
+*.p12
+
+# Environment variables & local secrets
+.env
+.env.*
+!.env.example
+
+# Local private documentation vault (keep local only)
+Wavvy Docs/
+Wavvy Mobile Hub.md
+.obsidian/
