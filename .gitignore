@@ -62,7 +62,9 @@ key.properties
 .env.*
 !.env.example
 
-# Local private documentation vault (keep local only)
+# Local private documentation vault & agent guidelines (keep local only)
 Wavvy Docs/
 Wavvy Mobile Hub.md
 .obsidian/
+AGENTS.md
+GEMINI.md
